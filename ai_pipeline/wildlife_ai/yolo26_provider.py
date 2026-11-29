@@ -42,7 +42,9 @@ class YOLO26Provider:
     ) -> None:
         if not 0.0 <= confidence <= 1.0:
             raise ValueError("confidence must be between 0 and 1")
-        self.weights = str(weights)
+        if not isinstance(image_size, int) or image_size <= 0:
+            raise ValueError("image_size must be a positive integer")
+        self.weights = str(Path(weights).expanduser())
         self.model_id = f"yolo26:{Path(self.weights).name}"
         self.device = device
         self.confidence = confidence
@@ -51,11 +53,18 @@ class YOLO26Provider:
 
     def _load(self) -> Any:
         if self._model is None:
+            weights_path = Path(self.weights)
+            if not weights_path.is_file():
+                raise RuntimeError(
+                    f"Local model weights not found: {weights_path}. "
+                    "Automatic downloads are disabled; obtain and review the artifact, "
+                    "then configure its local path."
+                )
             try:
                 from ultralytics import YOLO
             except ImportError as error:
                 raise RuntimeError("Install the optional ultralytics runtime to use YOLO26") from error
-            self._model = YOLO(self.weights)
+            self._model = YOLO(str(weights_path))
         return self._model
 
     def detect(self, image: bytes) -> list[Detection]:
