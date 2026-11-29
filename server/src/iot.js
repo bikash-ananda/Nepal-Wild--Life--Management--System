@@ -100,13 +100,17 @@ export function registerIotRoutes(app, pool, requireAuth, checkOrigin) {
       return reply.code(400).send({ error: "Light action must be on or off." });
     }
     const result = await pool.query(
-      "SELECT controller_id, site_id, status, last_seen_at FROM iot_controllers WHERE controller_id = $1 AND enabled = true",
+      "SELECT controller_id, site_id, status, last_seen_at, capabilities FROM iot_controllers WHERE controller_id = $1 AND enabled = true",
       [controllerId]
     );
     const controller = result.rows[0];
     if (!controller) return reply.code(404).send({ error: "Controller not found." });
     if (!canAccessSite(request.user, controller.site_id)) return reply.code(403).send({ error: "You do not have access to this farm." });
     if (!controller.last_seen_at || Date.now() - new Date(controller.last_seen_at).getTime() > 90000) return reply.code(409).send({ error: "Controller is offline. No command was queued." });
+    const capabilities = controller.capabilities && typeof controller.capabilities === "object" ? controller.capabilities : {};
+    if (capabilities[command] !== true) {
+      return reply.code(409).send({ error: "This controller has not reported support for the requested command. No command was queued." });
+    }
     const id = randomUUID();
     const payload = command === "siren"
       ? { command, action, duration_seconds: Number(body.duration_seconds) }
