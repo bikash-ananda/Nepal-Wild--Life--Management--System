@@ -20,9 +20,10 @@ test("haversine distance is zero for the same point and plausible for nearby poi
 
 test("only active nearby subscribers with matching risk preferences are returned", () => {
   const result = matchActiveAlertSubscriptions(event, [
-    { id: "near", status: "active", farm_latitude: 28.211, farm_longitude: 83.99, risk_preferences: ["monkey"] },
-    { id: "wrong-risk", status: "active", farm_latitude: 28.211, farm_longitude: 83.99, risk_preferences: ["elephant"] },
-    { id: "pending", status: "pending_verification", farm_latitude: 28.211, farm_longitude: 83.99, risk_preferences: ["monkey"] },
+    { id: "near", status: "active", farm_latitude: 28.211, farm_longitude: 83.99, risk_preferences: ["monkey"], phone_verified_at: "2026-11-17T07:00:00.000Z", channel_consents: { sms: { consented: true } } },
+    { id: "wrong-risk", status: "active", farm_latitude: 28.211, farm_longitude: 83.99, risk_preferences: ["elephant"], phone_verified_at: "2026-11-17T07:00:00.000Z", channel_consents: { sms: { consented: true } } },
+    { id: "pending", status: "pending_verification", farm_latitude: 28.211, farm_longitude: 83.99, risk_preferences: ["monkey"], phone_verified_at: "2026-11-17T07:00:00.000Z", channel_consents: { sms: { consented: true } } },
+    { id: "active-unverified", status: "active", farm_latitude: 28.211, farm_longitude: 83.99, risk_preferences: ["monkey"], channel_consents: { sms: { consented: true } } },
     { id: "far", status: "active", farm_latitude: 29.5, farm_longitude: 84.5, risk_preferences: ["monkey"] },
   ], { now, radius_km: 5 });
   assert.equal(result.eligible, true);
