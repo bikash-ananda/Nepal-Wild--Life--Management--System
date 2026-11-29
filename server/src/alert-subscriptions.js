@@ -13,6 +13,10 @@ export function validEmail(value) {
 }
 
 export function validateCoordinates(latitudeValue, longitudeValue) {
+  if (latitudeValue == null || longitudeValue == null ||
+      String(latitudeValue).trim() === "" || String(longitudeValue).trim() === "") {
+    throw Object.assign(new Error("A valid farm latitude and longitude are required for location-based alerts."), { statusCode: 400 });
+  }
   const latitude = Number(latitudeValue);
   const longitude = Number(longitudeValue);
   if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
