@@ -95,7 +95,8 @@ export function registerAlertSubscriptionRoutes(app, pool, requireAuth, checkOri
     if (!checkOrigin(request, reply)) return;
     const body = request.body || {};
     const result = await pool.query(
-      `SELECT id, municipality, ward, farm_latitude, farm_longitude, risk_preferences, status
+      `SELECT id, municipality, ward, farm_latitude, farm_longitude, risk_preferences, status,
+              channel_consents, phone_verified_at, email_verified_at
        FROM alert_subscriptions WHERE status = 'active' ORDER BY created_at DESC LIMIT 5000`
     );
     const preview = matchActiveAlertSubscriptions({
