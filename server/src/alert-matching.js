@@ -56,6 +56,13 @@ export function matchActiveAlertSubscriptions(event, subscriptions, options = {}
   const matches = [];
   for (const subscriber of subscriptions || []) {
     if (subscriber.status !== "active") continue;
+    const consents = subscriber.channel_consents && typeof subscriber.channel_consents === "object"
+      ? subscriber.channel_consents : {};
+    const hasVerifiedEmail = Boolean(subscriber.email_verified_at && consents.email?.consented === true);
+    const phoneChannels = ["sms", "whatsapp_message", "whatsapp_call"];
+    const hasVerifiedPhone = Boolean(subscriber.phone_verified_at &&
+      phoneChannels.some((channel) => consents[channel]?.consented === true));
+    if (!hasVerifiedEmail && !hasVerifiedPhone) continue;
     const preferences = Array.isArray(subscriber.risk_preferences) ? subscriber.risk_preferences : [];
     if (preferences.length && !preferences.some((risk) => risks.has(risk))) continue;
     const distanceKm = haversineDistanceKm(
