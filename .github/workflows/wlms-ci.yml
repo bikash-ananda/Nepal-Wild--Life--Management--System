@@ -7,6 +7,7 @@ on:
     branches:
       - integration/wlms-unified-alerts-agent
       - feat/research-knowledge-centre
+      - feat/pokhara21-farm-iot-foundation
   workflow_dispatch:
 
 permissions:
