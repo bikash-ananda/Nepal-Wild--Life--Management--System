@@ -15,7 +15,7 @@ const pool = {
     }
     if (sql.startsWith("INSERT INTO iot_controllers")) {
       const [controller_id, site_id, label, token_hash] = params;
-      controllers.set(controller_id, { controller_id, site_id, label, token_hash, status: "offline", enabled: true });
+      controllers.set(controller_id, { controller_id, site_id, label, token_hash, status: "offline", enabled: true, capabilities: {}, last_seen_at: null });
       return { rows: [] };
     }
     if (sql.includes("FROM iot_controllers") && sql.includes("token_hash = $1")) {
@@ -36,7 +36,7 @@ const pool = {
     }
     if (sql.startsWith("UPDATE iot_controllers SET")) {
       const item = controllers.get(params[0]);
-      if (item) Object.assign(item, { status: "online", firmware_version: params[1], capabilities: JSON.parse(params[2]) });
+      if (item) Object.assign(item, { status: "online", firmware_version: params[1], capabilities: JSON.parse(params[2]), last_seen_at: new Date().toISOString() });
       return { rows: [] };
     }
     if (sql.startsWith("UPDATE iot_commands SET")) {
@@ -103,6 +103,26 @@ test("device token authenticates heartbeat and command polling", async () => {
   assert.ok(Array.isArray(poll.json().commands));
 });
 
+test("controller capability is required before a command can be queued", async () => {
+  const registered = controllers.get("PK21-ESP32-001");
+  registered.capabilities = { siren: true, light: false };
+  registered.last_seen_at = new Date().toISOString();
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/iot/controllers/PK21-ESP32-001/commands",
+    payload: { command: "light", action: "on" },
+  });
+  assert.equal(res.statusCode, 409, res.body);
+  assert.match(res.json().error, /has not reported support/i);
+  assert.equal(commands.size, 0);
+  registered.capabilities.light = true;
+  const allowed = await app.inject({
+    method: "POST",
+    url: "/api/iot/controllers/PK21-ESP32-001/commands",
+    payload: { command: "light", action: "on" },
+  });
+  assert.equal(allowed.statusCode, 202, allowed.body);
+});
 test("device endpoints reject missing credentials", async () => {
   const res = await app.inject({ method: "GET", url: "/api/iot/device/commands" });
   assert.equal(res.statusCode, 401);
