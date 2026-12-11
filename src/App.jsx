@@ -95,6 +95,8 @@ const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
 const Accounts = lazy(() => import('@/pages/Accounts'));
 const AlertSubscribers = lazy(() => import('@/pages/AlertSubscribers'));
 const WhatsAppAgent = lazy(() => import('@/pages/WhatsAppAgent'));
+const ResearchKnowledge = lazy(() => import('@/pages/ResearchKnowledge'));
+const ResearchManager = lazy(() => import('@/pages/ResearchManager'));
 // Add page imports here
 
 const AuthenticatedApp = () => {
