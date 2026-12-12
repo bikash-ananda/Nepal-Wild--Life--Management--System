@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { migrationChecksum, runVersionedMigrations, validateMigrationFilename } from "../src/migrations.js";
+import {
+  migrationChecksum,
+  runVersionedMigrations,
+  validateMigrationFilename,
+} from "../src/migrations.js";
+import { provisionAppRuntimeRole } from "../src/db.js";
 
 test("accepts ordered SQL migration filenames", () => {
   assert.equal(validateMigrationFilename("0001_create_agent_tables.sql"), 1);
@@ -80,4 +85,78 @@ test("runner refuses to silently modify an already-applied migration", async () 
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("runtime role provisioning validates separate credentials before connecting", async () => {
+  let connected = false;
+  const pool = { async connect() { connected = true; throw new Error("unexpected connection"); } };
+  await assert.rejects(
+    () => provisionAppRuntimeRole(pool, { username: "wildlife", password: "x".repeat(40) }),
+    /lowercase PostgreSQL role identifier/
+  );
+  await assert.rejects(
+    () => provisionAppRuntimeRole(pool, { username: "wlms_app_runtime", password: "short" }),
+    /at least 32 characters/
+  );
+  assert.equal(connected, false);
+});
+
+test("runtime role provisioning uses safely quoted SQL and least-privilege grants", async () => {
+  const statements = [];
+  const client = {
+    async query(sql, values = []) {
+      statements.push({ sql: sql.trim(), values });
+      if (sql.includes("SELECT current_user")) {
+        return { rows: [{ owner: "wildlife", database_name: "nepal_wildlife" }] };
+      }
+      if (sql.includes("SELECT 1 FROM pg_roles")) return { rows: [], rowCount: 0 };
+      if (sql.includes("SELECT format(")) {
+        let statement = "FORMATTED_DDL";
+        if (sql.includes("CREATE ROLE")) statement = "CREATE ROLE SAFE_IDENTIFIER";
+        else if (sql.includes("GRANT CONNECT")) statement = "GRANT CONNECT";
+        else if (sql.includes("GRANT USAGE ON SCHEMA")) statement = "GRANT SCHEMA USAGE";
+        else if (sql.includes("REVOKE CREATE")) statement = "REVOKE SCHEMA CREATE";
+        else if (sql.includes("GRANT SELECT, INSERT")) statement = "GRANT TABLE DML";
+        else if (sql.includes("GRANT USAGE, SELECT ON ALL SEQUENCES")) statement = "GRANT SEQUENCE USAGE";
+        else if (sql.includes("ALTER DEFAULT PRIVILEGES") && sql.includes("ON TABLES")) statement = "DEFAULT TABLE DML";
+        else if (sql.includes("ALTER DEFAULT PRIVILEGES") && sql.includes("ON SEQUENCES")) statement = "DEFAULT SEQUENCE USAGE";
+        return { rows: [{ statement }] };
+      }
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const pool = { async connect() { return client; } };
+  const result = await provisionAppRuntimeRole(pool, {
+    username: "wlms_app_runtime",
+    password: "a'.*; SELECT pg_sleep(9);".padEnd(40, "x"),
+  });
+  assert.deepEqual(result, {
+    username: "wlms_app_runtime",
+    owner: "wildlife",
+    databaseName: "nepal_wildlife",
+    created: true,
+  });
+  assert.ok(statements.some((entry) => entry.sql === "BEGIN"));
+  assert.ok(statements.some((entry) => entry.sql === "COMMIT"));
+  const create = statements.find((entry) => entry.sql.includes("SELECT format('CREATE ROLE"));
+  assert.deepEqual(create.values, ["wlms_app_runtime", "a'.*; SELECT pg_sleep(9);".padEnd(40, "x")]);
+  assert.ok(statements.some((entry) => entry.sql.includes("NO SUPERUSER") || entry.sql.includes("NOSUPERUSER")));
+  assert.ok(statements.some((entry) => entry.sql.includes("ALTER DEFAULT PRIVILEGES") && entry.values[0] === "wildlife"));
+  assert.ok(statements.some((entry) => entry.sql.includes("REVOKE CREATE ON SCHEMA public")));
+});
+
+test("runtime role provisioning rejects the database owner identity", async () => {
+  const client = {
+    async query(sql) {
+      if (sql.includes("SELECT current_user")) return { rows: [{ owner: "wlms_app_runtime", database_name: "nepal_wildlife" }] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const pool = { async connect() { return client; } };
+  await assert.rejects(
+    () => provisionAppRuntimeRole(pool, { username: "wlms_app_runtime", password: "a".repeat(40) }),
+    /distinct from the database owner/
+  );
 });
