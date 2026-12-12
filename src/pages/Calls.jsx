@@ -100,5 +100,4 @@ export default function Calls() {
     </main>
   );
 
-  function userIdFallback() { return window.__wlmsCurrentUserId || ""; }
 }
