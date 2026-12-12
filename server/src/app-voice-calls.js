@@ -142,6 +142,14 @@ export function registerAppVoiceCallRoutes(app, pool) {
 
     let messageCount = 0;
     let windowStarted = Date.now();
+    let socketAlive = true;
+    socket.on("pong", () => { socketAlive = true; });
+    const heartbeat = setInterval(() => {
+      if (!socketAlive) { socket.terminate(); return; }
+      socketAlive = false;
+      try { socket.ping(); } catch { socket.terminate(); }
+    }, 30_000);
+    heartbeat.unref?.();
     socket.on("message", async (raw) => {
       if (!user) return;
       try {
@@ -254,6 +262,7 @@ export function registerAppVoiceCallRoutes(app, pool) {
     });
 
     socket.on("close", async () => {
+      clearInterval(heartbeat);
       if (!user) return;
       const key = String(user.id);
       const sockets = onlineUsers.get(key);
