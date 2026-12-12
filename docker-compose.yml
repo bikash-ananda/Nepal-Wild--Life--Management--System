@@ -17,6 +17,29 @@ services:
     networks:
       - backend
 
+  migrate:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    command: ["node", "src/migrate.js"]
+    restart: "no"
+    init: true
+    environment:
+      NODE_ENV: production
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-nepal_wildlife}
+      PGUSER: ${POSTGRES_USER:-wildlife}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      WLMS_APP_USER: ${WLMS_APP_USER:?Set WLMS_APP_USER in .env}
+      WLMS_APP_PASSWORD: ${WLMS_APP_PASSWORD:?Set WLMS_APP_PASSWORD in .env}
+      MEDIA_ROOT: /data/media
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+
   api:
     build:
       context: ./server
@@ -30,8 +53,8 @@ services:
       PGHOST: db
       PGPORT: 5432
       PGDATABASE: ${POSTGRES_DB:-nepal_wildlife}
-      PGUSER: ${POSTGRES_USER:-wildlife}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGUSER: ${WLMS_APP_USER:?Set WLMS_APP_USER in .env}
+      PGPASSWORD: ${WLMS_APP_PASSWORD:?Set WLMS_APP_PASSWORD in .env}
       PGPOOL_MAX: ${PGPOOL_MAX:-10}
       WLMS_DBA_OBSERVER_HOST: ${WLMS_DBA_OBSERVER_HOST:-}
       WLMS_DBA_OBSERVER_PORT: ${WLMS_DBA_OBSERVER_PORT:-5432}
@@ -77,6 +100,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       mediamtx:
         condition: service_started
     healthcheck:
