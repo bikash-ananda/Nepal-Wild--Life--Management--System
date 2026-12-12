@@ -1,4 +1,4 @@
-import { addAudit } from "./db.js";
+import { createHmac } from "node:crypto";
 
 const onlineUsers = new Map();
 const ringingTimers = new Map();
@@ -29,16 +29,28 @@ function cleanSignal(value, type) {
 }
 
 export function registerAppVoiceCallRoutes(app, pool) {
-  app.get("/api/calls/ice-config", async (_request, reply) => {
+  app.get("/api/calls/ice-config", { preHandler: async (request, reply) => {
+    const token = request.cookies?.nws_session;
+    if (!token) return reply.code(401).send({ error: "Authentication required." });
+    try {
+      const claims = request.server.jwt.verify(token);
+      const result = await pool.query("SELECT id,status,session_version FROM app_users WHERE id=$1", [claims.sub]);
+      const row = result.rows[0];
+      if (!row || row.status !== "active" || Number(claims.sv || 0) !== Number(row.session_version || 0)) return reply.code(401).send({ error: "Session expired." });
+      request.user = row;
+    } catch { return reply.code(401).send({ error: "Session expired." }); }
+  } }, async (request) => {
     const stun = String(process.env.WLMS_STUN_URL || "stun:stun.l.google.com:19302").trim();
-    const turnUrl = String(process.env.WLMS_TURN_URL || "").trim();
-    const turnUser = String(process.env.WLMS_TURN_USERNAME || "").trim();
-    const turnCredential = String(process.env.WLMS_TURN_CREDENTIAL || "").trim();
+    const turnUrls = String(process.env.WLMS_TURN_URL || "").split(",").map((url) => url.trim()).filter(Boolean);
+    const sharedSecret = String(process.env.WLMS_TURN_SHARED_SECRET || "").trim();
     const iceServers = [{ urls: stun }];
-    if (turnUrl && turnUser && turnCredential) {
-      iceServers.push({ urls: turnUrl.split(",").map((url) => url.trim()).filter(Boolean), username: turnUser, credential: turnCredential });
+    if (turnUrls.length && sharedSecret.length >= 32) {
+      const expiry = Math.floor(Date.now() / 1000) + 3600;
+      const username = `${expiry}:${request.user.id}`;
+      const credential = createHmac("sha1", sharedSecret).update(username).digest("base64");
+      iceServers.push({ urls: turnUrls, username, credential });
     }
-    return { iceServers, relayAvailable: iceServers.length > 1 };
+    return { iceServers, relayAvailable: iceServers.length > 1, relayRequiredForReliableMobileCalling: true };
   });
 
   app.get("/api/calls/contacts", { preHandler: async (request, reply) => {
