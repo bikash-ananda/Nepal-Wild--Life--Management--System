@@ -147,7 +147,7 @@ export function registerAppVoiceCallRoutes(app, pool) {
       try {
         if (Date.now() - windowStarted > 10_000) { messageCount = 0; windowStarted = Date.now(); }
         messageCount += 1;
-        if (messageCount > 100) throw Object.assign(new Error("Call signalling rate limit exceeded."), { statusCode: 429 });
+        if (messageCount > 60) throw Object.assign(new Error("Call signalling rate limit exceeded."), { statusCode: 429 });
         const message = JSON.parse(raw.toString());
         if (!isObject(message) || typeof message.type !== "string") throw new Error("Invalid call message.");
 
