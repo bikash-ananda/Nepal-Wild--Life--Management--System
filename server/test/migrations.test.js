@@ -8,7 +8,7 @@ import {
   runVersionedMigrations,
   validateMigrationFilename,
 } from "../src/migrations.js";
-import { provisionAppRuntimeRole } from "../src/db.js";
+import { provisionAppRuntimeRole, provisionDbaObserverRole } from "../src/db.js";
 
 test("accepts ordered SQL migration filenames", () => {
   assert.equal(validateMigrationFilename("0001_create_agent_tables.sql"), 1);
@@ -187,4 +187,42 @@ test("runtime role provisioning rejects the database owner identity", async () =
     () => provisionAppRuntimeRole(pool, { username: "wlms_app_runtime", password: "a".repeat(40) }),
     /distinct from the database owner/
   );
+});
+
+test("DBA observer role provisioning requires a distinct identity and observer group", async () => {
+  const statements = [];
+  const client = {
+    async query(sql, values = []) {
+      statements.push({ sql: sql.trim(), values });
+      if (sql.includes("SELECT current_user")) return { rows: [{ owner: "wildlife", database_name: "nepal_wildlife" }] };
+      if (sql.includes("SELECT 1 FROM pg_roles WHERE rolname = 'wlms_dba_observer_ro'")) return { rows: [{ ok: 1 }], rowCount: 1 };
+      if (sql.includes("SELECT 1 FROM pg_roles WHERE rolname = $1")) return { rows: [], rowCount: 0 };
+      if (sql.includes("SELECT format(")) {
+        let statement = "FORMATTED_DDL";
+        if (sql.includes("CREATE ROLE")) statement = "CREATE ROLE SAFE_OBSERVER";
+        else if (sql.includes("GRANT CONNECT")) statement = "GRANT CONNECT";
+        else if (sql.includes("GRANT %I TO %I")) statement = "GRANT OBSERVER GROUP";
+        return { rows: [{ statement }] };
+      }
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const pool = { async connect() { return client; } };
+  await assert.rejects(
+    () => provisionDbaObserverRole(pool, { username: "wlms_app_runtime", password: "x".repeat(40), appUsername: "wlms_app_runtime" }),
+    /distinct from the application runtime role/
+  );
+  const result = await provisionDbaObserverRole(pool, {
+    username: "wlms_dba_observer", password: "o".repeat(40), appUsername: "wlms_app_runtime",
+  });
+  assert.deepEqual(result, {
+    username: "wlms_dba_observer", group: "wlms_dba_observer_ro",
+    databaseName: "nepal_wildlife", created: true,
+  });
+  assert.ok(statements.some(entry => entry.sql === "BEGIN"));
+  assert.ok(statements.some(entry => entry.sql === "COMMIT"));
+  assert.ok(statements.some(entry => entry.sql === "GRANT OBSERVER GROUP"));
+  const create = statements.find(entry => entry.sql.includes("SELECT format('CREATE ROLE"));
+  assert.deepEqual(create.values, ["wlms_dba_observer", "o".repeat(40)]);
 });
