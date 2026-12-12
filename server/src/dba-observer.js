@@ -114,6 +114,20 @@ export function createObserverPool(env = process.env) {
   });
 }
 
+export function createDbaControlPool(env = process.env) {
+  const { WLMS_DBA_CONTROL_HOST, WLMS_DBA_CONTROL_DATABASE, WLMS_DBA_CONTROL_USER, WLMS_DBA_CONTROL_PASSWORD } = env;
+  if (![WLMS_DBA_CONTROL_HOST, WLMS_DBA_CONTROL_DATABASE, WLMS_DBA_CONTROL_USER, WLMS_DBA_CONTROL_PASSWORD].every(Boolean)) return null;
+  if (WLMS_DBA_CONTROL_USER === (env.PGUSER || "wildlife") || WLMS_DBA_CONTROL_USER === (env.WLMS_APP_USER || "") || WLMS_DBA_CONTROL_USER === (env.WLMS_DBA_OBSERVER_USER || "")) {
+    throw new Error("DBA control must use its own dedicated least-privilege database role.");
+  }
+  return new Pool({
+    host: WLMS_DBA_CONTROL_HOST, port: Number(env.WLMS_DBA_CONTROL_PORT || 5432),
+    database: WLMS_DBA_CONTROL_DATABASE, user: WLMS_DBA_CONTROL_USER,
+    password: WLMS_DBA_CONTROL_PASSWORD, max: 2, idleTimeoutMillis: 10000,
+    connectionTimeoutMillis: QUERY_TIMEOUT_MS, application_name: "wlms-dba-control",
+  });
+}
+
 export async function runReadOnlyDiagnostics(observerPool, { now = () => new Date() } = {}) {
   if (!observerPool) throw new Error("DBA observer is not configured; provide a dedicated read-only database role.");
   const client = await observerPool.connect();
