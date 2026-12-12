@@ -21,7 +21,7 @@ BEGIN
 END
 $$;
 ALTER ROLE wlms_dba_control_rw NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
-DO $ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO wlms_dba_control_rw', current_database()); END $;
+DO $$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO wlms_dba_control_rw', current_database()); END $$;
 GRANT USAGE ON SCHEMA public TO wlms_dba_control_rw;
 REVOKE ALL ON TABLE dba_agent_approvals, dba_agent_approval_decisions FROM PUBLIC;
 GRANT SELECT, INSERT, UPDATE ON TABLE dba_agent_approvals TO wlms_dba_control_rw;
