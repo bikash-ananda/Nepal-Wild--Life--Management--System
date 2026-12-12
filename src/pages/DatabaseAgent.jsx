@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Activity, AlertTriangle, Bot, CheckCircle2, ClipboardCheck, Database, RefreshCw, Search, ShieldCheck, Sparkles } from "lucide-react";
+import { Activity, AlertTriangle, Bot, CheckCircle2, ClipboardCheck, Database, HardDrive, RefreshCw, Search, ShieldCheck, Sparkles } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import { api } from "@/api/apiClient";
@@ -9,7 +9,7 @@ const copy = {
     title: "Database Operations Agent", subtitle: "A guarded operations assistant for the WLMS data platform.",
     readOnly: "Read-only by default", approvals: "Human approvals", noSql: "No generated SQL execution",
     command: "Ask the database agent", placeholder: "e.g. check database health, search species Panthera tigris, show roadmap",
-    run: "Run request", diagnostics: "Health diagnostics", quality: "Data quality scan", roadmap: "Project roadmap",
+    run: "Run request", diagnostics: "Health diagnostics", quality: "Data quality scan", roadmap: "Project roadmap", lifecycle: "Storage & retention",
     pending: "Approval requests", refresh: "Refresh", target: "Target environment / database", operation: "Operation proposal",
     create: "Create approval proposal", proposalOnly: "Approval records do not execute database changes.",
     noApprovals: "No approval requests yet.", adminOnly: "Administrator access required.",
@@ -19,7 +19,7 @@ const copy = {
     title: "Database Operations Agent", subtitle: "WLMS डाटाबेसका लागि नियन्त्रित सञ्चालन सहायक।",
     readOnly: "पूर्वनिर्धारित पढ्ने-मात्र", approvals: "मानव स्वीकृति", noSql: "AI ले बनाएको SQL चल्दैन",
     command: "Database Agent लाई निर्देशन दिनुहोस्", placeholder: "उदाहरण: database health जाँच, प्रजाति खोज Panthera tigris, roadmap देखाऊ",
-    run: "निर्देशन चलाउनुहोस्", diagnostics: "स्वास्थ्य जाँच", quality: "डेटा गुणस्तर परीक्षण", roadmap: "परियोजना रोडम्याप",
+    run: "निर्देशन चलाउनुहोस्", diagnostics: "स्वास्थ्य जाँच", quality: "डेटा गुणस्तर परीक्षण", roadmap: "परियोजना रोडम्याप", lifecycle: "भण्डारण र डेटा अवधि",
     pending: "स्वीकृति अनुरोधहरू", refresh: "फेरि लोड", target: "लक्ष्य वातावरण / Database", operation: "कार्य प्रस्ताव",
     create: "स्वीकृति प्रस्ताव बनाउनुहोस्", proposalOnly: "स्वीकृति अभिलेखले Database मा परिवर्तन आफैँ गर्दैन।",
     noApprovals: "अहिलेसम्म स्वीकृति अनुरोध छैन।", adminOnly: "Administrator अनुमति आवश्यक छ।",
@@ -72,6 +72,7 @@ export default function DatabaseAgent() {
         setMessage("");
       } else if (kind === "diagnostics") data = await api.databaseAgent.diagnostics();
       else if (kind === "quality") data = await api.databaseAgent.dataQuality();
+      else if (kind === "lifecycle") data = await api.databaseAgent.dataLifecycle();
       else data = await api.databaseAgent.roadmap();
       setResult({ kind, data });
     } catch (e) { setError(e.message); }
@@ -113,6 +114,8 @@ export default function DatabaseAgent() {
         <button onClick={() => run("quality")} disabled={!!loading} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm hover:border-emerald-300 disabled:opacity-60"><Search className="h-5 w-5 text-emerald-700" /><span><strong className="block text-sm">{t.quality}</strong><small className="text-slate-500">Bounded, read-only checks</small></span></button>
         <button onClick={() => run("roadmap")} disabled={!!loading} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm hover:border-emerald-300 disabled:opacity-60"><Sparkles className="h-5 w-5 text-emerald-700" /><span><strong className="block text-sm">{t.roadmap}</strong><small className="text-slate-500">Evidence-gated project direction</small></span></button>
       </div>
+
+      <button onClick={() => run("lifecycle")} disabled={!!loading} className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm hover:border-emerald-300 disabled:opacity-60"><HardDrive className="h-5 w-5 text-emerald-700" /><span><strong className="block text-sm">{t.lifecycle}</strong><small className="text-slate-500">Read-only storage, orphan media and retention review</small></span></button>
 
       <Panel title={t.command} icon={Bot}>
         <form onSubmit={(e) => { e.preventDefault(); if (message.trim()) run("agent"); }} className="space-y-3">
