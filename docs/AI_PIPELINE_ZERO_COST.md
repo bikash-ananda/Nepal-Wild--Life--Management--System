@@ -1,5 +1,7 @@
 # No-cost AI pipeline plan
 
+> The long-term architecture decision and canonical model catalog are documented in [Multimodal AI & Model Hub](MULTIMODAL_AI_MODEL_HUB_ARCHITECTURE.md). The catalog is code in `ai_pipeline/wildlife_ai/model_registry.py`; entries are candidates, not a claim that weights are installed or production-validated.
+
 ## Current project state
 
 The live application already has a private SPARROW inference service using a
