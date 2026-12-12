@@ -79,6 +79,7 @@ export default function EmergencyOnboarding() {
         quietHours: { enabled: quietEnabled, start: quietStart, end: quietEnd },
       });
       setNotice(result.message || "Preferences saved.");
+      window.dispatchEvent(new Event("wlms-call-consent-updated"));
       window.setTimeout(() => navigate("/", { replace: true }), 1600);
     } catch (err) {
       setError(err.message || "Could not save your preferences.");
