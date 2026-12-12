@@ -56,7 +56,7 @@ export function createObserverPool(env = process.env) {
   if (![WLMS_DBA_OBSERVER_HOST, WLMS_DBA_OBSERVER_DATABASE, WLMS_DBA_OBSERVER_USER, WLMS_DBA_OBSERVER_PASSWORD].every(Boolean)) {
     return null;
   }
-  if (WLMS_DBA_OBSERVER_USER === env.PGUSER) {
+  if (WLMS_DBA_OBSERVER_USER === (env.PGUSER || "wildlife")) {
     throw new Error("The DBA observer must use a dedicated database role, not the application role.");
   }
   return new Pool({
