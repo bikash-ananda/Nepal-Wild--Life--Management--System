@@ -182,8 +182,8 @@ export default function EmergencyOnboarding() {
             <p className="mt-3 text-xs leading-5 text-slate-500">{isNepali ? "Quiet hours ले routine सूचनालाई मात्र असर गर्छ। जीवन सुरक्षासम्बन्धी alert मा लागू हुने नीति छुट्टै हुनेछ; OS ले रोक्न सक्ने अवस्था भने रहन्छ।" : "Quiet hours apply to routine notices only. A separate life-safety policy governs urgent alerts, subject to operating-system restrictions."}</p>
           </section>
 
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
-            <button type="button" onClick={() => navigate("/")} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-100">{isNepali ? "पछि" : "Back"}</button>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-slate-500">{isNepali ? "यी प्राथमिकताहरू पछि पनि Emergency Communication पेजबाट परिवर्तन गर्न सक्नुहुन्छ।" : "You can update these preferences later from Emergency Communication."}</p>
             <button type="submit" disabled={saving || !termsAccepted || !privacyAcknowledged || !emergencyPolicyAcknowledged} className="rounded-xl bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">
               {saving ? (isNepali ? "सुरक्षित गर्दै…" : "Saving…") : (isNepali ? "सहमति सुरक्षित गर्नुहोस्" : "Save preferences")}
             </button>
