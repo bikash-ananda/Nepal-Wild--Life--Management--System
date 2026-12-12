@@ -21,6 +21,7 @@ import { registerAlertSubscriptionRoutes } from "./alert-subscriptions.js";
 import { registerWhatsAppAgentRoutes } from "./whatsapp-agent.js";
 import { registerResearchRoutes } from "./research.js";
 import { createObserverPool, runReadOnlyDiagnostics } from "./dba-observer.js";
+import { runDataQualityChecks } from "./dba-data-quality.js";
 
 const production = process.env.NODE_ENV === "production";
 const jwtSecret = process.env.JWT_SECRET || (!production ? "local-development-secret-change-before-deploy" : "");
@@ -93,6 +94,21 @@ app.get("/api/admin/database/diagnostics", { preHandler: requireAuth }, async (r
   } catch (error) {
     request.log.error({ err: error }, "Read-only DBA diagnostics failed");
     return reply.code(503).send({ error: "Database diagnostics are temporarily unavailable." });
+  }
+});
+
+app.get("/api/admin/database/data-quality", { preHandler: requireAuth }, async (request, reply) => {
+  if (request.user.role !== "admin") return reply.code(403).send({ error: "Administrator access required." });
+  try {
+    const report = await runDataQualityChecks(pool);
+    await addAudit(request.user.id, "dba.data_quality.scan", "Database", null, {
+      rules_evaluated: report.rulesEvaluated, findings: report.summary.findings,
+      affected_sample_records: report.summary.affectedSampleRecords,
+    });
+    return report;
+  } catch (error) {
+    request.log.error({ err: error }, "Read-only wildlife data-quality scan failed");
+    return reply.code(503).send({ error: "Data-quality scan is temporarily unavailable." });
   }
 });
 
