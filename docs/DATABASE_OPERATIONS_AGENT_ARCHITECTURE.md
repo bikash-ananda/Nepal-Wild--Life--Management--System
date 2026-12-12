@@ -2,7 +2,7 @@
 
 ## Status
 
-Architecture and implementation baseline. This document does not authorize production database changes. The first implementation must be additive, tested, and isolated from the existing application data path.
+Architecture and staged implementation baseline. The code in this PR is still a draft and does not authorize production database changes. The first implementation is additive and remains isolated from production data.
 
 ## Mission
 
@@ -17,13 +17,25 @@ The inspected `main` branch at commit `3d659314c9452932daef832659d8dc302868fb1b`
 - Fastify/Node.js API using the `pg` driver.
 - PostgreSQL schema in `server/schema.sql`.
 - Generic `app_records(entity, id, data JSONB)` storage and typed tables for users, media, camera connections, credentials, audit events, notices, notifications, and alert subscriptions.
-- Record listing currently has a bounded fallback path that reads at most 5,000 rows for some non-database-paginated filter/sort/distinct cases. This requires workload-aware review before national-scale data growth.
+- Some filtered/sorted/distinct record-list paths use an in-memory fallback. The implementation now refuses to return potentially incomplete results when more than 5,000 candidate rows must be scanned; a database-side filter compiler remains necessary for national-scale workloads.
 - Startup migration currently executes the schema SQL file. A versioned migration ledger and ordered migration runner should be introduced before schema evolution becomes frequent.
 - The inspected schema creates `pgcrypto`, but does not currently enable PostGIS or declare partitioned tables.
 - The database pool defaults to 10 connections. Capacity must be measured before tuning.
 - The current Compose configuration must be audited for separation between application credentials and database bootstrap/superuser credentials before production deployment.
 
 This is a scoped code inspection, not a complete security audit or proof of production readiness.
+
+## Implemented in this draft PR
+
+- Added an ordered SQL migration runner with a PostgreSQL advisory lock, per-migration transaction, lock/statement timeouts, and SHA-256 checksums that reject edits to already-applied migrations.
+- Added the first additive migration for agent runs, findings, approvals, and operational audit metadata.
+- Added a fixed-catalogue read-only diagnostics module. It uses a dedicated optional observer connection, read-only transactions, strict timeouts, 20-row section caps, and a 64 KiB response cap. No natural-language SQL is accepted.
+- Added an administrator-only diagnostics endpoint. It remains unavailable until a distinct observer identity is configured; the endpoint does not create or grant that role.
+- Added aggregate coordinate-quality diagnostics that report counts by entity without returning individual sensitive locations.
+- Changed broad in-memory record fallback queries to detect more than 5,000 candidate rows and return an explicit 422 response instead of silently presenting a truncated result set.
+- Added automated tests for migration checksum/locking behavior, observer read-only bounds, and the record-list truncation guard.
+
+Not yet implemented: production role provisioning, API/migrator credential separation, a scheduler/queue, backup automation, approval-gated executor, a full SQL filter compiler, and national-scale benchmark results. CI results must be checked on the latest commit before this PR is considered ready. No production database or Azure VM has been changed.
 
 ## Non-negotiable principles
 
