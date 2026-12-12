@@ -22,7 +22,7 @@ export function validateCallSignal(value, type) {
   const encoded = JSON.stringify(value);
   if (Buffer.byteLength(encoded, "utf8") > MAX_SIGNAL_BYTES) throw Object.assign(new Error("Call signal is too large."), { statusCode: 413 });
   if (type === "ice" && typeof value.candidate !== "string") throw Object.assign(new Error("Invalid ICE candidate."), { statusCode: 400 });
-  if ((type === "offer" || type === "answer") && (typeof value.sdp !== "string" || value.sdp.length > MAX_SIGNAL_BYTES)) {
+  if ((type === "offer" || type === "answer") && (value.type !== type || typeof value.sdp !== "string" || value.sdp.length > MAX_SIGNAL_BYTES)) {
     throw Object.assign(new Error("Invalid session description."), { statusCode: 400 });
   }
   return value;
