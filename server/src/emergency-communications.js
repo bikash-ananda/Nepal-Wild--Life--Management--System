@@ -1,7 +1,7 @@
 import { addAudit } from "./db.js";
 
 export const EMERGENCY_CHANNELS = Object.freeze([
-  "in_app", "push", "audible", "sms", "whatsapp_message", "voice_call",
+  "in_app", "push", "audible", "app_call", "sms", "whatsapp_message", "voice_call",
 ]);
 
 export const DEFAULT_POLICY_VERSION = "wlms-emergency-v1";
