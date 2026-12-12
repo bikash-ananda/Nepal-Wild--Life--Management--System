@@ -17,7 +17,7 @@ function sendUser(userId, payload) {
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-function cleanSignal(value, type) {
+export function validateCallSignal(value, type) {
   if (!isObject(value)) throw Object.assign(new Error("Invalid call signal."), { statusCode: 400 });
   const encoded = JSON.stringify(value);
   if (Buffer.byteLength(encoded, "utf8") > MAX_SIGNAL_BYTES) throw Object.assign(new Error("Call signal is too large."), { statusCode: 413 });
@@ -237,7 +237,7 @@ export function registerAppVoiceCallRoutes(app, pool) {
 
         if (["offer","answer","ice"].includes(message.type)) {
           if (!["ringing","accepted"].includes(call.status)) throw new Error("Call is no longer active.");
-          const signal = cleanSignal(message.signal, message.type);
+          const signal = validateCallSignal(message.signal, message.type);
           if (!sendUser(peerId, { type: "signal", signalType: message.type, callId, signal })) {
             sendSocket(socket, { type: "peer-disconnected", callId });
           }
