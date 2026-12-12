@@ -28,6 +28,7 @@ import { buildProjectRoadmap } from "./project-director.js";
 import { dispatchDbaIntent } from "./dba-orchestrator.js";
 import { createDurableApproval, decideDurableApproval, listDurableApprovals } from "./dba-approval-store.js";
 import { registerEmergencyCommunicationRoutes } from "./emergency-communications.js";
+import { registerAppVoiceCallRoutes } from "./app-voice-calls.js";
 
 const production = process.env.NODE_ENV === "production";
 const jwtSecret = process.env.JWT_SECRET || (!production ? "local-development-secret-change-before-deploy" : "");
@@ -74,6 +75,7 @@ registerRecordRoutes(app,pool,requireAuth,checkOrigin);
 registerMediaRoutes(app,pool,requireAuth,checkOrigin);
 registerNotificationRoutes(app,pool,requireAuth,checkOrigin);
 registerEmergencyCommunicationRoutes(app,pool,requireAuth,checkOrigin);
+registerAppVoiceCallRoutes(app,pool);
 registerFunctionRoutes(app,pool,requireAuth,checkOrigin);
 registerCameraRoutes(app,pool,requireAuth,checkOrigin);
 registerAiRoutes(app,pool,requireAuth,checkOrigin);
