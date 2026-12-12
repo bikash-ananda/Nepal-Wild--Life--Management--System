@@ -56,3 +56,62 @@ export async function searchMasterSpecies(pool, query, {limit=20}={}) {
  } catch(error){if(tx){try{await client.query("ROLLBACK")}catch{}}throw error;}
  finally{client.release();}
 }
+
+
+const CATALOGUE_SUMMARY_SQL = `
+ SELECT
+   count(*)::bigint AS total_records,
+   count(*) FILTER (WHERE NULLIF(btrim(COALESCE(data->>'scientific_name', data->>'scientificName', '')), '') IS NULL)::bigint AS missing_scientific_name,
+   count(*) FILTER (WHERE NULLIF(btrim(COALESCE(data->>'source', data->>'source_name', '')), '') IS NULL)::bigint AS missing_source,
+   count(*) FILTER (WHERE NULLIF(btrim(COALESCE(data->>'source_url', data->>'reference_url', '')), '') IS NULL)::bigint AS missing_source_url,
+   count(*) FILTER (WHERE lower(COALESCE(data->>'review_status', data->>'status', 'unreviewed')) NOT IN ('verified', 'approved'))::bigint AS not_human_verified,
+   count(DISTINCT NULLIF(btrim(COALESCE(data->>'taxonomic_group', data->>'group', '')), ''))::bigint AS taxonomic_groups
+ FROM app_records
+ WHERE entity = 'Species'
+`;
+
+function asCount(value) {
+ const parsed=Number(value);
+ return Number.isSafeInteger(parsed)&&parsed>=0?parsed:0;
+}
+
+/**
+ * Aggregate-only, read-only catalogue governance overview.
+ * Never returns species IDs, coordinates, media, credentials, or full records.
+ */
+export async function inspectMasterSpeciesCatalogue(pool) {
+ const client=await pool.connect();let tx=false;
+ try {
+  await client.query("BEGIN");tx=true;
+  await client.query("SET TRANSACTION READ ONLY");
+  await client.query("SET LOCAL statement_timeout='3s'");
+  await client.query("SET LOCAL lock_timeout='1s'");
+  const result=await client.query(CATALOGUE_SUMMARY_SQL);
+  const row=result.rows[0]||{};
+  await client.query("COMMIT");tx=false;
+  const summary={
+   totalRecords:asCount(row.total_records),
+   missingScientificName:asCount(row.missing_scientific_name),
+   missingSource:asCount(row.missing_source),
+   missingSourceUrl:asCount(row.missing_source_url),
+   notHumanVerified:asCount(row.not_human_verified),
+   taxonomicGroups:asCount(row.taxonomic_groups),
+  };
+  return {
+   source:"wlms_species_master",engine:"master_data_governance",mode:"read_only",
+   summary,
+   recommendations:[
+    ...(summary.missingScientificName?[{priority:"high",code:"scientific_name_missing",count:summary.missingScientificName,action:"Check authoritative taxonomy before proposing a correction."}]:[]),
+    ...(summary.missingSource||summary.missingSourceUrl?[{priority:"medium",code:"provenance_incomplete",count:Math.max(summary.missingSource,summary.missingSourceUrl),action:"Attach source name, source URL, licence and retrieval date before external publication."}]:[]),
+    ...(summary.notHumanVerified?[{priority:"high",code:"human_review_pending",count:summary.notHumanVerified,action:"Route records to an authorized taxonomy reviewer; do not publish as verified."}]:[]),
+   ],
+   limitations:[
+    "This inspects only the current WLMS Species entity; no external government or global registry is synchronized.",
+    "Counts are aggregate-only and are not persisted.",
+    "The current schema does not yet guarantee licence and retrieval-date fields; these require a reviewed data-contract migration.",
+    "No records are changed, merged, deleted, or published."
+   ]
+  };
+ }catch(error){if(tx){try{await client.query("ROLLBACK")}catch{}}throw error;}
+ finally{client.release();}
+}
