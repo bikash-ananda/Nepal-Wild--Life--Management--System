@@ -76,12 +76,17 @@ integrationTest("PostgreSQL enforces the API runtime role boundary", async () =>
     );
     assert.deepEqual(future.rows[0], { can_select: true, can_insert: true });
 
+    const testUrl = new URL(connectionString);
     runtimePool = new pg.Pool({
-      connectionString,
+      host: testUrl.hostname,
+      port: Number(testUrl.port || 5432),
+      database: testUrl.pathname.slice(1),
       user: roleName,
       password,
       max: 1,
     });
+    const connectedAs = await runtimePool.query("SELECT current_user AS username");
+    assert.equal(connectedAs.rows[0].username, roleName);
     await runtimePool.query("INSERT INTO app_records (entity, id, data) VALUES ('test', '1', '{}'::jsonb)");
     await assert.rejects(() => runtimePool.query("CREATE TABLE forbidden_table (id integer)"));
     await assert.rejects(() => runtimePool.query("SELECT * FROM dba_agent_runs"));
