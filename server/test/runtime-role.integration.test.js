@@ -90,8 +90,11 @@ integrationTest("PostgreSQL enforces the API runtime role boundary", async () =>
     if (runtimePool) await runtimePool.end();
     await ownerPool.query("DROP TABLE IF EXISTS future_runtime_table, app_records, audit_events, dba_agent_runs, dba_agent_findings, dba_agent_approvals, dba_agent_audit, wlms_schema_migrations CASCADE");
     await ownerPool.query("DROP SEQUENCE IF EXISTS app_records_id_seq CASCADE");
-    await ownerPool.query("DROP OWNED BY wlms_app_test");
-    await ownerPool.query("DROP ROLE IF EXISTS wlms_app_test");
+    const roleExists = await ownerPool.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [roleName]);
+    if (roleExists.rowCount) {
+      await ownerPool.query("DROP OWNED BY wlms_app_test");
+      await ownerPool.query("DROP ROLE IF EXISTS wlms_app_test");
+    }
     await ownerPool.end();
   }
 });
