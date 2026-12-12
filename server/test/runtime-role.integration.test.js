@@ -36,14 +36,7 @@ integrationTest("PostgreSQL enforces isolated API and aggregate-only observer ro
     await runVersionedMigrations(ownerPool);
     await provisionAppRuntimeRole(ownerPool, { username: appRole, password: appPassword });
 
-    await ownerPool.query(
-      "CREATE ROLE wlms_observer_test LOGIN PASSWORD $1 INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS",
-      [observerPassword]
-    ).catch(async () => {
-      // PostgreSQL does not accept bind parameters in CREATE ROLE utility statements.
-      await ownerPool.query("CREATE ROLE wlms_observer_test LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS");
-      await ownerPool.query("ALTER ROLE wlms_observer_test PASSWORD $1", [observerPassword]);
-    });
+    await ownerPool.query("CREATE ROLE wlms_observer_test LOGIN PASSWORD 'test-observer-password-with-at-least-32-chars' INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS");
     await ownerPool.query("GRANT wlms_dba_observer_ro TO wlms_observer_test");
 
     const role = await ownerPool.query(
