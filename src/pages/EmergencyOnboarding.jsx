@@ -120,6 +120,10 @@ export default function EmergencyOnboarding() {
                 ? "WLMS ले तपाईंको खाता, सम्पर्क नम्बर, सहमति र सञ्चार डेलिभरीको स्थिति सुरक्षित राख्नेछ। आपत्कालीन सम्पर्कको उद्देश्य, सीमितता र डेटा प्रयोग बुझेर मात्र स्वीकार गर्नुहोस्।"
                 : "WLMS stores your account, contact number, consent choices and delivery status. Review the purpose, limitations and data use before accepting."}
             </p>
+            <a href="https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/blob/main/docs/EMERGENCY_COMMUNICATION_USER_NOTICE.md" target="_blank" rel="noreferrer" className="mt-4 inline-flex text-sm font-semibold text-emerald-700 underline underline-offset-4">
+              {isNepali ? "विस्तृत आपत्कालीन सञ्चार तथा गोपनीयता सूचना पढ्नुहोस् (मस्यौदा)" : "Read the full emergency communication and privacy notice (draft)"}
+            </a>
+            <p className="mt-2 text-xs text-slate-500">{isNepali ? "उत्पादनमा सक्रिय गर्नुअघि अन्तिम कानुनी समीक्षा आवश्यक छ।" : "Final legal review is required before production activation."}</p>
             <div className="mt-4 space-y-3">
               <label className="flex items-start gap-3 text-sm text-slate-800">
                 <input required type="checkbox" checked={termsAccepted} onChange={(e) => setTermsAccepted(e.target.checked)} className="mt-1 h-4 w-4 accent-emerald-700" />
