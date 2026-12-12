@@ -1,4 +1,4 @@
-import { pool, migrate, provisionAppRuntimeRole } from "./db.js";
+import { pool, migrate, provisionAppRuntimeRole, provisionDbaObserverRole } from "./db.js";
 
 async function main() {
   const username = process.env.WLMS_APP_USER;
@@ -9,12 +9,25 @@ async function main() {
   try {
     await migrate();
     const role = await provisionAppRuntimeRole(pool, { username, password });
+    let observerRole = null;
+    if (process.env.WLMS_DBA_OBSERVER_USER || process.env.WLMS_DBA_OBSERVER_PASSWORD) {
+      if (!process.env.WLMS_DBA_OBSERVER_USER || !process.env.WLMS_DBA_OBSERVER_PASSWORD) {
+        throw new Error("Both WLMS_DBA_OBSERVER_USER and WLMS_DBA_OBSERVER_PASSWORD must be set together.");
+      }
+      observerRole = await provisionDbaObserverRole(pool, {
+        username: process.env.WLMS_DBA_OBSERVER_USER,
+        password: process.env.WLMS_DBA_OBSERVER_PASSWORD,
+        appUsername: username,
+      });
+    }
     process.stdout.write(JSON.stringify({
       status: "ready",
       runtime_role: role.username,
       database: role.databaseName,
       role_created: role.created,
-    }) + "\n");
+      observer_role: observerRole?.username || null,
+      observer_role_created: observerRole?.created ?? null,
+    }) + "\\n");
   } finally {
     await pool.end();
   }
