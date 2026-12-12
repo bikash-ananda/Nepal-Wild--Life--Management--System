@@ -6,14 +6,21 @@ test("observer is disabled unless all dedicated credentials are configured", () 
   assert.equal(createObserverPool({}), null);
 });
 
-test("observer refuses to reuse the API database identity", () => {
-  assert.throws(() => createObserverPool({
+test("observer refuses to reuse the API or migrator database identity", () => {
+  const base = {
     WLMS_DBA_OBSERVER_HOST: "db",
     WLMS_DBA_OBSERVER_DATABASE: "wlms",
-    WLMS_DBA_OBSERVER_USER: "api",
     WLMS_DBA_OBSERVER_PASSWORD: "secret",
-    PGUSER: "api",
-  }), /dedicated database role/);
+  };
+  assert.throws(() => createObserverPool({ ...base, WLMS_DBA_OBSERVER_USER: "api", PGUSER: "api" }), /dedicated database role/);
+  assert.throws(() => createObserverPool({ ...base, WLMS_DBA_OBSERVER_USER: "migrator", WLMS_APP_USER: "migrator" }), /dedicated database role/);
+});
+
+test("coordinate diagnostics read only the aggregate view, never raw wildlife records", () => {
+  const sql = diagnosticQueries.coordinateQuality;
+  assert.match(sql, /FROM public\.dba_agent_coordinate_quality/i);
+  assert.doesNotMatch(sql, /FROM\s+app_records/i);
+  assert.match(sql, /invalid_coordinate_records > 0/i);
 });
 
 test("diagnostics use a fixed read-only catalogue with bounded sections", async () => {
