@@ -86,6 +86,8 @@ export function CallProvider({ children }) {
     const peer = peerRef.current;
     if (message.signalType === "offer") {
       await peer.setRemoteDescription(new RTCSessionDescription(message.signal));
+      const queuedIce = pendingSignalsRef.current.splice(0);
+      for (const queued of queuedIce) if (queued.callId === callId && queued.signalType === "ice") await peer.addIceCandidate(new RTCIceCandidate(queued.signal));
       const answer = await peer.createAnswer();
       await peer.setLocalDescription(answer);
       send({ type: "answer", callId, signal: peer.localDescription.toJSON() });
