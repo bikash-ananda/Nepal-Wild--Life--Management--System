@@ -22,6 +22,7 @@ import { registerWhatsAppAgentRoutes } from "./whatsapp-agent.js";
 import { registerResearchRoutes } from "./research.js";
 import { createObserverPool, runReadOnlyDiagnostics } from "./dba-observer.js";
 import { runDataQualityChecks } from "./dba-data-quality.js";
+import { buildProjectRoadmap } from "./project-director.js";
 
 const production = process.env.NODE_ENV === "production";
 const jwtSecret = process.env.JWT_SECRET || (!production ? "local-development-secret-change-before-deploy" : "");
@@ -94,6 +95,20 @@ app.get("/api/admin/database/diagnostics", { preHandler: requireAuth }, async (r
   } catch (error) {
     request.log.error({ err: error }, "Read-only DBA diagnostics failed");
     return reply.code(503).send({ error: "Database diagnostics are temporarily unavailable." });
+  }
+});
+
+app.get("/api/admin/project/roadmap", { preHandler: requireAuth }, async (request, reply) => {
+  if (request.user.role !== "admin") return reply.code(403).send({ error: "Administrator access required." });
+  try {
+    const roadmap = buildProjectRoadmap();
+    await addAudit(request.user.id, "project.roadmap.read", "Project", null, {
+      milestone_count: roadmap.summary.total, next_milestone: roadmap.nextMilestone?.id || null,
+    });
+    return roadmap;
+  } catch (error) {
+    request.log.error({ err: error }, "Project roadmap generation failed");
+    return reply.code(503).send({ error: "Project roadmap is temporarily unavailable." });
   }
 });
 
