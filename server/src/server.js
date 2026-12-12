@@ -19,6 +19,7 @@ import { registerPublicRoutes } from "./public.js";
 import { registerAlertSubscriptionRoutes } from "./alert-subscriptions.js";
 import { registerWhatsAppAgentRoutes } from "./whatsapp-agent.js";
 import { registerResearchRoutes } from "./research.js";
+import { createObserverPool, runReadOnlyDiagnostics } from "./dba-observer.js";
 
 const production = process.env.NODE_ENV === "production";
 const jwtSecret = process.env.JWT_SECRET || (!production ? "local-development-secret-change-before-deploy" : "");
@@ -41,6 +42,7 @@ const app = Fastify({
   bodyLimit: 2 * 1024 * 1024,
 });
 app.decorate("pg", pool);
+const dbaObserverPool = createObserverPool();
 const origins = (process.env.APP_ORIGIN || "http://localhost:5173")
   .split(",").map((origin) => origin.trim()).filter(Boolean);
 if (!production) origins.push("http://127.0.0.1:5173", "http://localhost:4173");
@@ -77,6 +79,20 @@ app.get("/api/health", async (_request, reply) => {
     return { status: "ok", database: "ready", version: process.env.APP_VERSION || "1.0.0" };
   } catch {
     return reply.code(503).send({ status: "degraded", database: "unavailable" });
+  }
+});
+
+
+app.get("/api/admin/database/diagnostics", { preHandler: requireAuth }, async (request, reply) => {
+  if (request.user.role !== "admin") return reply.code(403).send({ error: "Administrator access required." });
+  if (!dbaObserverPool) return reply.code(503).send({ error: "Read-only DBA observer credentials are not configured." });
+  try {
+    const diagnostics = await runReadOnlyDiagnostics(dbaObserverPool);
+    await addAudit(request.user.id, "dba.diagnostics.read", "Database", null, { sections: Object.keys(diagnostics.sections) });
+    return diagnostics;
+  } catch (error) {
+    request.log.error({ err: error }, "Read-only DBA diagnostics failed");
+    return reply.code(503).send({ error: "Database diagnostics are temporarily unavailable." });
   }
 });
 
@@ -125,6 +141,7 @@ const shutdown = async (signal) => {
   await stopCameraEngine();
   await app.close();
   await pool.end();
+  if (dbaObserverPool) await dbaObserverPool.end();
   process.exit(0);
 };
 process.once("SIGINT", shutdown);
