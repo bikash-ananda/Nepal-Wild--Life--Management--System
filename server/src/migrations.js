@@ -33,7 +33,7 @@ export async function runVersionedMigrations(pool, directory = fileURLToPath(new
 
     const filenames = (await readdir(directory))
       .filter((name) => name.endsWith(".sql"))
-      .sort();
+      .sort((left, right) => validateMigrationFilename(left) - validateMigrationFilename(right));
     const seenVersions = new Set();
     const appliedResult = await client.query(
       "SELECT version, filename, checksum FROM wlms_schema_migrations ORDER BY version"
