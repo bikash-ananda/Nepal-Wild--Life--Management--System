@@ -10,3 +10,20 @@ CREATE TABLE IF NOT EXISTS dba_agent_approval_decisions (
 );
 CREATE INDEX IF NOT EXISTS dba_agent_approval_decisions_approval_idx
   ON dba_agent_approval_decisions (approval_id, created_at);
+
+-- The API never receives broad DBA-control table access. A dedicated login inherits
+-- only this narrow group; the migrator provisions its password out-of-band.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'wlms_dba_control_rw') THEN
+    EXECUTE 'CREATE ROLE wlms_dba_control_rw NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS';
+  END IF;
+END
+$$;
+ALTER ROLE wlms_dba_control_rw NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+DO $ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO wlms_dba_control_rw', current_database()); END $;
+GRANT USAGE ON SCHEMA public TO wlms_dba_control_rw;
+REVOKE ALL ON TABLE dba_agent_approvals, dba_agent_approval_decisions FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON TABLE dba_agent_approvals TO wlms_dba_control_rw;
+GRANT SELECT, INSERT ON TABLE dba_agent_approval_decisions TO wlms_dba_control_rw;
+GRANT USAGE, SELECT ON SEQUENCE dba_agent_approval_decisions_id_seq TO wlms_dba_control_rw;
