@@ -69,7 +69,7 @@ export function CallProvider({ children }) {
     };
     peer.onconnectionstatechange = () => {
       if (peer.connectionState === "connected") setActiveCall((current) => current ? { ...current, status: "connected" } : current);
-      if (["failed", "closed"].includes(peer.connectionState)) finishCall("Internet call connection failed or was closed.");
+      if (peer.connectionState === "failed") finishCall("Internet call connection failed.");
     };
     return peer;
   }, [finishCall, send]);
@@ -194,6 +194,8 @@ export function CallProvider({ children }) {
             setActiveCall((current) => current ? { ...current, status: "connecting" } : current);
           } else if (["call:rejected", "call:missed", "call:ended", "call:failed", "peer-disconnected"].includes(message.type)) {
             finishCall(message.type === "call:rejected" ? "The other user declined the call." : message.type === "call:missed" ? "No answer." : message.type === "peer-disconnected" ? "The other user's connection was lost." : "");
+          } else if (message.type === "call:busy") {
+            finishCall("This user is already on another WLMS call.");
           } else if (message.type === "unavailable") {
             finishCall("This user is offline or cannot receive calls right now.");
           } else if (message.type === "call:error") setCallError(message.message || "Call error.");
