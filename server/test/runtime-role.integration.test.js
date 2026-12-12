@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import pg from "pg";
-import { provisionAppRuntimeRole } from "../src/db.js";
+import { provisionAppRuntimeRole, provisionDbaObserverRole } from "../src/db.js";
 import { runVersionedMigrations } from "../src/migrations.js";
 
 const connectionString = process.env.WLMS_TEST_DATABASE_URL;
@@ -36,8 +36,11 @@ integrationTest("PostgreSQL enforces isolated API and aggregate-only observer ro
     await runVersionedMigrations(ownerPool);
     await provisionAppRuntimeRole(ownerPool, { username: appRole, password: appPassword });
 
-    await ownerPool.query("CREATE ROLE wlms_observer_test LOGIN PASSWORD 'test-observer-password-with-at-least-32-chars' INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS");
-    await ownerPool.query("GRANT wlms_dba_observer_ro TO wlms_observer_test");
+    await provisionDbaObserverRole(ownerPool, {
+      username: observerRole,
+      password: observerPassword,
+      appUsername: appRole,
+    });
 
     const role = await ownerPool.query(
       "SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls, rolinherit FROM pg_roles WHERE rolname = $1",
