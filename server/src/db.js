@@ -1,6 +1,7 @@
 import pg from "pg";
 import { readFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { runVersionedMigrations } from "./migrations.js";
 
 const { Pool } = pg;
 
@@ -17,8 +18,11 @@ export const pool = new Pool({
 });
 
 export async function migrate() {
+  // Preserve the existing idempotent schema bootstrap for current installations.
+  // All new schema changes must be added as ordered files in src/migrations/.
   const sql = await readFile(new URL("../schema.sql", import.meta.url), "utf8");
   await pool.query(sql);
+  await runVersionedMigrations(pool);
   await mkdir(mediaRoot, { recursive: true });
 }
 
