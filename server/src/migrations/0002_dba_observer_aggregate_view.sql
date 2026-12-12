@@ -43,6 +43,9 @@ ALTER ROLE wlms_dba_observer_ro
   NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 
 GRANT USAGE ON SCHEMA public TO wlms_dba_observer_ro;
+DO $ BEGIN
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO wlms_dba_observer_ro', current_database());
+END $;
 REVOKE ALL ON TABLE public.dba_agent_coordinate_quality FROM PUBLIC;
 GRANT SELECT ON TABLE public.dba_agent_coordinate_quality TO wlms_dba_observer_ro;
 REVOKE ALL ON TABLE public.app_records FROM wlms_dba_observer_ro;
