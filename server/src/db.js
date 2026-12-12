@@ -18,12 +18,83 @@ export const pool = new Pool({
 });
 
 export async function migrate() {
-  // Preserve the existing idempotent schema bootstrap for current installations.
-  // All new schema changes must be added as ordered files in src/migrations/.
+  // This function must run only in the one-shot migrator container using the
+  // database owner identity. The API runtime identity must never run DDL.
   const sql = await readFile(new URL("../schema.sql", import.meta.url), "utf8");
   await pool.query(sql);
   await runVersionedMigrations(pool);
   await mkdir(mediaRoot, { recursive: true });
+}
+
+function assertRuntimeCredentials(username, password) {
+  if (typeof username !== "string" || !/^[a-z][a-z0-9_]{2,62}$/.test(username)) {
+    throw new Error("WLMS_APP_USER must be a lowercase PostgreSQL role identifier (3-63 characters).");
+  }
+  if (typeof password !== "string" || password.length < 32) {
+    throw new Error("WLMS_APP_PASSWORD must contain at least 32 characters.");
+  }
+}
+
+async function executeFormatted(client, formatSql, values) {
+  const result = await client.query(formatSql, values);
+  const statement = result.rows?.[0]?.statement;
+  if (typeof statement !== "string" || !statement) throw new Error("Could not safely construct database role statement.");
+  await client.query(statement);
+}
+
+export async function provisionAppRuntimeRole(databasePool, { username, password }) {
+  assertRuntimeCredentials(username, password);
+  const client = await databasePool.connect();
+  let inTransaction = false;
+  try {
+    await client.query("BEGIN");
+    inTransaction = true;
+    const identity = await client.query("SELECT current_user AS owner, current_database() AS database_name");
+    const owner = identity.rows[0]?.owner;
+    const databaseName = identity.rows[0]?.database_name;
+    if (!owner || !databaseName || username === owner || username === "postgres") {
+      throw new Error("Application runtime role must be distinct from the database owner.");
+    }
+
+    const existing = await client.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [username]);
+    const roleSql = existing.rowCount
+      ? "SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', $1, $2) AS statement"
+      : "SELECT format('CREATE ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', $1, $2) AS statement";
+    await executeFormatted(client, roleSql, [username, password]);
+
+    await executeFormatted(client,
+      "SELECT format('GRANT CONNECT ON DATABASE %I TO %I', $1, $2) AS statement",
+      [databaseName, username]);
+    await executeFormatted(client,
+      "SELECT format('GRANT USAGE ON SCHEMA public TO %I', $1) AS statement",
+      [username]);
+    await executeFormatted(client,
+      "SELECT format('REVOKE CREATE ON SCHEMA public FROM %I', $1) AS statement",
+      [username]);
+    await executeFormatted(client,
+      "SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', $1) AS statement",
+      [username]);
+    await executeFormatted(client,
+      "SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', $1) AS statement",
+      [username]);
+    await executeFormatted(client,
+      "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', $1, $2) AS statement",
+      [owner, username]);
+    await executeFormatted(client,
+      "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', $1, $2) AS statement",
+      [owner, username]);
+
+    await client.query("COMMIT");
+    inTransaction = false;
+    return { username, owner, databaseName, created: existing.rowCount === 0 };
+  } catch (error) {
+    if (inTransaction) {
+      try { await client.query("ROLLBACK"); } catch {}
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function addAudit(actorId, action, entity = null, recordId = null, metadata = {}) {
