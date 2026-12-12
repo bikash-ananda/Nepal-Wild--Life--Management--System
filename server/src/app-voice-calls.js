@@ -145,6 +145,7 @@ export function registerAppVoiceCallRoutes(app, pool) {
 
     let messageCount = 0;
     let windowStarted = Date.now();
+    let messageQueue = Promise.resolve();
     let socketAlive = true;
     socket.on("pong", () => { socketAlive = true; });
     const heartbeat = setInterval(() => {
@@ -153,7 +154,8 @@ export function registerAppVoiceCallRoutes(app, pool) {
       try { socket.ping(); } catch { socket.terminate(); }
     }, 30_000);
     heartbeat.unref?.();
-    socket.on("message", async (raw) => {
+    socket.on("message", (raw) => {
+      messageQueue = messageQueue.then(async () => {
       if (!user) return;
       try {
         if (Date.now() - windowStarted > 10_000) { messageCount = 0; windowStarted = Date.now(); }
@@ -262,8 +264,10 @@ export function registerAppVoiceCallRoutes(app, pool) {
         }
         sendSocket(socket, { type: "call:error", message: error.statusCode ? String(error.message || "Call operation failed.").slice(0, 180) : "The call could not be completed. Check permissions and connection." });
       }
+      });
     });
 
+    socket.on("error", (error) => app.log.debug({ err: error }, "Call signalling socket error"));
     socket.on("close", async () => {
       clearInterval(heartbeat);
       if (!user) return;
