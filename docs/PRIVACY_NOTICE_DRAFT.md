@@ -35,3 +35,8 @@ Users should be able to review and change contact details and channel preference
 
 ## Legal review
 This notice must be reviewed against Nepal's applicable privacy and telecommunications requirements and finalized with the responsible data controller before production activation.
+
+
+## App-to-App Internet Calls
+
+For App-to-App internet voice calls, WLMS processes caller/callee account identifiers, call state and timestamps. Audio, SDP and ICE signalling are not stored by WLMS in this implementation.
