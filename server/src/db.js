@@ -153,6 +153,30 @@ export async function provisionDbaObserverRole(databasePool, { username, passwor
   }
 }
 
+export async function provisionDbaControlRole(databasePool, { username, password, appUsername = "", observerUsername = "" }) {
+  assertRuntimeCredentials(username, password);
+  if (username === appUsername || username === observerUsername) throw new Error("DBA control login must be distinct from application and observer roles.");
+  const client = await databasePool.connect(); let tx = false;
+  try {
+    await client.query("BEGIN"); tx = true;
+    const identity = await client.query("SELECT current_user AS owner, current_database() AS database_name");
+    const owner = identity.rows[0]?.owner, databaseName = identity.rows[0]?.database_name;
+    if (!owner || !databaseName || username === owner || username === "postgres") throw new Error("DBA control login must be distinct from the database owner.");
+    const group = await client.query("SELECT 1 FROM pg_roles WHERE rolname='wlms_dba_control_rw'");
+    if (!group.rowCount) throw new Error("DBA control privilege group is missing; apply migration 0003 first.");
+    const existing = await client.query("SELECT 1 FROM pg_roles WHERE rolname=$1", [username]);
+    const roleSql = existing.rowCount
+      ? "SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', $1::text, $2::text) AS statement"
+      : "SELECT format('CREATE ROLE %I WITH LOGIN PASSWORD %L INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', $1::text, $2::text) AS statement";
+    await executeFormatted(client, roleSql, [username, password]);
+    await executeFormatted(client, "SELECT format('GRANT CONNECT ON DATABASE %I TO %I', $1::text, $2::text) AS statement", [databaseName, username]);
+    await executeFormatted(client, "SELECT format('GRANT %I TO %I', $1::text, $2::text) AS statement", ["wlms_dba_control_rw", username]);
+    await client.query("COMMIT"); tx = false;
+    return { username, group: "wlms_dba_control_rw", databaseName, created: existing.rowCount === 0 };
+  } catch (error) { if (tx) { try { await client.query("ROLLBACK"); } catch {} } throw error; }
+  finally { client.release(); }
+}
+
 export async function addAudit(actorId, action, entity = null, recordId = null, metadata = {}) {
   try {
     await pool.query(
