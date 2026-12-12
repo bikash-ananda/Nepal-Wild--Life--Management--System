@@ -122,9 +122,9 @@ export default function EmergencyOnboarding() {
                 : "WLMS stores your account, contact number, consent choices and delivery status. Review the purpose, limitations and data use before accepting."}
             </p>
             <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-emerald-700">
-              <a href="https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/blob/main/docs/TERMS_AND_CONDITIONS_DRAFT.md" target="_blank" rel="noreferrer" className="underline underline-offset-4">{isNepali ? "Terms & Conditions (मस्यौदा)" : "Terms & Conditions (draft)"}</a>
-              <a href="https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/blob/main/docs/PRIVACY_NOTICE_DRAFT.md" target="_blank" rel="noreferrer" className="underline underline-offset-4">{isNepali ? "Privacy Notice (मस्यौदा)" : "Privacy Notice (draft)"}</a>
-              <a href="https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/blob/main/docs/EMERGENCY_COMMUNICATION_USER_NOTICE.md" target="_blank" rel="noreferrer" className="underline underline-offset-4">{isNepali ? "Emergency Alert Policy (मस्यौदा)" : "Emergency Alert Policy (draft)"}</a>
+              <a href="https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/blob/feat/wlms-dba-agent-foundation/docs/TERMS_AND_CONDITIONS_DRAFT.md" target="_blank" rel="noreferrer" className="underline underline-offset-4">{isNepali ? "Terms & Conditions (मस्यौदा)" : "Terms & Conditions (draft)"}</a>
+              <a href="https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/blob/feat/wlms-dba-agent-foundation/docs/PRIVACY_NOTICE_DRAFT.md" target="_blank" rel="noreferrer" className="underline underline-offset-4">{isNepali ? "Privacy Notice (मस्यौदा)" : "Privacy Notice (draft)"}</a>
+              <a href="https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/blob/feat/wlms-dba-agent-foundation/docs/EMERGENCY_COMMUNICATION_USER_NOTICE.md" target="_blank" rel="noreferrer" className="underline underline-offset-4">{isNepali ? "Emergency Alert Policy (मस्यौदा)" : "Emergency Alert Policy (draft)"}</a>
             </div>
             <p className="mt-2 text-xs text-slate-500">{isNepali ? "यी प्रारम्भिक मस्यौदा हुन्; उत्पादनमा सक्रिय गर्नुअघि अन्तिम कानुनी तथा गोपनीयता समीक्षा आवश्यक छ।" : "These are initial drafts; final legal and privacy review is required before production activation."}</p>
             <div className="mt-4 space-y-3">
