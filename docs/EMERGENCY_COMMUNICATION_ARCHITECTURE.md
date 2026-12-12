@@ -67,3 +67,8 @@ The API does not expose verification codes, provider secrets, contact data for o
 - AI voice conversation, DTMF fallback, language testing and human handoff.
 - End-to-end, accessibility, security, provider failure and Pokhara field tests.
 - Independent review and explicit production activation approval.
+
+
+## App-to-App Internet Calls
+
+App-to-App internet voice calls are a separate opt-in channel. They use WebRTC audio between authenticated WLMS accounts; they are not automated mobile calls or WhatsApp calls. Calls require both users to be online with an active app connection.
