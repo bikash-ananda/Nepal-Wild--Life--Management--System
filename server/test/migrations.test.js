@@ -91,7 +91,7 @@ test("runtime role provisioning validates separate credentials before connecting
   let connected = false;
   const pool = { async connect() { connected = true; throw new Error("unexpected connection"); } };
   await assert.rejects(
-    () => provisionAppRuntimeRole(pool, { username: "wildlife", password: "x".repeat(40) }),
+    () => provisionAppRuntimeRole(pool, { username: "WLMS-APP", password: "x".repeat(40) }),
     /lowercase PostgreSQL role identifier/
   );
   await assert.rejects(
@@ -120,6 +120,8 @@ test("runtime role provisioning uses safely quoted SQL and least-privilege grant
         else if (sql.includes("GRANT USAGE, SELECT ON ALL SEQUENCES")) statement = "GRANT SEQUENCE USAGE";
         else if (sql.includes("ALTER DEFAULT PRIVILEGES") && sql.includes("ON TABLES")) statement = "DEFAULT TABLE DML";
         else if (sql.includes("ALTER DEFAULT PRIVILEGES") && sql.includes("ON SEQUENCES")) statement = "DEFAULT SEQUENCE USAGE";
+        else if (sql.includes("REVOKE UPDATE, DELETE")) statement = "REVOKE AUDIT MUTATION";
+        else if (sql.includes("REVOKE ALL ON TABLE")) statement = "REVOKE DBA TABLES";
         return { rows: [{ statement }] };
       }
       return { rows: [] };
@@ -144,6 +146,8 @@ test("runtime role provisioning uses safely quoted SQL and least-privilege grant
   assert.ok(statements.some((entry) => entry.sql.includes("NO SUPERUSER") || entry.sql.includes("NOSUPERUSER")));
   assert.ok(statements.some((entry) => entry.sql.includes("ALTER DEFAULT PRIVILEGES") && entry.values[0] === "wildlife"));
   assert.ok(statements.some((entry) => entry.sql.includes("REVOKE CREATE ON SCHEMA public")));
+  assert.ok(statements.some((entry) => entry.sql.includes("REVOKE UPDATE, DELETE ON TABLE audit_events")));
+  assert.ok(statements.some((entry) => entry.sql.includes("REVOKE ALL ON TABLE dba_agent_runs")));
 });
 
 test("runtime role provisioning rejects the database owner identity", async () => {
