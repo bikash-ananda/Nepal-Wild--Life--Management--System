@@ -7,7 +7,7 @@ import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import websocket from "@fastify/websocket";
 import nodemailer from "nodemailer";
-import { addAudit, migrate, pool } from "./db.js";
+import { addAudit, pool } from "./db.js";
 import { checkOrigin, registerAuthRoutes, requireAuth, seedAdmin } from "./auth.js";
 import { registerFunctionRoutes } from "./functions.js";
 import { registerMediaRoutes } from "./media.js";
@@ -26,8 +26,8 @@ const jwtSecret = process.env.JWT_SECRET || (!production ? "local-development-se
 if (production && (!jwtSecret || jwtSecret.length < 48)) {
   throw new Error("JWT_SECRET must be at least 48 characters in production.");
 }
-if (production && !process.env.PGPASSWORD) {
-  throw new Error("PGPASSWORD must be set in production.");
+if (production && (!process.env.PGPASSWORD || !process.env.PGUSER || process.env.PGUSER === process.env.POSTGRES_USER)) {
+  throw new Error("A dedicated application database role and password are required in production.");
 }
 if (production && Buffer.from(String(process.env.CAMERA_ENCRYPTION_KEY || "").trim(), "base64").length !== 32) {
   throw new Error("CAMERA_ENCRYPTION_KEY must be a base64-encoded 32-byte key in production.");
@@ -82,7 +82,6 @@ app.get("/api/health", async (_request, reply) => {
   }
 });
 
-
 app.get("/api/admin/database/diagnostics", { preHandler: requireAuth }, async (request, reply) => {
   if (request.user.role !== "admin") return reply.code(403).send({ error: "Administrator access required." });
   if (!dbaObserverPool) return reply.code(503).send({ error: "Read-only DBA observer credentials are not configured." });
@@ -96,7 +95,7 @@ app.get("/api/admin/database/diagnostics", { preHandler: requireAuth }, async (r
   }
 });
 
-await migrate();
+// Schema changes are performed by the one-shot migrator service before this API starts.
 await pool.query("UPDATE notification_deliveries SET status = 'queued' WHERE status = 'sending'");
 await seedAdmin(app, pool);
 registerAuthRoutes(app, pool);
@@ -151,7 +150,6 @@ const port = Number(process.env.PORT || 3000);
 await app.listen({ port, host: "0.0.0.0" });
 
 stopCameraEngine = startCameraEngine(app, pool);
-
 pushWorker = setInterval(() => {
   processPushOutbox(pool, app.log).catch((error) => app.log.error({ err: error }, "Push worker iteration failed"));
 }, 5000);
