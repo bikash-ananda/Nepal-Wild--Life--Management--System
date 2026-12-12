@@ -34,7 +34,7 @@ test("lifecycle inspection is read-only, bounded, and does not persist reports",
   assert.ok(calls.some(call => call.sql === "SET TRANSACTION READ ONLY"));
   assert.ok(calls.some(call => call.sql.includes("statement_timeout")));
   assert.ok(calls.at(-1).released);
-  assert.equal(calls.filter(call => call.sql.startsWith("DELETE") || call.sql.startsWith("INSERT") || call.sql.startsWith("UPDATE")).length, 0);
+  assert.equal(calls.filter(call => call.sql?.startsWith("DELETE") || call.sql?.startsWith("INSERT") || call.sql?.startsWith("UPDATE")).length, 0);
 });
 
 test("retention windows are clamped to safe positive bounds", async () => {
@@ -46,7 +46,7 @@ test("retention windows are clamped to safe positive bounds", async () => {
 test("failed inspection rolls back and releases its connection", async () => {
   let released = false, rolledBack = false;
   const pool = { async connect() { return {
-    async query(sql) { if (String(sql).startsWith("SELECT")) throw new Error("query failed"); if (sql === "ROLLBACK") rolledBack = true; return { rows: [] }; },
+    async query(sql) { if (String(sql).trimStart().startsWith("SELECT")) throw new Error("query failed"); if (sql === "ROLLBACK") rolledBack = true; return { rows: [] }; },
     release() { released = true; },
   }; } };
   await assert.rejects(inspectDataLifecycle(pool), /query failed/);
