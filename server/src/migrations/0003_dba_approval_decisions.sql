@@ -24,6 +24,9 @@ ALTER ROLE wlms_dba_control_rw NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINH
 DO $$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO wlms_dba_control_rw', current_database()); END $$;
 GRANT USAGE ON SCHEMA public TO wlms_dba_control_rw;
 REVOKE ALL ON TABLE dba_agent_approvals, dba_agent_approval_decisions FROM PUBLIC;
-GRANT SELECT, INSERT, UPDATE ON TABLE dba_agent_approvals TO wlms_dba_control_rw;
-GRANT SELECT, INSERT ON TABLE dba_agent_approval_decisions TO wlms_dba_control_rw;
+GRANT SELECT ON TABLE dba_agent_approvals TO wlms_dba_control_rw;
+GRANT INSERT (id, action_type, action_plan, action_plan_sha256, requested_by, status, risk_level, expires_at) ON TABLE dba_agent_approvals TO wlms_dba_control_rw;
+GRANT UPDATE (status, reviewed_by, reviewed_at) ON TABLE dba_agent_approvals TO wlms_dba_control_rw;
+GRANT SELECT ON TABLE dba_agent_approval_decisions TO wlms_dba_control_rw;
+GRANT INSERT (approval_id, approver_id, decision, payload_sha256) ON TABLE dba_agent_approval_decisions TO wlms_dba_control_rw;
 GRANT USAGE, SELECT ON SEQUENCE dba_agent_approval_decisions_id_seq TO wlms_dba_control_rw;
