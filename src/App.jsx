@@ -32,6 +32,7 @@ class AppErrorBoundary extends Component {
   }
 }
 const ResearchKnowledge = lazy(() => import('@/pages/ResearchKnowledge'));
+const ResearchManager = lazy(() => import('@/pages/ResearchManager'));
 const Home = lazy(() => import('@/pages/Home'));
 const Sites = lazy(() => import('@/pages/Sites'));
 const Cameras = lazy(() => import('@/pages/Cameras'));
