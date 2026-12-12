@@ -2,7 +2,9 @@
 const MAX_DAYS = 3650;
 function boundedDays(value, fallback) {
   const number = Number(value);
-  return Number.isInteger(number) ? Math.max(1, Math.min(MAX_DAYS, number)) : fallback;
+  if (!Number.isInteger(number)) return fallback;
+  if (number === 0) return fallback;
+  return Math.max(1, Math.min(MAX_DAYS, number));
 }
 
 const MEDIA_SUMMARY_SQL = `
