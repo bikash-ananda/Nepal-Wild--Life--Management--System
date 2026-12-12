@@ -27,6 +27,7 @@ import { inspectMasterSpeciesCatalogue, searchMasterSpecies } from "./master-dat
 import { buildProjectRoadmap } from "./project-director.js";
 import { dispatchDbaIntent } from "./dba-orchestrator.js";
 import { createDurableApproval, decideDurableApproval, listDurableApprovals } from "./dba-approval-store.js";
+import { registerEmergencyCommunicationRoutes } from "./emergency-communications.js";
 
 const production = process.env.NODE_ENV === "production";
 const jwtSecret = process.env.JWT_SECRET || (!production ? "local-development-secret-change-before-deploy" : "");
@@ -72,6 +73,7 @@ registerAuthRoutes(app,pool);
 registerRecordRoutes(app,pool,requireAuth,checkOrigin);
 registerMediaRoutes(app,pool,requireAuth,checkOrigin);
 registerNotificationRoutes(app,pool,requireAuth,checkOrigin);
+registerEmergencyCommunicationRoutes(app,pool,requireAuth,checkOrigin);
 registerFunctionRoutes(app,pool,requireAuth,checkOrigin);
 registerCameraRoutes(app,pool,requireAuth,checkOrigin);
 registerAiRoutes(app,pool,requireAuth,checkOrigin);
