@@ -115,7 +115,7 @@ export async function processPushOutbox(pool, logger = console) {
      UPDATE notification_deliveries d
      SET status = 'sending', attempts = attempts + 1
      FROM picked WHERE d.id = picked.id
-     RETURNING d.id, d.subscription_id, d.payload, d.attempts`
+     RETURNING d.id, d.subscription_id, d.user_id, d.payload, d.attempts`
   );
 
   for (const delivery of claimed.rows) {
