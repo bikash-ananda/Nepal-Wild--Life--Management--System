@@ -73,6 +73,7 @@ export function registerEmergencyCommunicationRoutes(app, pool, requireAuth, che
         in_app: true,
         push: Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY),
         audible: "device_permission_required",
+        app_call: "available_when_both_users_are_online",
         sms: "not_configured",
         whatsapp_message: "not_configured",
         voice_call: "not_configured",
