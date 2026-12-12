@@ -17,7 +17,7 @@ The intended outcome is a secure, reliable, mobile-first wildlife information an
 9. **Pokhara pilot validation:** real field trial, user training, incident review and signed acceptance.
 10. **National rollout readiness:** capacity/cost evidence, disaster recovery, operational ownership and rollout approval.
 
-The machine-readable milestone catalogue is `server/src/project-director.js`. The alerts/response milestone includes explicit emergency-communication evidence gates for onboarding consent, OTP, push-consent enforcement, outbox idempotency, Nepal SMS/telephony provider validation, WhatsApp policy review, escalation safety and a response drill. Existing phased-roadmap and pilot documents remain authoritative for detailed field requirements; this agent reconciles rather than overwrites them.
+The machine-readable milestone catalogue is `server/src/project-director.js`. The alerts/response milestone includes explicit emergency-communication evidence gates for onboarding consent, OTP, app-to-app WebRTC consent and signalling, two-device audio verification, TURN relay mobile-network tests, push-consent enforcement, outbox idempotency, Nepal SMS/telephony provider validation, WhatsApp policy review, escalation safety and a response drill. Existing phased-roadmap and pilot documents remain authoritative for detailed field requirements; this agent reconciles rather than overwrites them.
 
 ## Operating cycle
 1. Understand approved product outcomes, users, measurable outcomes and constraints.
