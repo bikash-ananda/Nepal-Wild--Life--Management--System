@@ -228,7 +228,7 @@ export function registerAppVoiceCallRoutes(app, pool) {
           const timer = ringingTimers.get(callId); if (timer) clearTimeout(timer); ringingTimers.delete(callId);
           await pool.query("INSERT INTO app_voice_call_events (call_id,actor_id,event_type) VALUES ($1,$2,$3)", [callId,user.id,message.type==="accept"?"accepted":"rejected"]);
           sendUser(peerId, { type: message.type === "accept" ? "call:accepted" : "call:rejected", callId });
-          sendSocket(socket, { type: message.type === "accept" ? "call:accepted" : "call:rejected", callId });
+          sendUser(actorId, { type: message.type === "accept" ? "call:accepted" : "call:rejected", callId });
           return;
         }
 
@@ -241,7 +241,7 @@ export function registerAppVoiceCallRoutes(app, pool) {
             const timer = ringingTimers.get(callId); if (timer) clearTimeout(timer); ringingTimers.delete(callId);
             await pool.query("INSERT INTO app_voice_call_events (call_id,actor_id,event_type) VALUES ($1,$2,'ended')", [callId,user.id]);
             sendUser(peerId, { type: "call:ended", callId });
-            sendSocket(socket, { type: "call:ended", callId });
+            sendUser(actorId, { type: "call:ended", callId });
           }
           return;
         }
