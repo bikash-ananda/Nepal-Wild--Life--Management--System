@@ -23,6 +23,7 @@ import { registerResearchRoutes } from "./research.js";
 import { createObserverPool, runReadOnlyDiagnostics } from "./dba-observer.js";
 import { runDataQualityChecks } from "./dba-data-quality.js";
 import { buildProjectRoadmap } from "./project-director.js";
+import { dispatchDbaIntent } from "./dba-orchestrator.js";
 
 const production = process.env.NODE_ENV === "production";
 const jwtSecret = process.env.JWT_SECRET || (!production ? "local-development-secret-change-before-deploy" : "");
@@ -95,6 +96,29 @@ app.get("/api/admin/database/diagnostics", { preHandler: requireAuth }, async (r
   } catch (error) {
     request.log.error({ err: error }, "Read-only DBA diagnostics failed");
     return reply.code(503).send({ error: "Database diagnostics are temporarily unavailable." });
+  }
+});
+
+app.post("/api/admin/database/agent", { preHandler: requireAuth }, async (request, reply) => {
+  if (request.user.role !== "admin") return reply.code(403).send({ error: "Administrator access required." });
+  const command = typeof request.body?.message === "string" ? request.body.message : "";
+  const language = request.body?.language === "en" ? "en" : "ne";
+  try {
+    const outcome = await dispatchDbaIntent(command, {
+      health: async () => {
+        if (!dbaObserverPool) throw new Error("Read-only observer is not configured.");
+        return runReadOnlyDiagnostics(dbaObserverPool);
+      },
+      data_quality: async () => runDataQualityChecks(pool),
+      roadmap: async () => buildProjectRoadmap(),
+    }, language);
+    await addAudit(request.user.id, "dba.agent.command", "Database", null, {
+      intent: outcome.intent, status: outcome.status, engine: outcome.engine || null,
+    });
+    return outcome;
+  } catch (error) {
+    request.log.error({ err: error }, "DBA orchestrator request failed");
+    return reply.code(503).send({ error: "The requested DBA engine is temporarily unavailable." });
   }
 });
 
