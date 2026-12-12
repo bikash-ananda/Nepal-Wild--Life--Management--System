@@ -2,7 +2,7 @@ const intents = Object.freeze([
  { id:"data_lifecycle", patterns:[/data lifecycle/i,/storage usage/i,/retention/i,/orphan media/i,/अनावश्यक डेटा/i,/डेटा भण्डारण/i,/भण्डारण नीति/i,/पुराना डेटा/i], engine:"data_lifecycle" },
  { id:"data_quality", patterns:[/data quality/i,/quality check/i,/डेटा गुणस्तर/i,/डाटा गुणस्तर/i,/रेकर्ड जाँच/i], engine:"data_quality" },
  { id:"health", patterns:[/database health/i,/health check/i,/diagnostic/i,/database status/i,/डेटाबेस स्वास्थ्य/i,/डेटाबेस अवस्था/i,/सर्भर अवस्था/i], engine:"health" },
- { id:"master_data", patterns:[/master data/i,/master species/i,/species search/i,/taxonomy search/i,/प्रजाति खोज/i,/प्रजातिको विवरण/i,/वैज्ञानिक नाम/i,/मास्टर डाटा/i], engine:"master_data" },
+ { id:"master_data", patterns:[/master data/i,/master species/i,/species search/i,/taxonomy search/i,/catalogue status/i,/species catalogue/i,/taxonomy overview/i,/प्रजाति सूची/i,/मास्टर डाटा/i], engine:"master_data" },
  { id:"roadmap", patterns:[/roadmap/i,/project plan/i,/next milestone/i,/परियोजना रोडम्याप/i,/अर्को चरण/i,/योजना देखाऊ/i], engine:"roadmap" },
 ]);
 export function classifyDbaIntent(message) {
