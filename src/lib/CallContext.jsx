@@ -182,7 +182,7 @@ export function CallProvider({ children }) {
         let message;
         try { message = JSON.parse(event.data); } catch { return; }
         try {
-          if (message.type === "ready") setSocketState("connected");
+          if (message.type === "ready") setSocketState(message.callEnabled ? "connected" : "consent_required");
           else if (message.type === "call:incoming") {
             setIncomingCall({ callId: message.callId, caller: message.caller });
           } else if (message.type === "call:created") {
@@ -211,8 +211,11 @@ export function CallProvider({ children }) {
         retryTimer = window.setTimeout(connect, 4000);
       };
     };
+    const onConsentUpdated = () => socketRef.current?.close();
+    window.addEventListener("wlms-call-consent-updated", onConsentUpdated);
     connect();
     return () => {
+      window.removeEventListener("wlms-call-consent-updated", onConsentUpdated);
       disposed = true;
       window.clearTimeout(retryTimer);
       socket?.close();
