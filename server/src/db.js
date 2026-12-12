@@ -59,7 +59,7 @@ export async function provisionAppRuntimeRole(databasePool, { username, password
     const existing = await client.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [username]);
     const roleSql = existing.rowCount
       ? "SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', $1::text, $2::text) AS statement"
-      : "SELECT format('CREATE ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', $1, $2) AS statement";
+      : "SELECT format('CREATE ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', $1::text, $2::text) AS statement";
     await executeFormatted(client, roleSql, [username, password]);
 
     await executeFormatted(client,
@@ -72,24 +72,24 @@ export async function provisionAppRuntimeRole(databasePool, { username, password
       "SELECT format('REVOKE CREATE ON SCHEMA public FROM %I', $1::text) AS statement",
       [username]);
     await executeFormatted(client,
-      "SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', $1) AS statement",
+      "SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', $1::text) AS statement",
       [username]);
     await executeFormatted(client,
-      "SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', $1) AS statement",
+      "SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', $1::text) AS statement",
       [username]);
     await executeFormatted(client,
-      "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', $1, $2) AS statement",
+      "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', $1::text, $2::text) AS statement",
       [owner, username]);
     await executeFormatted(client,
-      "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', $1, $2) AS statement",
+      "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', $1::text, $2::text) AS statement",
       [owner, username]);
     // Audit evidence is append-only for the application identity. DBA-agent
     // control tables and the migration ledger remain owner-only.
     await executeFormatted(client,
-      "SELECT format('REVOKE UPDATE, DELETE ON TABLE audit_events FROM %I', $1) AS statement",
+      "SELECT format('REVOKE UPDATE, DELETE ON TABLE audit_events FROM %I', $1::text) AS statement",
       [username]);
     await executeFormatted(client,
-      "SELECT format('REVOKE ALL ON TABLE dba_agent_runs, dba_agent_findings, dba_agent_approvals, dba_agent_audit, wlms_schema_migrations FROM %I', $1) AS statement",
+      "SELECT format('REVOKE ALL ON TABLE dba_agent_runs, dba_agent_findings, dba_agent_approvals, dba_agent_audit, wlms_schema_migrations FROM %I', $1::text) AS statement",
       [username]);
 
     await client.query("COMMIT");
