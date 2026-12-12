@@ -35,7 +35,9 @@ This is a scoped code inspection, not a complete security audit or proof of prod
 - Changed broad in-memory record fallback queries to detect more than 5,000 candidate rows and return an explicit 422 response instead of silently presenting a truncated result set.
 - Added automated tests for migration checksum/locking behavior, observer read-only bounds, and the record-list truncation guard.
 
-Not yet implemented: production role provisioning, API/migrator credential separation, a scheduler/queue, backup automation, approval-gated executor, a full SQL filter compiler, and national-scale benchmark results. CI results must be checked on the latest commit before this PR is considered ready. No production database or Azure VM has been changed.
+Implemented after the initial baseline: a one-shot migration container now applies the legacy schema bootstrap and versioned migrations using the database bootstrap-owner credential; it then provisions a separate API runtime login. The API waits for successful migration completion and receives only the runtime username/password, not the bootstrap database credentials. The runtime login is explicitly NO-SUPERUSER, NO-CREATEDB, NO-CREATEROLE, NOREPLICATION, NOBYPASSRLS, has no CREATE on the public schema, receives only SELECT/INSERT/UPDATE/DELETE on application tables and sequence usage, and is denied mutation of audit rows plus all access to DBA control tables and the migration ledger. Default privileges are set for future objects created by the current migration owner.
+
+This is an important privilege separation, but not the final role model: the same bootstrap-owner identity still performs migrations and creates the runtime role. A separate non-login object owner and restricted migrator identity, plus a narrowly scoped observer view (so observer queries never need raw `app_records` access), remain future work. A clean PostgreSQL integration test and Compose validation are still required before deployment. No production database or Azure VM has been changed.
 
 ## Non-negotiable principles
 
