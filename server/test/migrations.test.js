@@ -61,6 +61,30 @@ test("runner applies a migration once under an advisory lock and records its che
   }
 });
 
+test("runner reports zero newly applied migrations when the ledger is already current", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "wlms-migrations-"));
+  const directory = path.join(root, "migrations");
+  await mkdir(directory);
+  const sql = "SELECT 1;";
+  await writeFile(path.join(directory, "0001_initial_check.sql"), sql);
+  const state = {
+    rows: [{ version: 1, filename: "0001_initial_check.sql", checksum: migrationChecksum(sql) }],
+  };
+  const client = {
+    async query(statement) {
+      if (statement.includes("SELECT version, filename, checksum")) return { rows: state.rows };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  try {
+    const result = await runVersionedMigrations({ async connect() { return client; } }, directory);
+    assert.deepEqual(result, { applied: 0, pending: 0 });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("runner refuses to silently modify an already-applied migration", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "wlms-migrations-"));
   const directory = path.join(root, "migrations");
