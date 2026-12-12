@@ -68,6 +68,7 @@ export function CallProvider({ children }) {
       }
     };
     peer.onconnectionstatechange = () => {
+      if (peer.connectionState === "connected") setActiveCall((current) => current ? { ...current, status: "connected" } : current);
       if (["failed", "closed"].includes(peer.connectionState)) finishCall("Internet call connection failed or was closed.");
     };
     return peer;
@@ -88,6 +89,8 @@ export function CallProvider({ children }) {
       setActiveCall((current) => current ? { ...current, status: "connecting" } : current);
     } else if (message.signalType === "answer") {
       if (peer.signalingState === "have-local-offer") await peer.setRemoteDescription(new RTCSessionDescription(message.signal));
+      const queuedIce = pendingSignalsRef.current.splice(0);
+      for (const queued of queuedIce) if (queued.callId === callId && queued.signalType === "ice") await peer.addIceCandidate(new RTCIceCandidate(queued.signal));
     } else if (message.signalType === "ice") {
       try { await peer.addIceCandidate(new RTCIceCandidate(message.signal)); } catch (error) {
         if (peer.remoteDescription) throw error;
