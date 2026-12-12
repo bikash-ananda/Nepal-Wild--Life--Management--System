@@ -204,6 +204,14 @@ export const api = {
     }),
   },
 
+  emergencyCommunication: {
+    setup: () => request("/api/emergency-communications/setup"),
+    saveSetup: (payload) => request("/api/emergency-communications/setup", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  },
+
   notifications: {
     pushConfig: () => request("/api/notifications/push-config"),
 
