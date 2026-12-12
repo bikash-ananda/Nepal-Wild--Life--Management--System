@@ -83,6 +83,14 @@ export async function provisionAppRuntimeRole(databasePool, { username, password
     await executeFormatted(client,
       "SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', $1, $2) AS statement",
       [owner, username]);
+    // Audit evidence is append-only for the application identity. DBA-agent
+    // control tables and the migration ledger remain owner-only.
+    await executeFormatted(client,
+      "SELECT format('REVOKE UPDATE, DELETE ON TABLE audit_events FROM %I', $1) AS statement",
+      [username]);
+    await executeFormatted(client,
+      "SELECT format('REVOKE ALL ON TABLE dba_agent_runs, dba_agent_findings, dba_agent_approvals, dba_agent_audit, wlms_schema_migrations FROM %I', $1) AS statement",
+      [username]);
 
     await client.query("COMMIT");
     inTransaction = false;
