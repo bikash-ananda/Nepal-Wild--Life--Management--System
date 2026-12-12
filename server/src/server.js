@@ -23,7 +23,7 @@ import { registerResearchRoutes } from "./research.js";
 import { createObserverPool, createDbaControlPool, runReadOnlyDiagnostics } from "./dba-observer.js";
 import { runDataQualityChecks } from "./dba-data-quality.js";
 import { inspectDataLifecycle } from "./dba-data-lifecycle.js";
-import { searchMasterSpecies } from "./master-data.js";
+import { inspectMasterSpeciesCatalogue, searchMasterSpecies } from "./master-data.js";
 import { buildProjectRoadmap } from "./project-director.js";
 import { dispatchDbaIntent } from "./dba-orchestrator.js";
 import { createDurableApproval, decideDurableApproval, listDurableApprovals } from "./dba-approval-store.js";
