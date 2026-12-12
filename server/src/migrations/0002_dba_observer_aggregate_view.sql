@@ -17,12 +17,12 @@ SELECT
   count(*) FILTER (
     WHERE (latitude_text IS NULL) <> (longitude_text IS NULL)
        OR CASE
-            WHEN latitude_text ~ '^-?[0-9]+(\\.[0-9]+)?$'
+            WHEN latitude_text ~ '^-?[0-9]+(\.[0-9]+)?$'
               THEN latitude_text::numeric NOT BETWEEN -90 AND 90
             ELSE latitude_text IS NOT NULL
           END
        OR CASE
-            WHEN longitude_text ~ '^-?[0-9]+(\\.[0-9]+)?$'
+            WHEN longitude_text ~ '^-?[0-9]+(\.[0-9]+)?$'
               THEN longitude_text::numeric NOT BETWEEN -180 AND 180
             ELSE longitude_text IS NOT NULL
           END
@@ -33,8 +33,7 @@ GROUP BY entity;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'wlms_dba_observer_ro') THEN
-    CREATE ROLE wlms_dba_observer_ro
-      NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+    EXECUTE 'CREATE ROLE wlms_dba_observer_ro NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS';
   END IF;
 END
 $$;
@@ -43,9 +42,12 @@ ALTER ROLE wlms_dba_observer_ro
   NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 
 GRANT USAGE ON SCHEMA public TO wlms_dba_observer_ro;
-DO $ BEGIN
+DO $$
+BEGIN
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO wlms_dba_observer_ro', current_database());
-END $;
+END
+$$;
+
 REVOKE ALL ON TABLE public.dba_agent_coordinate_quality FROM PUBLIC;
 GRANT SELECT ON TABLE public.dba_agent_coordinate_quality TO wlms_dba_observer_ro;
 REVOKE ALL ON TABLE public.app_records FROM wlms_dba_observer_ro;
