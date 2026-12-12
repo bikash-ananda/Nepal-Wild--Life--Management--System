@@ -204,6 +204,17 @@ export const api = {
     }),
   },
 
+  calls: {
+    contacts: () => request("/api/calls/contacts"),
+    history: () => request("/api/calls/history"),
+    iceConfig: () => request("/api/calls/ice-config"),
+    websocketUrl: () => {
+      const url = new URL(`${API_ROOT || window.location.origin}/api/calls/ws`, window.location.origin);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      return url.toString();
+    },
+  },
+
   emergencyCommunication: {
     setup: () => request("/api/emergency-communications/setup"),
     saveSetup: (payload) => request("/api/emergency-communications/setup", {
