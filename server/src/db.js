@@ -58,18 +58,18 @@ export async function provisionAppRuntimeRole(databasePool, { username, password
 
     const existing = await client.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [username]);
     const roleSql = existing.rowCount
-      ? "SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', $1, $2) AS statement"
+      ? "SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', $1::text, $2::text) AS statement"
       : "SELECT format('CREATE ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS', $1, $2) AS statement";
     await executeFormatted(client, roleSql, [username, password]);
 
     await executeFormatted(client,
-      "SELECT format('GRANT CONNECT ON DATABASE %I TO %I', $1, $2) AS statement",
+      "SELECT format('GRANT CONNECT ON DATABASE %I TO %I', $1::text, $2::text) AS statement",
       [databaseName, username]);
     await executeFormatted(client,
-      "SELECT format('GRANT USAGE ON SCHEMA public TO %I', $1) AS statement",
+      "SELECT format('GRANT USAGE ON SCHEMA public TO %I', $1::text) AS statement",
       [username]);
     await executeFormatted(client,
-      "SELECT format('REVOKE CREATE ON SCHEMA public FROM %I', $1) AS statement",
+      "SELECT format('REVOKE CREATE ON SCHEMA public FROM %I', $1::text) AS statement",
       [username]);
     await executeFormatted(client,
       "SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', $1) AS statement",
