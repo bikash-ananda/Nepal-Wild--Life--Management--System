@@ -125,14 +125,17 @@ export function registerAppVoiceCallRoutes(app, pool) {
             socket.close(1008, "Authentication required");
             return;
           }
-          user = row;
+          const consent = await pool.query("SELECT consented FROM emergency_communication_consents WHERE user_id=$1 AND channel='app_call'", [row.id]);
+          user = { ...row, callEnabled: Boolean(consent.rowCount && consent.rows[0].consented) };
           const key = String(user.id);
-          if (!onlineUsers.has(key)) onlineUsers.set(key, new Set());
-          onlineUsers.get(key).add(socket);
-          sendSocket(socket, { type: "ready", userId: key });
-          for (const [otherId, sockets] of onlineUsers) {
-            if (otherId !== key) for (const peer of sockets) sendSocket(peer, { type: "presence", userId: key, online: true });
+          if (user.callEnabled) {
+            if (!onlineUsers.has(key)) onlineUsers.set(key, new Set());
+            onlineUsers.get(key).add(socket);
+            for (const [otherId, sockets] of onlineUsers) {
+              if (otherId !== key) for (const peer of sockets) sendSocket(peer, { type: "presence", userId: key, online: true });
+            }
           }
+          sendSocket(socket, { type: "ready", userId: key, callEnabled: user.callEnabled });
         })
         .catch(() => socket.close(1011, "Authentication unavailable"));
     } catch {
