@@ -31,7 +31,7 @@ This is a scoped code inspection, not a complete security audit or proof of prod
 - Added the first additive migration for agent runs, findings, approvals, and operational audit metadata.
 - Added a fixed-catalogue read-only diagnostics module. It uses a dedicated optional observer connection, read-only transactions, strict timeouts, 20-row section caps, and a 64 KiB response cap. No natural-language SQL is accepted.
 - Added an administrator-only diagnostics endpoint. It remains unavailable until a distinct observer identity is configured; the endpoint does not create or grant that role.
-- Added aggregate coordinate-quality diagnostics that report counts by entity without returning individual sensitive locations.
+- Added a security-barrier aggregate coordinate-quality view that reports only entity-level counts and invalid-coordinate counts. The observer group has SELECT on this view only and no SELECT on raw `app_records`; no coordinates, camera credentials, media references, or personal data are returned.
 - Changed broad in-memory record fallback queries to detect more than 5,000 candidate rows and return an explicit 422 response instead of silently presenting a truncated result set.
 - Added automated tests for migration checksum/locking behavior, observer read-only bounds, and the record-list truncation guard.
 
