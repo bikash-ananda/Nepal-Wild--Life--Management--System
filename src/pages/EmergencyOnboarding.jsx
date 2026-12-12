@@ -7,6 +7,7 @@ const CHANNELS = [
   { key: "in_app", label: "In-app safety inbox", description: "WLMS notices shown inside your account.", required: true },
   { key: "push", label: "Push notifications", description: "Browser or installed-app notifications; device permission is separate." },
   { key: "audible", label: "Audible alerts", description: "Sound alerts where the operating system permits them." },
+  { key: "app_call", label: "WLMS internet voice calls", description: "Allow other WLMS users to call you over the internet while the app is connected. This is separate from automated phone calls." },
   { key: "sms", label: "SMS messages", description: "Requires a verified mobile number and an enabled Nepal SMS provider." },
   { key: "whatsapp_message", label: "WhatsApp messages", description: "Requires separate opt-in and an approved WhatsApp Business provider." },
   { key: "voice_call", label: "Automated voice calls", description: "Requires a verified number and an enabled Nepal-supported telephony provider." },
@@ -26,7 +27,7 @@ export default function EmergencyOnboarding() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [emergencyPolicyAcknowledged, setEmergencyPolicyAcknowledged] = useState(false);
-  const [consents, setConsents] = useState({ in_app: true, push: false, audible: false, sms: false, whatsapp_message: false, voice_call: false });
+  const [consents, setConsents] = useState({ in_app: true, push: false, audible: false, app_call: false, sms: false, whatsapp_message: false, voice_call: false });
   const [quietEnabled, setQuietEnabled] = useState(false);
   const [quietStart, setQuietStart] = useState("22:00");
   const [quietEnd, setQuietEnd] = useState("06:00");
