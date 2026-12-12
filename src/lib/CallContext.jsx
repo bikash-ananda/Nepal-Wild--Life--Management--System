@@ -13,12 +13,15 @@ export function CallProvider({ children }) {
   const remoteStreamRef = useRef(null);
   const pendingSignalsRef = useRef([]);
   const callIdRef = useRef(null);
+  const incomingCallRef = useRef(null);
   const [socketState, setSocketState] = useState("offline");
   const [activeCall, setActiveCall] = useState(null);
   const [incomingCall, setIncomingCall] = useState(null);
   const [remoteStream, setRemoteStream] = useState(null);
   const [muted, setMuted] = useState(false);
   const [callError, setCallError] = useState("");
+
+  useEffect(() => { incomingCallRef.current = incomingCall; }, [incomingCall]);
 
   const send = useCallback((payload) => {
     const socket = socketRef.current;
@@ -191,7 +194,7 @@ export function CallProvider({ children }) {
             await startOutgoing(message.callId, message.peer);
           } else if (message.type === "signal") await applySignal(message);
           else if (message.type === "call:accepted") {
-            if (incomingCall?.callId === message.callId) setIncomingCall(null);
+            if (incomingCallRef.current?.callId === message.callId) setIncomingCall(null);
             setActiveCall((current) => current ? { ...current, status: "connecting" } : current);
           } else if (["call:rejected", "call:missed", "call:ended", "call:failed", "peer-disconnected"].includes(message.type)) {
             finishCall(message.type === "call:rejected" ? "The other user declined the call." : message.type === "call:missed" ? "No answer." : message.type === "peer-disconnected" ? "The other user's connection was lost." : "");
