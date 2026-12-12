@@ -51,3 +51,8 @@ Users may acknowledge receipt or indicate that they are safe or need help where 
 ## Implementation status
 
 The current onboarding increment stores preferences and consent. OTP delivery, external SMS, WhatsApp and telephony providers are not active until separately implemented, tested and approved. The app must show these channels as unavailable until then.
+
+
+## App-to-App Internet Calls
+
+App-to-App internet voice calls are a separate opt-in channel. They use WebRTC audio between authenticated WLMS accounts; they are not automated mobile calls or WhatsApp calls. Calls require both users to be online with an active app connection.
