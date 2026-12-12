@@ -69,6 +69,7 @@ app.get("/api/admin/database/data-lifecycle",{preHandler:requireAuth},async(requ
 app.get("/api/admin/database/data-quality",{preHandler:requireAuth},async(request,reply)=>{if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});try{const report=await runDataQualityChecks(pool);await addAudit(request.user.id,"dba.data_quality.scan","Database",null,{rules_evaluated:report.rulesEvaluated,findings:report.summary.findings,affected_sample_records:report.summary.affectedSampleRecords});return report;}catch(error){request.log.error({err:error},"Read-only wildlife data-quality scan failed");return reply.code(503).send({error:"Data-quality scan is temporarily unavailable."});}});
 await mkdir(mediaRoot,{recursive:true});
 await pool.query("UPDATE notification_deliveries SET status = 'queued' WHERE status = 'sending'");
+await pool.query("UPDATE app_voice_calls SET status = 'failed', ended_at = now(), end_reason = 'server_restart' WHERE status IN ('ringing', 'accepted')");
 await seedAdmin(app,pool);
 registerAuthRoutes(app,pool);
 registerRecordRoutes(app,pool,requireAuth,checkOrigin);
