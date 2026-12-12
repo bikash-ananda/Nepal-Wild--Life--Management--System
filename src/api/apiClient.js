@@ -376,6 +376,16 @@ export const api = {
       }),
   },
 
+  databaseAgent: {
+    command: (message, language = "ne") => request("/api/admin/database/agent", { method: "POST", body: JSON.stringify({ message, language }) }),
+    diagnostics: () => request("/api/admin/database/diagnostics"),
+    dataQuality: () => request("/api/admin/database/data-quality"),
+    roadmap: () => request("/api/admin/project/roadmap"),
+    approvals: (limit = 50) => request(`/api/admin/database/approvals?limit=${encodeURIComponent(limit)}`),
+    createApproval: (payload) => request("/api/admin/database/approvals", { method: "POST", body: JSON.stringify(payload) }),
+    decideApproval: (id, payload) => request(`/api/admin/database/approvals/${encodeURIComponent(id)}/decision`, { method: "POST", body: JSON.stringify(payload) }),
+  },
+
   integrations: {
     Core: {
       UploadFile: ({ file }) => upload("/api/uploads", { file }),
