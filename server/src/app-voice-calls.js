@@ -159,8 +159,8 @@ export function registerAppVoiceCallRoutes(app, pool) {
              FROM app_users u
              JOIN emergency_communication_profiles p ON p.user_id=u.id
              JOIN emergency_communication_consents c ON c.user_id=u.id AND c.channel='app_call' AND c.consented=true
-             WHERE u.id=$1 AND u.status='active'`,
-            [calleeId]
+             WHERE u.id=$1 AND u.status='active' AND ($2='admin' OR u.role='admin' OR u.site_ids && $3::text[])`,
+            [calleeId, user.role, user.site_ids || []]
           );
           const callerConsent = await pool.query(
             "SELECT consented FROM emergency_communication_consents WHERE user_id=$1 AND channel='app_call'",
