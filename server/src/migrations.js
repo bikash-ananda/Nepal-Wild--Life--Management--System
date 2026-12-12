@@ -40,6 +40,7 @@ export async function runVersionedMigrations(pool, directory = fileURLToPath(new
     );
     const applied = new Map(appliedResult.rows.map((row) => [Number(row.version), row]));
 
+    let appliedCount = 0;
     for (const filename of filenames) {
       const version = validateMigrationFilename(filename);
       if (seenVersions.has(version)) throw new Error(`Duplicate migration version: ${version}`);
@@ -69,12 +70,13 @@ export async function runVersionedMigrations(pool, directory = fileURLToPath(new
           [version, filename, checksum]
         );
         await client.query("COMMIT");
+        appliedCount += 1;
       } catch (error) {
         await client.query("ROLLBACK");
         throw new Error(`Migration failed: ${filename}: ${error.message}`, { cause: error });
       }
     }
-    return { applied: filenames.length, pending: 0 };
+    return { applied: appliedCount, pending: 0 };
   } finally {
     if (lockAcquired) {
       try { await client.query("SELECT pg_advisory_unlock($1)", [MIGRATION_LOCK_ID]); } catch {}
