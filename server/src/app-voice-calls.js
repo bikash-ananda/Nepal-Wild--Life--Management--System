@@ -67,7 +67,7 @@ export function registerAppVoiceCallRoutes(app, pool) {
     }
   } }, async (request) => {
     const result = await pool.query(
-      `SELECT u.id, u.full_name, u.email, u.role
+      `SELECT u.id, u.full_name, u.role
        FROM app_users u
        JOIN emergency_communication_profiles p ON p.user_id=u.id
        JOIN emergency_communication_consents c ON c.user_id=u.id AND c.channel='app_call' AND c.consented=true
@@ -187,7 +187,7 @@ export function registerAppVoiceCallRoutes(app, pool) {
           const call = insert.rows[0];
           await pool.query("INSERT INTO app_voice_call_events (call_id,actor_id,event_type) VALUES ($1,$2,'invited')", [call.id,user.id]);
           sendSocket(socket, { type: "call:created", callId: call.id, peer: { id: calleeId, name: eligibility.rows[0].full_name } });
-          sendUser(calleeId, { type: "call:incoming", callId: call.id, caller: { id: String(user.id), name: user.full_name || user.email } });
+          sendUser(calleeId, { type: "call:incoming", callId: call.id, caller: { id: String(user.id), name: user.full_name || "WLMS user" } });
           const timer = setTimeout(async () => {
             try {
               const updated = await pool.query("UPDATE app_voice_calls SET status='missed',ended_at=now(),end_reason='no_answer' WHERE id=$1 AND status='ringing' RETURNING id", [call.id]);
