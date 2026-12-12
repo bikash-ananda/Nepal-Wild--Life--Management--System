@@ -105,6 +105,54 @@ export async function provisionAppRuntimeRole(databasePool, { username, password
   }
 }
 
+
+/**
+ * Provision a dedicated LOGIN identity for the aggregate-only DBA observer.
+ * Its only inherited privileges come from wlms_dba_observer_ro, created by
+ * migration 0002. It must never share the owner or application identity.
+ */
+export async function provisionDbaObserverRole(databasePool, { username, password, appUsername = "" }) {
+  assertRuntimeCredentials(username, password);
+  if (username === appUsername) {
+    throw new Error("DBA observer role must be distinct from the application runtime role.");
+  }
+  const client = await databasePool.connect();
+  let inTransaction = false;
+  try {
+    await client.query("BEGIN");
+    inTransaction = true;
+    const identity = await client.query("SELECT current_user AS owner, current_database() AS database_name");
+    const owner = identity.rows[0]?.owner;
+    const databaseName = identity.rows[0]?.database_name;
+    if (!owner || !databaseName || username === owner || username === "postgres") {
+      throw new Error("DBA observer login must be distinct from the database owner.");
+    }
+    const group = await client.query("SELECT 1 FROM pg_roles WHERE rolname = 'wlms_dba_observer_ro'");
+    if (!group.rowCount) throw new Error("Read-only DBA observer group is missing; apply the DBA observer migration first.");
+    const existing = await client.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [username]);
+    const roleSql = existing.rowCount
+      ? "SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', $1::text, $2::text) AS statement"
+      : "SELECT format('CREATE ROLE %I WITH LOGIN PASSWORD %L INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS', $1::text, $2::text) AS statement";
+    await executeFormatted(client, roleSql, [username, password]);
+    await executeFormatted(client,
+      "SELECT format('GRANT CONNECT ON DATABASE %I TO %I', $1::text, $2::text) AS statement",
+      [databaseName, username]);
+    await executeFormatted(client,
+      "SELECT format('GRANT %I TO %I', $1::text, $2::text) AS statement",
+      ["wlms_dba_observer_ro", username]);
+    await client.query("COMMIT");
+    inTransaction = false;
+    return { username, group: "wlms_dba_observer_ro", databaseName, created: existing.rowCount === 0 };
+  } catch (error) {
+    if (inTransaction) {
+      try { await client.query("ROLLBACK"); } catch {}
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function addAudit(actorId, action, entity = null, recordId = null, metadata = {}) {
   try {
     await pool.query(
