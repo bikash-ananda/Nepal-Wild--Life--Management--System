@@ -47,6 +47,7 @@ export const navGroups = [
       { label: "Patrols", path: "/patrols", icon: Footprints, roles: ALL_ROLES },
       { label: "Alerts", path: "/notifications", icon: Bell, roles: ALL_ROLES },
       { label: "Emergency Communication", path: "/emergency-setup", icon: BellRing, roles: ALL_ROLES },
+      { label: "Internet Calls", path: "/calls", icon: Phone, roles: ALL_ROLES },
       { label: "Predictions", path: "/predictions", icon: Brain, roles: ["super_admin", "wildlife_admin", "government_officer", "admin", "user"] },
       { label: "Decision Engine", path: "/decision-engine", icon: Zap, roles: ADMIN_ROLES },
       { label: "AI Response", path: "/ai-response", icon: Shield, roles: ["super_admin", "wildlife_admin", "admin", "user"] },
