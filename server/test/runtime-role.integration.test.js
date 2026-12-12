@@ -77,7 +77,7 @@ integrationTest("PostgreSQL enforces the API runtime role boundary", async () =>
     assert.deepEqual(future.rows[0], { can_select: true, can_insert: true });
 
     runtimePool = new pg.Pool({
-      connectionString: connectionString.replace(/\/[^/]+$/, `/${roleName}`),
+      connectionString,
       user: roleName,
       password,
       max: 1,
