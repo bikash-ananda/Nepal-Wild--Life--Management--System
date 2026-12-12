@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Phone, PhoneCall, RefreshCw, Wifi, WifiOff, Clock3, ShieldCheck, Info } from "lucide-react";
+import { Link } from "react-router-dom";
 import { api } from "@/api/apiClient";
 import { useAppCalls } from "@/lib/CallContext";
 import { useLanguage } from "@/lib/LanguageContext";
@@ -11,6 +12,7 @@ export default function Calls() {
   const { user } = useAuth();
   const [contacts, setContacts] = useState([]);
   const [history, setHistory] = useState([]);
+  const [callConsent, setCallConsent] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -20,9 +22,10 @@ export default function Calls() {
     if (!quiet) setLoading(true);
     else setRefreshing(true);
     try {
-      const [contactResult, historyResult] = await Promise.all([api.calls.contacts(), api.calls.history()]);
+      const [contactResult, historyResult, setup] = await Promise.all([api.calls.contacts(), api.calls.history(), api.emergencyCommunication.setup()]);
       setContacts(contactResult.contacts || []);
       setHistory(historyResult.calls || []);
+      setCallConsent(Boolean(setup.consents?.find((item) => item.channel === "app_call")?.consented));
       setError("");
     } catch (err) {
       setError(err.message || "Could not load WLMS call contacts.");
@@ -60,7 +63,7 @@ export default function Calls() {
           </div>
           <div className={`flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold ${socketState === "connected" ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-200" : "border-amber-400/40 bg-amber-400/10 text-amber-200"}`}>
             {socketState === "connected" ? <Wifi size={15} /> : <WifiOff size={15} />}
-            {socketState === "connected" ? (ne ? "कल सेवा जडान भयो" : "Call service online") : socketState === "connecting" ? (ne ? "जडान हुँदैछ" : "Connecting") : (ne ? "अफलाइन" : "Offline")}
+            {socketState === "connected" ? (ne ? "कल सेवा जडान भयो" : "Call service online") : socketState === "consent_required" ? (ne ? "कल सहमति आवश्यक" : "Call consent required") : socketState === "connecting" ? (ne ? "जडान हुँदैछ" : "Connecting") : (ne ? "अफलाइन" : "Offline")}
           </div>
         </div>
         <div className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -71,6 +74,7 @@ export default function Calls() {
       </header>
 
       {(error || callError) && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error || callError}</div>}
+      {!callConsent && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><span>{ne ? "इन्टरनेट कल प्राप्त गर्न र गर्न Emergency Communication मा छुट्टै सहमति सक्षम गर्नुहोस्।" : "Enable separate WLMS internet-call consent in Emergency Communication to place and receive calls."}</span><Link to="/emergency-setup" className="font-semibold underline underline-offset-4">{ne ? "सहमति सेटिङ खोल्नुहोस्" : "Open consent settings"}</Link></div>}
       {activeCall && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">{ne ? "कल चलिरहेको छ:" : "Call in progress:"} {activeCall.peer?.name || "WLMS user"} · {activeCall.status}</div>}
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -83,7 +87,7 @@ export default function Calls() {
           : <div className="mt-4 divide-y divide-slate-100">{contacts.map((contact) => <div key={contact.id} className="flex items-center gap-3 py-4">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-50 font-semibold text-emerald-800">{(contact.full_name || "WLMS user").slice(0,1).toUpperCase()}</div>
             <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold text-slate-900">{contact.full_name || "WLMS user"}</div><div className="mt-1 flex items-center gap-2 text-xs text-slate-500"><span className={`h-2 w-2 rounded-full ${contact.online ? "bg-emerald-500" : "bg-slate-300"}`} />{contact.online ? (ne ? "अनलाइन" : "Online") : (ne ? "अफलाइन" : "Offline")} · {contact.role}</div></div>
-            <button onClick={() => placeCall(contact)} disabled={!contact.online || socketState !== "connected" || Boolean(activeCall)} className="flex shrink-0 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300"><Phone size={16} />{ne ? "कल" : "Call"}</button>
+            <button onClick={() => placeCall(contact)} disabled={!callConsent || !contact.online || socketState !== "connected" || Boolean(activeCall)} className="flex shrink-0 items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300"><Phone size={16} />{ne ? "कल" : "Call"}</button>
           </div>)}</div>}
       </section>
 
