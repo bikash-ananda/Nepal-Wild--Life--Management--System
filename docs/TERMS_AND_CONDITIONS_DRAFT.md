@@ -31,3 +31,8 @@ An alert or acknowledgement does not mean that a responder has been dispatched o
 
 ## 10. Review
 This draft requires legal review for Nepal's applicable privacy, telecommunications, consumer-protection and emergency-communications requirements before production rollout.
+
+
+## App-to-App Internet Calls
+
+WLMS may also provide App-to-App internet voice calls to users who separately enable the app-call permission. These calls require an open, connected WLMS app and are not guaranteed to ring when the app is suspended or closed.
