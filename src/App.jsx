@@ -11,6 +11,7 @@ import PwaUpdateNotice from '@/components/PwaUpdateNotice';
 import PwaInstallPrompt from '@/components/PwaInstallPrompt';
 import Layout from '@/components/Layout';
 import { api } from '@/api/apiClient';
+import { CallProvider } from '@/lib/CallContext';
 
 class AppErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { hasError: false }; }
@@ -98,6 +99,7 @@ const AlertSubscribers = lazy(() => import('@/pages/AlertSubscribers'));
 const WhatsAppAgent = lazy(() => import('@/pages/WhatsAppAgent'));
 const DatabaseAgent = lazy(() => import('@/pages/DatabaseAgent'));
 const EmergencyOnboarding = lazy(() => import('@/pages/EmergencyOnboarding'));
+const Calls = lazy(() => import('@/pages/Calls'));
 // Add page imports here
 
 const AuthenticatedApp = () => {
@@ -169,6 +171,7 @@ const AuthenticatedApp = () => {
     <Routes>
       <Route element={<Layout />}>
         <Route path="/emergency-setup" element={<EmergencyOnboarding />} />
+        <Route path="/calls" element={<Calls />} />
         <Route path="/" element={<Home />} />
         <Route path="/national-wildlife" element={<NationalWildlife />} />
         <Route path="/verification-game" element={<VerificationGame />} />
@@ -250,12 +253,14 @@ function App() {
     <AuthProvider>
       <LanguageProvider>
         <QueryClientProvider client={queryClientInstance}>
+          <CallProvider>
           <Router>
             <ScrollToTop />
             <PwaUpdateNotice />
             <PwaInstallPrompt />
             <RouteContent />
           </Router>
+          </CallProvider>
           <Toaster />
         </QueryClientProvider>
       </LanguageProvider>
