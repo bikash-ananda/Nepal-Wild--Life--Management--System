@@ -7,7 +7,8 @@ import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import websocket from "@fastify/websocket";
 import nodemailer from "nodemailer";
-import { addAudit, pool } from "./db.js";
+import { mkdir } from "node:fs/promises";
+import { addAudit, mediaRoot, pool } from "./db.js";
 import { checkOrigin, registerAuthRoutes, requireAuth, seedAdmin } from "./auth.js";
 import { registerFunctionRoutes } from "./functions.js";
 import { registerMediaRoutes } from "./media.js";
@@ -96,6 +97,7 @@ app.get("/api/admin/database/diagnostics", { preHandler: requireAuth }, async (r
 });
 
 // Schema changes are performed by the one-shot migrator service before this API starts.
+await mkdir(mediaRoot, { recursive: true });
 await pool.query("UPDATE notification_deliveries SET status = 'queued' WHERE status = 'sending'");
 await seedAdmin(app, pool);
 registerAuthRoutes(app, pool);
