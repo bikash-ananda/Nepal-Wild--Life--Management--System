@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/AuthContext";
 const CallContext = createContext(null);
 
 export function CallProvider({ children }) {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated } = useAuth();
   const socketRef = useRef(null);
   const peerRef = useRef(null);
   const localStreamRef = useRef(null);
