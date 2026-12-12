@@ -39,7 +39,8 @@ async function main() {
       role_created: role.created,
       observer_role: observerRole?.username || null,
       observer_role_created: observerRole?.created ?? null,
-      control_role: controlRole?.username || null,\n      control_role_created: controlRole?.created ?? null,
+      control_role: controlRole?.username || null,
+      control_role_created: controlRole?.created ?? null,
     }) + "\\n");
   } finally {
     await pool.end();
