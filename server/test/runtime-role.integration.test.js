@@ -87,6 +87,7 @@ integrationTest("PostgreSQL enforces isolated API and aggregate-only observer ro
       "SELECT entity, coordinate_records, invalid_coordinate_records FROM public.dba_agent_coordinate_quality ORDER BY entity"
     );
     assert.deepEqual(aggregates.rows, [
+      { entity: "Camera", coordinate_records: "1", invalid_coordinate_records: "0" },
       { entity: "Observation", coordinate_records: "2", invalid_coordinate_records: "2" },
     ]);
     await assert.rejects(() => observerPool.query("SELECT * FROM public.app_records"));
