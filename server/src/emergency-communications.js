@@ -102,9 +102,9 @@ export function registerEmergencyCommunicationRoutes(app, pool, requireAuth, che
          VALUES ($1,$2,now(),now(),now(),$3,$4,$5,$6)
          ON CONFLICT (user_id) DO UPDATE SET
            policy_version=EXCLUDED.policy_version,
-           terms_accepted_at=EXCLUDED.terms_accepted_at,
-           privacy_acknowledged_at=EXCLUDED.privacy_acknowledged_at,
-           emergency_policy_acknowledged_at=EXCLUDED.emergency_policy_acknowledged_at,
+           terms_accepted_at=CASE WHEN emergency_communication_profiles.policy_version <> EXCLUDED.policy_version THEN now() ELSE emergency_communication_profiles.terms_accepted_at END,
+           privacy_acknowledged_at=CASE WHEN emergency_communication_profiles.policy_version <> EXCLUDED.policy_version THEN now() ELSE emergency_communication_profiles.privacy_acknowledged_at END,
+           emergency_policy_acknowledged_at=CASE WHEN emergency_communication_profiles.policy_version <> EXCLUDED.policy_version THEN now() ELSE emergency_communication_profiles.emergency_policy_acknowledged_at END,
            preferred_language=EXCLUDED.preferred_language,
            quiet_hours_enabled=EXCLUDED.quiet_hours_enabled,
            quiet_hours_start=EXCLUDED.quiet_hours_start,
