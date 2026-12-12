@@ -202,7 +202,7 @@ export function CallProvider({ children }) {
             finishCall("This user is already on another WLMS call.");
           } else if (message.type === "unavailable") {
             finishCall("This user is offline or cannot receive calls right now.");
-          } else if (message.type === "call:error") setCallError(message.message || "Call error.");
+          } else if (message.type === "call:error") finishCall(message.message || "Call error.");
         } catch (error) {
           setCallError(error.message || "Call signalling error.");
         }
