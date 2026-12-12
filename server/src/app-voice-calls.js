@@ -119,7 +119,7 @@ export function registerAppVoiceCallRoutes(app, pool) {
       const claims = app.jwt.verify(token || "");
       // Resolve current account and session version before accepting signalling.
       pool.query("SELECT id,email,full_name,role,status,site_ids,session_version FROM app_users WHERE id=$1", [claims.sub])
-        .then((result) => {
+        .then(async (result) => {
           const row = result.rows[0];
           if (!row || row.status !== "active" || Number(claims.sv || 0) !== Number(row.session_version || 0)) {
             socket.close(1008, "Authentication required");
