@@ -245,7 +245,11 @@ export function registerAppVoiceCallRoutes(app, pool) {
         }
         throw new Error("Unsupported call message.");
       } catch (error) {
-        sendSocket(socket, { type: "call:error", message: String(error.message || "Call operation failed.").slice(0, 180) });
+        if (error.code === "23505") {
+          sendSocket(socket, { type: "call:busy" });
+          return;
+        }
+        sendSocket(socket, { type: "call:error", message: error.statusCode ? String(error.message || "Call operation failed.").slice(0, 180) : "The call could not be completed. Check permissions and connection." });
       }
     });
 
