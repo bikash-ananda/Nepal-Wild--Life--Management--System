@@ -13,7 +13,7 @@ function mockPool() {
   const client = {
     async query(sql, params) {
       calls.push({ sql: String(sql), params });
-      if (String(sql).startsWith("SELECT")) return results.shift();
+      if (String(sql).trimStart().startsWith("SELECT")) return results.shift();
       return { rows: [] };
     },
     release() { calls.push({ released: true }); },
