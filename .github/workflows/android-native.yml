@@ -1,0 +1,54 @@
+name: WLMS Android Native Foundation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/lib/communicationBridge.js"
+      - "src/lib/communicationBridge.test.js"
+      - "native/android/**"
+      - "capacitor.config.json"
+      - "scripts/bootstrap-android.sh"
+      - ".github/workflows/android-native.yml"
+      - "package.json"
+      - "package-lock.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wlms-android-native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-debug-build:
+    name: Capacitor Android debug build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install locked WLMS dependencies
+        run: npm ci
+      - name: Generate pinned Capacitor host and build Android app
+        run: bash scripts/bootstrap-android.sh
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: wlms-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
