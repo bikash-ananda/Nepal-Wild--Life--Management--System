@@ -7,8 +7,12 @@ const STORE = "captures";
 function openQueueDb() {
   return new Promise((resolve, reject) => {
     if (!globalThis.indexedDB) return reject(new Error("Offline storage is not available on this browser."));
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: "id" });
+    const request = indexedDB.open(DB_NAME, 2);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "id" });
+      if (!db.objectStoreNames.contains("sos_envelopes")) db.createObjectStore("sos_envelopes", { keyPath: "eventId" });
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error || new Error("Could not open offline capture storage."));
   });

@@ -212,6 +212,19 @@ export const api = {
     }),
   },
 
+  devices: {
+    list: () => request("/api/v1/devices/me"),
+    enrollChallenge: (payload) => request("/api/v1/devices/enroll-challenge", { method: "POST", body: JSON.stringify(payload) }),
+    enroll: (payload) => request("/api/v1/devices/enroll", { method: "POST", body: JSON.stringify(payload) }),
+    revoke: (deviceId) => request(`/api/v1/devices/${encodeURIComponent(deviceId)}/revoke`, { method: "POST", body: JSON.stringify({}) }),
+  },
+
+  sos: {
+    submit: (payload) => request("/api/v1/sos", { method: "POST", body: JSON.stringify(payload) }),
+    receipt: (eventId) => request(`/api/v1/sos/${encodeURIComponent(eventId)}/receipt`),
+    acknowledge: (eventId, payload) => request(`/api/v1/sos/${encodeURIComponent(eventId)}/response-acknowledgements`, { method: "POST", body: JSON.stringify(payload) }),
+  },
+
   calls: {
     contacts: () => request("/api/calls/contacts"),
     history: () => request("/api/calls/history"),
