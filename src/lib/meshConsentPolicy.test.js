@@ -63,7 +63,7 @@ test("media and gateway require their own consent in addition to relay consent",
   assert.equal(permissions.canActAsInternetGateway, true);
 });
 
-test("location sharing is independent and controls GPS attachment to SOS", () => {
+test("location sharing is independent; routine location opt-in does not silently attach GPS to SOS", () => {
   const permissions = evaluateMeshPermissions({
     accountActive: true,
     teamAuthorized: true,
@@ -72,7 +72,7 @@ test("location sharing is independent and controls GPS attachment to SOS", () =>
   });
   assert.equal(permissions.canInitiateSOS, true);
   assert.equal(permissions.canShareLocation, true);
-  assert.equal(permissions.canAttachLocationToSOS, true);
+  assert.equal(permissions.canAttachLocationToSOS, false);
   assert.equal(permissions.canRelayMessages, false);
 });
 
