@@ -4,6 +4,8 @@ import {
   connectNearbyPeer,
   getCommunicationCapabilities,
   getCommunicationCapabilitiesAsync,
+  getCryptoCapabilitiesAsync,
+  initializeCryptoStorage,
   sendNearbyEnvelope,
   startNearbyDiscovery,
   stopNearbyDiscovery,
@@ -18,6 +20,8 @@ test("PWA reports native radio features as unavailable instead of pretending to 
   assert.equal((await connectNearbyPeer("peer-a")).code, "NATIVE_BRIDGE_UNAVAILABLE");
   assert.equal((await sendNearbyEnvelope("peer-a", { type: "test" })).code, "NATIVE_BRIDGE_UNAVAILABLE");
   assert.equal((await stopNearbyDiscovery()).skipped, true);
+  assert.equal((await getCryptoCapabilitiesAsync()).e2e_encryption_available, false);
+  assert.equal((await initializeCryptoStorage()).code, "NATIVE_CRYPTO_UNAVAILABLE");
 });
 
 test("legacy versioned adapter remains compatible and rejects malformed requests", async () => {
@@ -51,6 +55,8 @@ test("Capacitor native plugin is registered lazily and exposes async capability 
       registerPlugin: (name) => {
         calls.push(name);
         return {
+          getCryptoCapabilities: async () => ({ library: "Google Tink Android", storage_key_initialized: false, e2e_encryption_available: false }),
+          initializeCryptoStorage: async () => ({ ok: true, storage: "android-keystore", algorithm: "AES-256-GCM", self_test_passed: true, e2e_encryption_available: false }),
           getCapabilities: async () => ({
             bridge_version: 1,
             platform: "android",
@@ -75,6 +81,12 @@ test("Capacitor native plugin is registered lazily and exposes async capability 
     assert.equal(capabilities.platform, "android");
     assert.equal(capabilities.radio_available, false);
     assert.deepEqual(capabilities.transports, []);
+    const crypto = await getCryptoCapabilitiesAsync();
+    assert.equal(crypto.library, "Google Tink Android");
+    assert.equal(crypto.e2e_encryption_available, false);
+    const storage = await initializeCryptoStorage();
+    assert.equal(storage.self_test_passed, true);
+    assert.equal(storage.e2e_encryption_available, false);
     assert.equal((await startNearbyDiscovery()).code, "NATIVE_TRANSPORT_NOT_IMPLEMENTED");
     assert.equal((await connectNearbyPeer("peer-a")).code, "NATIVE_TRANSPORT_NOT_IMPLEMENTED");
     assert.equal((await sendNearbyEnvelope("peer-a", { type: "sos" })).code, "NATIVE_TRANSPORT_NOT_IMPLEMENTED");
