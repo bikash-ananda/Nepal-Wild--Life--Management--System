@@ -23,7 +23,7 @@ function parseX25519PublicKey(value) {
   return { der, fingerprint: createHash("sha256").update(der).digest("hex") };
 }
 
-function authorizedTeam(request, reply, teamId) {
+export function authorizedTeam(request, reply, teamId) {
   if (typeof teamId !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(teamId)) {
     reply.code(400).send({ error: "Invalid response-team identifier." });
     return false;
