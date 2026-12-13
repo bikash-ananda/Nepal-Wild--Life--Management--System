@@ -46,3 +46,10 @@ The repository has no native build scaffold or lockfile change prepared in this 
 - Permission denial/revocation, reconnect, screen lock, app background and force-stop behavior are measured and surfaced.
 - No native radio capability is reported by ordinary browser/PWA mode.
 - No production server integration until later gateway phase and explicit release approval.
+
+
+## Version compatibility decision
+
+Pin the first host evaluation to Capacitor **8.7.1** rather than adopting the newer v9 line immediately. The current repository CI uses Node.js 22; the official Capacitor v8 support policy requires Node 22 and Android Studio 2025.2.1 or newer, while v9 requires Node 24 and a newer Android Studio baseline. This avoids an unrelated Node/toolchain migration while preserving a supported Capacitor line. Re-evaluate the pin before release and update all Capacitor packages together.
+
+The first Kotlin plugin boundary now exists at `native/android/WLMSNativeCommunicationPlugin.kt`. It reports an installed bridge with no radio transport and rejects discovery/connect/send as not implemented. It is not yet copied into a generated Android project, registered in `MainActivity`, or compiled. The generated host and Android CI build remain the next gate.
