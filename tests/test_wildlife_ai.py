@@ -146,10 +146,6 @@ class ReidentificationTests(unittest.TestCase):
             IdentityCandidate("  ", (1, 0))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ModelPackageTests(unittest.TestCase):
     def _package(self, root):
         from pathlib import Path
@@ -208,3 +204,7 @@ class ModelPackageTests(unittest.TestCase):
             self.assertTrue((Path(installed["installed_path"]) / "wlms-install-manifest.json").is_file())
             with self.assertRaises(ModelPackageError):
                 install_model_package(package, "MDV6-mit-yolov9-c", model_root)
+
+
+if __name__ == "__main__":
+    unittest.main()
