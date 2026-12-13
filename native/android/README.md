@@ -56,6 +56,8 @@ physical phone.
 - Device identity enrollment, HPKE recipient keys, sender signatures,
   signed team-key bundles, key rotation/revocation and SOS delivery receipts
   remain separate implementation gates.
+- The Android build pins only the offline issuer public SPKI through `WLMS_RESPONSE_TEAM_ISSUER_PUBLIC_KEY_SPKI`; the issuer private key is never embedded.
+- Native Tink verification checks signed response-team key bundles and signed 24-hour revocation snapshots. If no trust anchor is configured, verification fails closed.
 - The web bridge never simulates native crypto success in a browser/PWA.
 
 ## Required next verification
@@ -71,3 +73,8 @@ physical phone.
 ## Device enrollment integration
 
 The `/device-security` page obtains the native public Ed25519 SPKI, requests a single-use server challenge, asks the native plugin to sign the canonical challenge message, and submits only the public key and proof to the existing WLMS Device Registry. The private signing keyset stays inside the Android Keystore-wrapped native storage boundary. Physical-device enrollment and reboot/restart tests are still required.
+
+
+## Offline issuer trust anchor
+
+Set the same public SPKI base64 value in the server environment and GitHub Actions secret `WLMS_RESPONSE_TEAM_ISSUER_PUBLIC_KEY_SPKI`. The Android build embeds only this public key as a BuildConfig constant. The private issuer key remains offline and is used only by the issuer script. Builds without the secret remain usable for non-SOS features, but native key-bundle/revocation verification fails closed.

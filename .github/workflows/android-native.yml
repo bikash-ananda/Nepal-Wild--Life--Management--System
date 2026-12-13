@@ -67,6 +67,8 @@ jobs:
       - name: Install locked WLMS dependencies
         run: npm ci
       - name: Generate pinned Capacitor host and build Android app
+        env:
+          WLMS_RESPONSE_TEAM_ISSUER_PUBLIC_KEY_SPKI: ${{ secrets.WLMS_RESPONSE_TEAM_ISSUER_PUBLIC_KEY_SPKI }}
         run: bash scripts/bootstrap-android.sh
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

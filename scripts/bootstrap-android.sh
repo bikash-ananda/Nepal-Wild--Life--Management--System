@@ -39,6 +39,7 @@ fi
 
 python3 - "$KOTLIN_GRADLE_VERSION" "$TINK_ANDROID_VERSION" <<'PY'
 from pathlib import Path
+import os
 import sys
 
 kotlin_version, tink_version = sys.argv[1], sys.argv[2]
@@ -56,12 +57,27 @@ if classpath not in root:
     root_gradle.write_text(root)
 
 app = app_gradle.read_text()
+settings_gradle = Path('android/settings.gradle')
+mirror = 'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }'
+if settings_gradle.exists():
+    settings = settings_gradle.read_text()
+    if mirror not in settings:
+        settings = settings.replace('maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
+        mavenCentral()', mirror + '\\n            mavenCentral()')
+        settings_gradle.write_text(settings)
 if "apply plugin: 'kotlin-android'" not in app:
     anchor = "apply plugin: 'com.android.application'"
     if anchor not in app:
         raise SystemExit("Could not find the Android application plugin declaration.")
     app = app.replace(anchor, anchor + "\napply plugin: 'kotlin-android'", 1)
 
+issuer_spki = os.environ.get('WLMS_RESPONSE_TEAM_ISSUER_PUBLIC_KEY_SPKI', '').strip()
+escaped_issuer = issuer_spki.replace('\\\\', '\\\\\\\\').replace('"', '\\"')
+build_config_field = f'buildConfigField "String", "WLMS_RESPONSE_TEAM_ISSUER_PUBLIC_KEY_SPKI", "\\"{escaped_issuer}\\""'
+if 'buildFeatures { buildConfig true }' not in app:
+    app = app.replace('android {', 'android {\\n    buildFeatures { buildConfig true }', 1)
+if 'WLMS_RESPONSE_TEAM_ISSUER_PUBLIC_KEY_SPKI' not in app:
+    app = app.replace('defaultConfig {', 'defaultConfig {\\n        ' + build_config_field, 1)
 tink_dependency = f"implementation 'com.google.crypto.tink:tink-android:{tink_version}'"
 if tink_dependency not in app:
     anchor = "dependencies {"

@@ -10,6 +10,12 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.google.crypto.tink.Aead
 import com.google.crypto.tink.PublicKeySign
+import com.google.crypto.tink.PublicKeyVerify
+import com.google.crypto.tink.proto.KeyData
+import com.google.crypto.tink.proto.Keyset
+import com.google.crypto.tink.proto.OutputPrefixType
+import com.google.protobuf.ByteString
+import np.info.wildlifemanagement.BuildConfig
 import com.google.crypto.tink.signature.SignatureKeyTemplates
 import com.google.crypto.tink.proto.Ed25519PublicKey
 import org.json.JSONObject
@@ -57,6 +63,7 @@ class WLMSNativeCommunicationPlugin : Plugin() {
             put("library_version", TINK_VERSION)
             put("android_keystore_supported", supported)
             put("storage_key_initialized", initialized)
+            put("issuer_trust_anchor_pinned", BuildConfig.WLMS_RESPONSE_TEAM_ISSUER_PUBLIC_KEY_SPKI.isNotBlank())
             put("e2e_encryption_available", false)
             put(
                 "reason",
@@ -169,6 +176,138 @@ class WLMSNativeCommunicationPlugin : Plugin() {
         } catch (_: Exception) {
             call.reject("Device enrollment challenge could not be signed.", "DEVICE_ENROLLMENT_SIGNING_FAILED")
         }
+    }
+
+    @PluginMethod
+    fun verifyResponseTeamKeyBundle(call: PluginCall) {
+        try {
+            val teamId = call.getString("teamId") ?: throw GeneralSecurityException("Missing team ID.")
+            val keyVersion = call.getInt("keyVersion") ?: throw GeneralSecurityException("Missing key version.")
+            val hpkeFingerprint = call.getString("hpkeFingerprint") ?: throw GeneralSecurityException("Missing HPKE fingerprint.")
+            val signingFingerprint = call.getString("signingFingerprint") ?: throw GeneralSecurityException("Missing signing fingerprint.")
+            val issuedAt = call.getString("issuedAt") ?: throw GeneralSecurityException("Missing issue time.")
+            val expiresAt = call.getString("expiresAt") ?: throw GeneralSecurityException("Missing expiry.")
+            val signature = call.getString("issuerSignature") ?: throw GeneralSecurityException("Missing issuer signature.")
+            if (!teamId.matches(Regex("^[A-Za-z0-9:_-]{1,128}$")) || keyVersion < 1 ||
+                !hpkeFingerprint.matches(Regex("^[a-f0-9]{64}$")) ||
+                !signingFingerprint.matches(Regex("^[a-f0-9]{64}$"))) {
+                throw GeneralSecurityException("Response-team key bundle fields are invalid.")
+            }
+            val issued = java.time.Instant.parse(issuedAt)
+            val expiry = java.time.Instant.parse(expiresAt)
+            val now = java.time.Instant.now()
+            if (issued.isAfter(now.plusSeconds(300)) || !expiry.isAfter(now) ||
+                java.time.Duration.between(issued, expiry).toDays() > 365) {
+                throw GeneralSecurityException("Response-team key bundle is stale or expired.")
+            }
+            val message = listOf("WLMS_RESPONSE_TEAM_KEY_BUNDLE_V1", teamId, keyVersion.toString(),
+                hpkeFingerprint, signingFingerprint, issuedAt, expiresAt).joinToString("\n").toByteArray(Charsets.UTF_8)
+            verifyPinnedIssuerSignature(message, signature)
+            call.resolve(JSObject().apply {
+                put("verified", true)
+                put("teamId", teamId)
+                put("keyVersion", keyVersion)
+                put("expiresAt", expiresAt)
+                put("trustAnchorFingerprint", pinnedIssuerFingerprint())
+            })
+        } catch (_: Exception) {
+            call.reject("Response-team key bundle could not be verified against the pinned offline issuer.", "ISSUER_SIGNATURE_INVALID")
+        }
+    }
+
+    @PluginMethod
+    fun verifyResponseTeamRevocationSnapshot(call: PluginCall) {
+        try {
+            val teamId = call.getString("teamId") ?: throw GeneralSecurityException("Missing team ID.")
+            val version = call.getInt("snapshotVersion") ?: throw GeneralSecurityException("Missing snapshot version.")
+            val issuedAt = call.getString("issuedAt") ?: throw GeneralSecurityException("Missing issue time.")
+            val expiresAt = call.getString("expiresAt") ?: throw GeneralSecurityException("Missing expiry.")
+            val signature = call.getString("issuerSignature") ?: throw GeneralSecurityException("Missing issuer signature.")
+            val entries = call.getArray("entries") ?: throw GeneralSecurityException("Missing revocation entries.")
+            if (!teamId.matches(Regex("^[A-Za-z0-9:_-]{1,128}$")) || version < 1 || entries.length() > 1000) {
+                throw GeneralSecurityException("Revocation snapshot metadata is invalid.")
+            }
+            val issued = java.time.Instant.parse(issuedAt)
+            val expiry = java.time.Instant.parse(expiresAt)
+            val now = java.time.Instant.now()
+            if (issued.isAfter(now.plusSeconds(300)) || issued.isBefore(now.minusSeconds(86400)) ||
+                !expiry.isAfter(now) || expiry.isAfter(issued.plusSeconds(86400))) {
+                throw GeneralSecurityException("Revocation snapshot is stale or outside its freshness window.")
+            }
+            data class Entry(val id: String, val version: Int, val hpke: String, val signing: String,
+                val status: String, val revokedAt: String?, val expiresAt: String)
+            val normalized = (0 until entries.length()).map { index ->
+                val item = entries.getJSONObject(index)
+                val id = item.getString("keyId")
+                val keyVersion = item.getInt("keyVersion")
+                val hpke = item.getString("hpkeFingerprint")
+                val signing = item.getString("signingFingerprint")
+                val status = item.getString("status")
+                val revokedAt = if (item.isNull("revokedAt")) null else item.getString("revokedAt")
+                val keyExpiry = item.getString("expiresAt")
+                java.time.Instant.parse(keyExpiry)
+                if (!id.matches(Regex("^[0-9a-f-]{36}$")) || keyVersion < 1 ||
+                    !hpke.matches(Regex("^[a-f0-9]{64}$")) || !signing.matches(Regex("^[a-f0-9]{64}$")) ||
+                    status !in setOf("active", "rotated", "revoked") ||
+                    (status == "revoked") != (revokedAt != null)) throw GeneralSecurityException("Invalid revocation entry.")
+                if (revokedAt != null) java.time.Instant.parse(revokedAt)
+                Entry(id, keyVersion, hpke, signing, status, revokedAt, keyExpiry)
+            }.sortedWith(compareBy<Entry> { it.version }.thenBy { it.id })
+            if (normalized.map { it.id }.toSet().size != normalized.size) throw GeneralSecurityException("Duplicate revocation key ID.")
+            val canonicalEntries = normalized.joinToString(prefix = "[", postfix = "]") { item ->
+                "{\"keyId\":${JSONObject.quote(item.id)},\"keyVersion\":${item.version}," +
+                    "\"hpkeFingerprint\":${JSONObject.quote(item.hpke)},\"signingFingerprint\":${JSONObject.quote(item.signing)}," +
+                    "\"status\":${JSONObject.quote(item.status)},\"revokedAt\":${item.revokedAt?.let { JSONObject.quote(it) } ?: "null"}," +
+                    "\"expiresAt\":${JSONObject.quote(item.expiresAt)}}"
+            }
+            val message = listOf("WLMS_RESPONSE_TEAM_REVOCATION_SNAPSHOT_V1", teamId, version.toString(),
+                issuedAt, expiresAt, canonicalEntries).joinToString("\n").toByteArray(Charsets.UTF_8)
+            verifyPinnedIssuerSignature(message, signature)
+            call.resolve(JSObject().apply {
+                put("verified", true)
+                put("fresh", true)
+                put("teamId", teamId)
+                put("snapshotVersion", version)
+                put("expiresAt", expiresAt)
+                put("entryCount", normalized.size)
+                put("trustAnchorFingerprint", pinnedIssuerFingerprint())
+            })
+        } catch (_: Exception) {
+            call.reject("Response-team revocation snapshot is invalid, stale or not signed by the pinned issuer.", "REVOCATION_SNAPSHOT_INVALID")
+        }
+    }
+
+    private fun pinnedIssuerFingerprint(): String {
+        val encoded = BuildConfig.WLMS_RESPONSE_TEAM_ISSUER_PUBLIC_KEY_SPKI
+        if (encoded.isBlank()) throw GeneralSecurityException("Offline issuer trust anchor is not pinned.")
+        return sha256Hex(Base64.decode(encoded, Base64.DEFAULT))
+    }
+
+    private fun verifyPinnedIssuerSignature(message: ByteArray, signatureEncoded: String) {
+        com.google.crypto.tink.config.TinkConfig.register()
+        val encoded = BuildConfig.WLMS_RESPONSE_TEAM_ISSUER_PUBLIC_KEY_SPKI
+        if (encoded.isBlank()) throw GeneralSecurityException("Offline issuer trust anchor is not pinned.")
+        val der = Base64.decode(encoded, Base64.DEFAULT)
+        val prefix = byteArrayOf(0x30,0x2a,0x30,0x05,0x06,0x03,0x2b,0x65,0x70,0x03,0x21,0x00)
+        if (der.size != prefix.size + 32 || !der.copyOfRange(0, prefix.size).contentEquals(prefix)) {
+            throw GeneralSecurityException("Pinned issuer key is not Ed25519 SPKI.")
+        }
+        val signature = Base64.decode(signatureEncoded, Base64.DEFAULT)
+        if (signature.size != 64 || Base64.encodeToString(signature, Base64.NO_WRAP) != signatureEncoded) {
+            throw GeneralSecurityException("Issuer signature encoding is invalid.")
+        }
+        val publicKey = Ed25519PublicKey.newBuilder().setVersion(0)
+            .setKeyValue(ByteString.copyFrom(der.copyOfRange(prefix.size, der.size))).build()
+        val keyData = KeyData.newBuilder()
+            .setTypeUrl("type.googleapis.com/google.crypto.tink.Ed25519PublicKey")
+            .setValue(publicKey.toByteString())
+            .setKeyMaterialType(KeyData.KeyMaterialType.ASYMMETRIC_PUBLIC)
+            .build()
+        val key = Keyset.Key.newBuilder().setKeyData(keyData).setStatus(Keyset.KeyStatusType.ENABLED)
+            .setKeyId(1).setOutputPrefixType(OutputPrefixType.RAW).build()
+        val keyset = Keyset.newBuilder().setPrimaryKeyId(1).addKey(key).build()
+        val handle = com.google.crypto.tink.KeysetHandle.readNoSecret(keyset.toByteArray())
+        handle.getPrimitive(PublicKeyVerify::class.java).verify(signature, message)
     }
 
     private data class DeviceIdentity(
