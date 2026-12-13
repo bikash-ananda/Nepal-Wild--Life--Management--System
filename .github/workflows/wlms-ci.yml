@@ -8,6 +8,7 @@ on:
       - main
       - integration/wlms-unified-alerts-agent
       - feat/research-knowledge-centre
+      - feat/wlms-dba-agent-foundation
   workflow_dispatch:
 
 permissions:
