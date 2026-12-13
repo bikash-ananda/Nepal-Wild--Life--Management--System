@@ -14,11 +14,16 @@ The repository's current frontend CI already uses Node 22, so Capacitor 8 is
 the compatible major line. Do not move to Capacitor 9 without deliberately
 upgrading CI/runtime to Node 24 and reviewing the Android toolchain.
 
-## Integration
+## Reproducible generation
 
-Copy `WLMSNativeCommunicationPlugin.kt` into the generated Android app's
-`app/src/main/java/np/wlms/nativecommunication/` package and register it
-from `MainActivity` using Capacitor's `registerPlugin` API.
+Run `bash scripts/bootstrap-android.sh` from any directory in a Node.js 22+
+environment with Android SDK, JDK 21 and Gradle download access. The script
+installs the exact Capacitor 8.7.1 packages without changing the existing WLMS
+package manifest or lockfile, builds the web bundle, generates the Android
+host, enables Kotlin, copies this plugin and registers it in `MainActivity`.
+The CI workflow runs the same script and publishes a short-lived debug APK
+artifact. The generated `android/` project is currently a build artifact, not
+a committed native project directory.
 
 The JavaScript bridge must be wired to Capacitor's registered plugin before
 the Android host can call these methods. Do not expose a raw
