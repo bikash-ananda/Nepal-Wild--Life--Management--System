@@ -62,7 +62,7 @@ The following status reflects code present on this branch. A committed route is 
 - `GET /api/v1/devices/me` — list the current account's enrolled devices and status.
 - `POST /api/v1/devices/:deviceId/revoke` — account-owner or administrator revocation with audit.
 
-**Implemented as a provisional public-key registry, not yet a trusted SOS key-distribution channel:**
+**Implemented as an issuer-signed public-key registry; deployment trust configuration and device-side pinning remain pending:**
 - `POST /api/v1/response-teams/:teamId/key-bundles` — admin-only provisioning of X25519 HPKE and Ed25519 public keys; each `teamId` must reference an existing WLMS `Site` record. Private keys are never accepted.
 - `GET /api/v1/response-teams/:teamId/key-bundles/current` — returns the current public key bundle to an admin or a member whose server-side `app_users.site_ids` contains that site.
 - `GET /api/v1/response-teams/:teamId/key-revocations` — returns rotated/revoked key status to an authorized site member.
@@ -136,7 +136,7 @@ These SOS and Gateway endpoints remain proposals. Before implementation, map the
 
 - The branch and Draft PR #21 exist; the PR remains open and draft.
 - Device Registry routes and migrations `0006_device_registry.sql` are committed; automated WLMS CI passed for commit `2d3b792f10427275951faf27eb87201e2b6f7239`. The later response-team key registry commits still require a fresh CI run and PostgreSQL integration validation.
-- The provisional response-team public-key registry and admin/member-scoped routes are committed. It is not yet signed or safe to use as an SOS trust anchor.
+- The response-team public-key registry, offline issuer-signature verification, validity metadata and admin/member-scoped routes are committed. Client-side trust-anchor pinning and signed revocation statements remain incomplete; it is not yet enabled for SOS.
 - The DBA Agent foundation and app-to-app WebRTC calling are present in the PR scope, but the DBA executor, external calling providers, OTP and AI voice bot are not complete.
 - Emergency communication setup/consent and outbox schema foundations exist; external provider delivery is not activated.
 - Mesh routing/evidence contracts and Android/Tink build foundation exist; real Wi-Fi Direct, real-phone enrollment, signed response-team key provisioning, E2E SOS and gateway ingest remain incomplete.
