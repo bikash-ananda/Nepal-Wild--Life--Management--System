@@ -33,17 +33,17 @@ class WLMSNativeCommunicationPlugin : Plugin() {
 
     @PluginMethod
     fun startDiscovery(call: PluginCall) {
-        call.reject("NATIVE_TRANSPORT_NOT_IMPLEMENTED")
+        call.reject("Native radio transport is not implemented yet.", "NATIVE_TRANSPORT_NOT_IMPLEMENTED")
     }
 
     @PluginMethod
     fun connectPeer(call: PluginCall) {
-        call.reject("NATIVE_TRANSPORT_NOT_IMPLEMENTED")
+        call.reject("Native radio transport is not implemented yet.", "NATIVE_TRANSPORT_NOT_IMPLEMENTED")
     }
 
     @PluginMethod
     fun sendEnvelope(call: PluginCall) {
-        call.reject("NATIVE_TRANSPORT_NOT_IMPLEMENTED")
+        call.reject("Native radio transport is not implemented yet.", "NATIVE_TRANSPORT_NOT_IMPLEMENTED")
     }
 
     @PluginMethod
