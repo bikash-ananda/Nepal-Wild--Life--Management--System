@@ -204,6 +204,14 @@ export const api = {
     }),
   },
 
+  aiCallBot: {
+    status: () => request("/api/ai-call-bot/status"),
+    turn: (message, history = []) => request("/api/ai-call-bot/turn", {
+      method: "POST",
+      body: JSON.stringify({ message, history }),
+    }),
+  },
+
   calls: {
     contacts: () => request("/api/calls/contacts"),
     history: () => request("/api/calls/history"),
