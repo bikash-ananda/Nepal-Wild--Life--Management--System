@@ -42,12 +42,16 @@ jobs:
       - name: Install Android SDK platform and build tools
         shell: bash
         run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           if [[ -z "$SDKMANAGER" ]]; then
             echo "Android SDK command-line tools are not installed on this runner." >&2
             exit 1
           fi
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
       - name: Install locked WLMS dependencies
         run: npm ci
