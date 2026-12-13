@@ -14,6 +14,10 @@ import com.google.crypto.tink.PublicKeyVerify
 import com.google.crypto.tink.proto.KeyData
 import com.google.crypto.tink.proto.Keyset
 import com.google.crypto.tink.proto.OutputPrefixType
+import com.google.crypto.tink.proto.KeyStatusType
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import com.google.protobuf.ByteString
 import np.info.wildlifemanagement.BuildConfig
 import com.google.crypto.tink.signature.SignatureKeyTemplates
@@ -193,11 +197,11 @@ class WLMSNativeCommunicationPlugin : Plugin() {
                 !signingFingerprint.matches(Regex("^[a-f0-9]{64}$"))) {
                 throw GeneralSecurityException("Response-team key bundle fields are invalid.")
             }
-            val issued = java.time.Instant.parse(issuedAt)
-            val expiry = java.time.Instant.parse(expiresAt)
-            val now = java.time.Instant.now()
-            if (issued.isAfter(now.plusSeconds(300)) || !expiry.isAfter(now) ||
-                java.time.Duration.between(issued, expiry).toDays() > 365) {
+            val issued = parseCanonicalUtcMillis(issuedAt)
+            val expiry = parseCanonicalUtcMillis(expiresAt)
+            val now = System.currentTimeMillis()
+            if (issued > now + 300_000L || expiry <= now ||
+                expiry - issued > 365L * 24 * 60 * 60 * 1000) {
                 throw GeneralSecurityException("Response-team key bundle is stale or expired.")
             }
             val message = listOf("WLMS_RESPONSE_TEAM_KEY_BUNDLE_V1", teamId, keyVersion.toString(),
@@ -227,11 +231,11 @@ class WLMSNativeCommunicationPlugin : Plugin() {
             if (!teamId.matches(Regex("^[A-Za-z0-9:_-]{1,128}$")) || version < 1 || entries.length() > 1000) {
                 throw GeneralSecurityException("Revocation snapshot metadata is invalid.")
             }
-            val issued = java.time.Instant.parse(issuedAt)
-            val expiry = java.time.Instant.parse(expiresAt)
-            val now = java.time.Instant.now()
-            if (issued.isAfter(now.plusSeconds(300)) || issued.isBefore(now.minusSeconds(86400)) ||
-                !expiry.isAfter(now) || expiry.isAfter(issued.plusSeconds(86400))) {
+            val issued = parseCanonicalUtcMillis(issuedAt)
+            val expiry = parseCanonicalUtcMillis(expiresAt)
+            val now = System.currentTimeMillis()
+            if (issued > now + 300_000L || issued < now - 86_400_000L ||
+                expiry <= now || expiry > issued + 86_400_000L) {
                 throw GeneralSecurityException("Revocation snapshot is stale or outside its freshness window.")
             }
             data class Entry(val id: String, val version: Int, val hpke: String, val signing: String,
@@ -245,12 +249,12 @@ class WLMSNativeCommunicationPlugin : Plugin() {
                 val status = item.getString("status")
                 val revokedAt = if (item.isNull("revokedAt")) null else item.getString("revokedAt")
                 val keyExpiry = item.getString("expiresAt")
-                java.time.Instant.parse(keyExpiry)
+                parseCanonicalUtcMillis(keyExpiry)
                 if (!id.matches(Regex("^[0-9a-f-]{36}$")) || keyVersion < 1 ||
                     !hpke.matches(Regex("^[a-f0-9]{64}$")) || !signing.matches(Regex("^[a-f0-9]{64}$")) ||
                     status !in setOf("active", "rotated", "revoked") ||
                     (status == "revoked") != (revokedAt != null)) throw GeneralSecurityException("Invalid revocation entry.")
-                if (revokedAt != null) java.time.Instant.parse(revokedAt)
+                if (revokedAt != null) parseCanonicalUtcMillis(revokedAt)
                 Entry(id, keyVersion, hpke, signing, status, revokedAt, keyExpiry)
             }.sortedWith(compareBy<Entry> { it.version }.thenBy { it.id })
             if (normalized.map { it.id }.toSet().size != normalized.size) throw GeneralSecurityException("Duplicate revocation key ID.")
@@ -275,6 +279,15 @@ class WLMSNativeCommunicationPlugin : Plugin() {
         } catch (_: Exception) {
             call.reject("Response-team revocation snapshot is invalid, stale or not signed by the pinned issuer.", "REVOCATION_SNAPSHOT_INVALID")
         }
+    }
+
+    private fun parseCanonicalUtcMillis(value: String): Long {
+        val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        format.isLenient = false
+        format.timeZone = TimeZone.getTimeZone("UTC")
+        val parsed = format.parse(value) ?: throw GeneralSecurityException("Invalid canonical UTC timestamp.")
+        if (format.format(parsed) != value) throw GeneralSecurityException("Timestamp is not canonical UTC ISO-8601.")
+        return parsed.time
     }
 
     private fun pinnedIssuerFingerprint(): String {
@@ -303,7 +316,7 @@ class WLMSNativeCommunicationPlugin : Plugin() {
             .setValue(publicKey.toByteString())
             .setKeyMaterialType(KeyData.KeyMaterialType.ASYMMETRIC_PUBLIC)
             .build()
-        val key = Keyset.Key.newBuilder().setKeyData(keyData).setStatus(Keyset.KeyStatusType.ENABLED)
+        val key = Keyset.Key.newBuilder().setKeyData(keyData).setStatus(KeyStatusType.ENABLED)
             .setKeyId(1).setOutputPrefixType(OutputPrefixType.RAW).build()
         val keyset = Keyset.newBuilder().setPrimaryKeyId(1).addKey(key).build()
         val handle = com.google.crypto.tink.KeysetHandle.readNoSecret(keyset.toByteArray())
