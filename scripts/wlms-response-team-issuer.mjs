@@ -53,7 +53,7 @@ if (mode === "generate") {
   }, null, 2) + "\n");
 } else if (mode === "sign-snapshot") {
   const [privatePath, teamId, versionText, issuedAtText, expiresAtText, entriesPath] = args;
-  if (!entriesPath || !/^[A-Za-z0-9:_-]{1,128}$/.test(teamId || "") || !/^\\d+$/.test(versionText || "")) usage();
+  if (!entriesPath || !/^[A-Za-z0-9:_-]{1,128}$/.test(teamId || "") || !/^\d+$/.test(versionText || "")) usage();
   const issuedAt = new Date(issuedAtText);
   const expiresAt = new Date(expiresAtText);
   if (!Number.isFinite(issuedAt.getTime()) || !Number.isFinite(expiresAt.getTime()) ||
@@ -70,14 +70,14 @@ if (mode === "generate") {
   const message = [
     "WLMS_RESPONSE_TEAM_REVOCATION_SNAPSHOT_V1", teamId, String(Number(versionText)),
     issuedAtText, expiresAtText, JSON.stringify(canonical),
-  ].join("\\n");
+  ].join("\n");
   const privateKey = createPrivateKey(await readFile(privatePath));
   process.stdout.write(JSON.stringify({
     protocol: "WLMS_RESPONSE_TEAM_REVOCATION_SNAPSHOT_V1",
     teamId, snapshotVersion: Number(versionText), issuedAt: issuedAtText, expiresAt: expiresAtText,
     entries: canonical,
     issuerSignature: sign(null, Buffer.from(message, "utf8"), privateKey).toString("base64"),
-  }, null, 2) + "\\n");
+  }, null, 2) + "\n");
 } else {
   usage();
 }
