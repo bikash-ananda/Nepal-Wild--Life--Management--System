@@ -1,51 +1,138 @@
 const BRIDGE_NAME = "WLMSNativeCommunication";
 const BRIDGE_VERSION = 1;
+let registeredNativePlugin = null;
 
 function nativeBridge() {
   if (typeof window === "undefined") return null;
-  const bridge = window[BRIDGE_NAME];
-  if (!bridge || bridge.version !== BRIDGE_VERSION) return null;
-  return bridge;
+
+  // Retain the versioned legacy adapter for deterministic unit tests and
+  // compatible host shells while the Capacitor project is being integrated.
+  const legacy = window[BRIDGE_NAME];
+  if (legacy) {
+    if (legacy.version !== BRIDGE_VERSION) return null;
+    return { plugin: legacy, native: false, version: legacy.version };
+  }
+
+  // Capacitor exposes registerPlugin on its native global. Register lazily so
+  // ordinary browsers/PWAs never import or simulate a native radio transport.
+  const capacitor = window.Capacitor;
+  if (typeof capacitor?.isNativePlatform !== "function" ||
+      !capacitor.isNativePlatform() ||
+      typeof capacitor.registerPlugin !== "function") return null;
+
+  registeredNativePlugin ??= capacitor.registerPlugin(BRIDGE_NAME);
+  return { plugin: registeredNativePlugin, native: true, version: BRIDGE_VERSION };
 }
 
-export function getCommunicationCapabilities() {
-  const bridge = nativeBridge();
-  if (!bridge) return { available: false, platform: "web", bridge_version: null, transports: [], reason: "Native mobile communication is not installed in this browser/PWA." };
-  const capabilities = typeof bridge.getCapabilities === "function" ? bridge.getCapabilities() : null;
+function unavailable(message = "Nearby radio discovery requires the WLMS Android app.") {
+  return { ok: false, code: "NATIVE_BRIDGE_UNAVAILABLE", message };
+}
+
+function normalizeCapabilities(capabilities, version) {
   if (!capabilities || typeof capabilities !== "object") {
-    return { available: false, platform: "native", bridge_version: bridge.version, transports: [], reason: "Native bridge did not provide a valid capability response." };
+    return {
+      available: false,
+      platform: "native",
+      bridge_version: version,
+      transports: [],
+      reason: "Native bridge did not provide a valid capability response.",
+    };
   }
   return {
     available: true,
     platform: String(capabilities.platform || "native"),
-    bridge_version: bridge.version,
+    bridge_version: Number(capabilities.bridge_version || version),
+    radio_available: capabilities.radio_available === true,
     transports: Array.isArray(capabilities.transports) ? capabilities.transports : [],
-    reason: "",
+    reason: String(capabilities.reason || ""),
   };
+}
+
+export function getCommunicationCapabilities() {
+  const bridge = nativeBridge();
+  if (!bridge) {
+    return {
+      available: false,
+      platform: "web",
+      bridge_version: null,
+      radio_available: false,
+      transports: [],
+      reason: "Native mobile communication is not installed in this browser/PWA.",
+    };
+  }
+
+  // The old host adapter is synchronous. Capacitor plugin calls are async;
+  // use getCommunicationCapabilitiesAsync for their authoritative response.
+  if (bridge.native) {
+    return {
+      available: true,
+      platform: "android",
+      bridge_version: bridge.version,
+      radio_available: false,
+      transports: [],
+      reason: "Native bridge detected; radio capability check is pending.",
+    };
+  }
+  const capabilities = typeof bridge.plugin.getCapabilities === "function"
+    ? bridge.plugin.getCapabilities()
+    : null;
+  return normalizeCapabilities(capabilities, bridge.version);
+}
+
+export async function getCommunicationCapabilitiesAsync() {
+  const bridge = nativeBridge();
+  if (!bridge) return getCommunicationCapabilities();
+  if (typeof bridge.plugin.getCapabilities !== "function") {
+    return normalizeCapabilities(null, bridge.version);
+  }
+  try {
+    return normalizeCapabilities(await bridge.plugin.getCapabilities(), bridge.version);
+  } catch {
+    return {
+      available: false,
+      platform: bridge.native ? "android" : "native",
+      bridge_version: bridge.version,
+      radio_available: false,
+      transports: [],
+      reason: "Native capability query failed.",
+    };
+  }
 }
 
 export async function startNearbyDiscovery(options = {}) {
   const bridge = nativeBridge();
-  if (!bridge || typeof bridge.startDiscovery !== "function") return { ok: false, code: "NATIVE_BRIDGE_UNAVAILABLE", message: "Nearby radio discovery requires the WLMS Android app." };
-  return bridge.startDiscovery(options);
+  if (!bridge || typeof bridge.plugin.startDiscovery !== "function") {
+    return unavailable();
+  }
+  return bridge.plugin.startDiscovery(options);
 }
 
 export async function connectNearbyPeer(peerId) {
   const bridge = nativeBridge();
-  if (!bridge || typeof bridge.connectPeer !== "function") return { ok: false, code: "NATIVE_BRIDGE_UNAVAILABLE", message: "Nearby peer connections require the WLMS Android app." };
-  if (!peerId || typeof peerId !== "string") return { ok: false, code: "INVALID_PEER_ID", message: "A valid nearby peer ID is required." };
-  return bridge.connectPeer(peerId);
+  if (!bridge || typeof bridge.plugin.connectPeer !== "function") {
+    return unavailable("Nearby peer connections require the WLMS Android app.");
+  }
+  if (!peerId || typeof peerId !== "string") {
+    return { ok: false, code: "INVALID_PEER_ID", message: "A valid nearby peer ID is required." };
+  }
+  return bridge.plugin.connectPeer({ peerId });
 }
 
 export async function sendNearbyEnvelope(peerId, envelope) {
   const bridge = nativeBridge();
-  if (!bridge || typeof bridge.sendEnvelope !== "function") return { ok: false, code: "NATIVE_BRIDGE_UNAVAILABLE", message: "Offline mesh transport is not available in this browser/PWA." };
-  if (!peerId || typeof peerId !== "string" || !envelope || typeof envelope !== "object") return { ok: false, code: "INVALID_MESSAGE", message: "A peer ID and message envelope are required." };
-  return bridge.sendEnvelope(peerId, envelope);
+  if (!bridge || typeof bridge.plugin.sendEnvelope !== "function") {
+    return unavailable("Offline mesh transport is not available in this browser/PWA.");
+  }
+  if (!peerId || typeof peerId !== "string" || !envelope || typeof envelope !== "object") {
+    return { ok: false, code: "INVALID_MESSAGE", message: "A peer ID and message envelope are required." };
+  }
+  return bridge.plugin.sendEnvelope({ peerId, envelope });
 }
 
 export async function stopNearbyDiscovery() {
   const bridge = nativeBridge();
-  if (!bridge || typeof bridge.stopDiscovery !== "function") return { ok: true, skipped: true };
-  return bridge.stopDiscovery();
+  if (!bridge || typeof bridge.plugin.stopDiscovery !== "function") {
+    return { ok: true, skipped: true };
+  }
+  return bridge.plugin.stopDiscovery();
 }
