@@ -88,7 +88,7 @@ registerAiRoutes(app,pool,requireAuth,checkOrigin);
 registerPublicRoutes(app,pool,requireAuth,checkOrigin);
 registerAlertSubscriptionRoutes(app,pool,requireAuth,checkOrigin);
 registerWhatsAppAgentRoutes(app,pool,requireAuth,checkOrigin);
-registerAiCallBotRoutes(app,requireAuth,checkOrigin);
+registerAiCallBotRoutes(app,pool,requireAuth,checkOrigin);
 registerResearchRoutes(app,pool);
 app.post("/api/integrations/send-email",{preHandler:requireAuth,config:{rateLimit:{max:10,timeWindow:"1 hour"}}},async(request,reply)=>{if(!checkOrigin(request,reply))return;if(!["admin","researcher"].includes(request.user.role))return reply.code(403).send({error:"Researcher access is required."});if(!process.env.SMTP_HOST)return reply.code(503).send({error:"Email delivery is not configured on this server."});const{to,subject,body}=request.body||{};const recipient=String(to||"").trim();const title=String(subject||"").trim().slice(0,180);const message=String(body||"").trim().slice(0,20000);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)||!title||!message)return reply.code(400).send({error:"A valid recipient, subject, and message are required."});const transport=nodemailer.createTransport({host:process.env.SMTP_HOST,port:Number(process.env.SMTP_PORT||587),secure:process.env.SMTP_SECURE==="true",auth:process.env.SMTP_USER?{user:process.env.SMTP_USER,pass:process.env.SMTP_PASSWORD||""}:undefined});await transport.sendMail({from:process.env.SMTP_FROM||process.env.SMTP_USER,to:recipient,subject:title,text:message});await addAudit(request.user.id,"integration.email.sent",null,null,{recipient_domain:recipient.split("@")[1]});return{success:true};});
 let pushWorker;let stopCameraEngine=()=>{};
