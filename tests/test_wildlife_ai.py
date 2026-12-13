@@ -153,6 +153,8 @@ if __name__ == "__main__":
 class ModelPackageTests(unittest.TestCase):
     def _package(self, root):
         from pathlib import Path
+        root = Path(root)
+        root.mkdir(parents=True, exist_ok=True)
         files = {
             "manifest.toml": 'model_id = "MDV6-mit-yolov9-c"\\n',
             "model.onnx": b"fake-onnx-for-structure-test",
