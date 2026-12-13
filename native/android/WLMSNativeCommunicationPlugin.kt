@@ -141,6 +141,9 @@ class WLMSNativeCommunicationPlugin : Plugin() {
             throw GeneralSecurityException("Incomplete persisted device identity; refusing key regeneration.")
         }
 
+        if (!AndroidKeystore.hasKey(STORAGE_KEY_ALIAS)) {
+            AndroidKeystore.generateNewAes256GcmKey(STORAGE_KEY_ALIAS)
+        }
         val storageAead = AndroidKeystore.getAead(STORAGE_KEY_ALIAS)
         val signingHandle: com.google.crypto.tink.KeysetHandle
         val hpkeHandle: com.google.crypto.tink.KeysetHandle
