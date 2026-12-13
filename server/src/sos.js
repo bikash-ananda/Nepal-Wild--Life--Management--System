@@ -114,6 +114,19 @@ export function registerSosRoutes(app, pool, requireAuth, checkOrigin, addAudit 
     );
     if (!keyResult.rowCount) return reply.code(409).send({ error: "The response-team recipient key is unknown, revoked or expired." });
 
+    const snapshotResult = await pool.query(
+      "SELECT entries,expires_at FROM wlms_response_team_revocation_snapshots WHERE team_id=$1 ORDER BY snapshot_version DESC LIMIT 1",
+      [teamId],
+    );
+    if (!snapshotResult.rowCount || new Date(snapshotResult.rows[0].expires_at).getTime() <= Date.now()) {
+      return reply.code(409).send({ error: "A fresh offline-issuer-signed response-team revocation snapshot is required.", code: "REVOCATION_SNAPSHOT_STALE" });
+    }
+    const snapshotEntry = (snapshotResult.rows[0].entries || []).find((entry) => entry.keyId === keyId);
+    if (!snapshotEntry || !["active", "rotated"].includes(snapshotEntry.status) ||
+        new Date(snapshotEntry.expiresAt).getTime() <= Date.now()) {
+      return reply.code(409).send({ error: "Recipient key is revoked, expired or absent from the latest signed revocation snapshot." });
+    }
+
     const existing = await pool.query(
       "SELECT event_id,user_id,team_id,ciphertext_sha256,status,accepted_at,expires_at FROM wlms_sos_events WHERE event_id=$1",
       [eventId],

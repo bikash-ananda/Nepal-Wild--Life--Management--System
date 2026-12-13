@@ -196,7 +196,7 @@ export function registerResponseTeamKeyRoutes(app, pool, requireAuth, checkOrigi
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`wlms-response-team-key:${teamId}`]);
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`wlms-response-team-state:${teamId}`]);
       const current = await client.query(
         "SELECT key_version FROM wlms_response_team_keys WHERE team_id=$1 ORDER BY key_version DESC LIMIT 1 FOR UPDATE",
         [teamId],
@@ -273,14 +273,12 @@ export function registerResponseTeamKeyRoutes(app, pool, requireAuth, checkOrigi
     if (!verifyResponseTeamKeyBundleSignature({ publicKey: issuer.key, signature: body.issuerSignature, message })) {
       return reply.code(401).send({ error: "Offline issuer signature verification failed for the revocation snapshot." });
     }
-    const current = await currentRevocationEntries(pool, teamId);
-    if (JSON.stringify(current) !== JSON.stringify(entries)) {
-      return reply.code(409).send({ error: "Response-team key state changed after snapshot preparation. Prepare and sign a new snapshot." });
-    }
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["wlms-response-team-revocation:" + teamId]);
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["wlms-response-team-state:" + teamId]);
+      const current = await currentRevocationEntries(client, teamId);
+      if (JSON.stringify(current) !== JSON.stringify(entries)) throw fail("Response-team key state changed after snapshot preparation. Prepare and sign a new snapshot.", 409);
       const version = await client.query("SELECT COALESCE(MAX(snapshot_version),0)+1 AS next_version FROM wlms_response_team_revocation_snapshots WHERE team_id=$1", [teamId]);
       if (Number(body.snapshotVersion) !== Number(version.rows[0].next_version)) throw fail("Revocation snapshot version is stale.", 409);
       const saved = await client.query(
@@ -308,11 +306,24 @@ export function registerResponseTeamKeyRoutes(app, pool, requireAuth, checkOrigi
     const teamId = String(request.params.teamId || "");
     if (!/^[A-Za-z0-9:_-]{1,128}$/.test(teamId)) return reply.code(400).send({ error: "Invalid response-team identifier." });
     await ensureSite(pool, teamId);
-    const result = await pool.query(
-      "UPDATE wlms_response_team_keys SET status='revoked',revoked_at=now(),revoked_by=$3 WHERE id=$1 AND team_id=$2 AND status IN ('active','rotated') RETURNING id,key_version,hpke_fingerprint,signing_fingerprint,status,revoked_at",
-      [request.params.keyId, teamId, request.user.id],
-    );
-    if (!result.rowCount) return reply.code(404).send({ error: "Active response-team key not found." });
+    const client = await pool.connect();
+    let result;
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", ["wlms-response-team-state:" + teamId]);
+      result = await client.query(
+        "UPDATE wlms_response_team_keys SET status='revoked',revoked_at=now(),revoked_by=$3 WHERE id=$1 AND team_id=$2 AND status IN ('active','rotated') RETURNING id,key_version,hpke_fingerprint,signing_fingerprint,status,revoked_at",
+        [request.params.keyId, teamId, request.user.id],
+      );
+      if (!result.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "Active response-team key not found." });
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch {}
+      throw error;
+    } finally { client.release(); }
     await addAudit(request.user.id, "response_team.key_bundle.revoked", "ResponseTeamKey", result.rows[0].id, { team_id: teamId, key_version: result.rows[0].key_version });
     return { key: result.rows[0] };
   });
