@@ -50,6 +50,7 @@ export function registerResponseTeamKeyRoutes(app, pool, requireAuth, checkOrigi
   }, async (request, reply) => {
     const teamId = String(request.params.teamId || "");
     if (!authorizedTeam(request, reply, teamId)) return;
+    await ensureSite(pool, teamId);
     const result = await pool.query(
       "SELECT id,team_id,key_version,encode(hpke_public_key_spki,'base64') AS hpke_public_key_spki,hpke_fingerprint,encode(signing_public_key_spki,'base64') AS signing_public_key_spki,signing_fingerprint,activated_at FROM wlms_response_team_keys WHERE team_id=$1 AND status='active' ORDER BY key_version DESC LIMIT 1",
       [teamId],
@@ -64,6 +65,7 @@ export function registerResponseTeamKeyRoutes(app, pool, requireAuth, checkOrigi
   }, async (request, reply) => {
     const teamId = String(request.params.teamId || "");
     if (!authorizedTeam(request, reply, teamId)) return;
+    await ensureSite(pool, teamId);
     const result = await pool.query(
       "SELECT id,key_version,hpke_fingerprint,signing_fingerprint,status,created_at,revoked_at FROM wlms_response_team_keys WHERE team_id=$1 AND status<>'active' ORDER BY key_version DESC LIMIT 100",
       [teamId],
@@ -121,6 +123,7 @@ export function registerResponseTeamKeyRoutes(app, pool, requireAuth, checkOrigi
     if (request.user.role !== "admin") return reply.code(403).send({ error: "Administrator approval is required to revoke response-team keys." });
     const teamId = String(request.params.teamId || "");
     if (!/^[A-Za-z0-9:_-]{1,128}$/.test(teamId)) return reply.code(400).send({ error: "Invalid response-team identifier." });
+    await ensureSite(pool, teamId);
     const result = await pool.query(
       "UPDATE wlms_response_team_keys SET status='revoked',revoked_at=now(),revoked_by=$3 WHERE id=$1 AND team_id=$2 AND status='active' RETURNING id,key_version,hpke_fingerprint,signing_fingerprint,status,revoked_at",
       [request.params.keyId, teamId, request.user.id],
