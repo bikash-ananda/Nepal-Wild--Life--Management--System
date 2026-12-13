@@ -223,3 +223,69 @@ Test at minimum:
 - Do not modify main, merge, deploy, run production migrations, or change VPS/production data without explicit approval.
 - Preserve the existing PWA, offline field capture, emergency onboarding, and WebRTC Internet calls.
 - Every phase needs code, tests, device evidence and a documented limitation before it is marked complete.
+
+
+## G. Offline photo and field-evidence delivery over the mesh
+
+WLMS already has browser-side offline capture foundations in this branch:
+- `src/hooks/useCaptureQueue.js` stores private field-capture photo/audio Blobs in IndexedDB and uploads them when the same device is online.
+- `src/lib/offlinePublicReports.js` stores public capture/damage report photo/audio Blobs in IndexedDB, uses a capture/submission ID, and retries direct server upload.
+- `public/offline-sync.js` provides a Background Sync attempt for the public-report queue where the browser supports it.
+- `src/lib/preparePhotoUpload.js` resizes/re-encodes images and strips embedded EXIF metadata for the relevant upload path.
+
+These are useful existing foundations, but they currently describe same-device deferred upload. They do not yet transfer queued media from one phone to another phone, nor route media through a peer Internet gateway. Do not mark mesh photo delivery complete based on these existing queues.
+
+Target behavior:
+1. A field user captures a photo/report offline. The app saves the image Blob and report metadata locally with a stable capture ID, capture timestamp, optional GPS coordinates plus accuracy, consent record, site/team scope, and upload status.
+2. The user sees an explicit local state such as `Saved on this phone — not uploaded`. The image preview remains available offline.
+3. If a nearby authorized peer is available, the owner may allow the evidence package to be relayed. The package is encrypted for the authorized WLMS destination; relay phones store opaque chunks and routing metadata, not readable private evidence.
+4. The mesh transfers media as bounded chunks with a manifest: capture ID, content type, byte length, SHA-256 digest, chunk size/count, expiry, and end-to-end encrypted payload. Each chunk is acknowledged; missing chunks are resumed after reconnection.
+5. A relay node must enforce per-device storage quotas, per-team quotas, max media size, queue age, expiry, and low-storage safeguards. SOS metadata/text has priority over photos. Large media must never starve emergency messages.
+6. The gateway phone uploads the authorized encrypted package to a dedicated authenticated WLMS media-ingest API. The server validates sender/team scope, consent, size/type, malware/content policy where applicable, digest, expiry and capture ID; then stores media privately and returns a durable receipt.
+7. The origin device retains its original Blob until the server receipt and media digest are verified. Peer receipt or gateway receipt alone does not mean the server has stored the photo.
+8. Server-side capture/report creation is idempotent by capture ID. If media upload succeeds but report creation fails, retry report creation without re-uploading the same media. If acknowledgement is lost, a retry returns the prior receipt rather than creating a duplicate asset/report.
+9. Once the server confirms storage and record linkage, the origin and relays may delete their temporary copies according to the retention policy and user-visible queue controls. Do not silently delete the only copy before verified server receipt.
+10. A media relay is always opt-in and scope-authorized. Do not relay public/community uploads, staff evidence, exact staff tracks, or sensitive species locations across teams unless the destination and permissions explicitly allow it.
+
+Media privacy and integrity:
+- Strip EXIF metadata from image copies intended for sharing; preserve GPS only in the separately consented structured location fields. Never assume image EXIF is authoritative GPS.
+- Encrypt media end-to-end before handing it to untrusted relay peers. Use reviewed cryptographic libraries; do not invent cryptography.
+- Verify SHA-256 after full reassembly and before server acceptance.
+- Use chunk-level acknowledgements and resumable transfer; do not restart a multi-megabyte transfer from zero after a short link interruption.
+- Separate image capture time, GPS fix time, relay receipt time, and server upload time.
+- Provide storage usage, pending count, retry, cancel, delete-local-copy (with clear server status), and low-storage warnings.
+- Avoid continuous video/CCTV forwarding over this phone mesh in the first release. First support still photos and compact report metadata; short audio evidence is a later gated addition.
+- Offline photo capture does not imply a photo has reached the server. UI must distinguish local-only, relayed, gateway accepted, server stored, and linked to report.
+
+### Photo/evidence acceptance gates
+
+- Capture a photo in airplane mode; close/reopen the app and verify the Blob and metadata remain.
+- Relay a photo from phone A through phone B to phone C with no Internet; interrupt the link mid-transfer and resume without corruption.
+- Give only phone C Internet; verify C forwards the encrypted media to WLMS and the origin receives the server receipt through the mesh.
+- Remove C during transfer; elect another gateway and complete upload without duplicate report/media.
+- Compare SHA-256 before relay and after server reassembly.
+- Verify unauthorized team members cannot decrypt or retrieve the evidence.
+- Verify no photo is removed from the origin before server storage is acknowledged.
+- Fill relay storage to quota; SOS messages continue to pass while lower-priority media is paused/rejected with a clear status.
+- Verify media upload respects consent, private access, expiry, cancellation and retention.
+- Measure transfer time, packet loss, data volume, battery and thermal impact at 25 m, 50 m and 100 m in open and dense forest conditions.
+
+## Phase 0 audit findings (repository inspection)
+
+Verified from the current PR branch:
+- The app is a React/Vite PWA with browser service-worker/PWA update components; `package.json` has no native Android/iOS packaging or radio SDK dependency.
+- Existing WebRTC calling is browser-based and Internet-signalled; it is not an offline mesh transport.
+- There are at least two existing browser offline-capture paths with separate IndexedDB databases: `nepal-wildlife-field-capture/captures` and `wams-offline-reports/reports`. Both need a deliberate migration/interoperability plan before a unified evidence queue is introduced.
+- The private field-capture queue currently retries uploads from the same device when online. The public report queue and service-worker sync also retry same-device uploads. Neither currently implements peer-to-peer Blob relay or Internet-gateway forwarding.
+- The existing photo preparation path re-encodes images and removes EXIF from its prepared copy. The new mesh evidence package must preserve the separately consented GPS/time metadata in the report envelope and must not rely on EXIF.
+- The current test script includes photo preparation tests but no native mobile, mesh, chunk-transfer, gateway, or device-level radio tests.
+- Current repository evidence is insufficient to confirm a reproducible Android native build, supported device matrix, background mesh behavior, or iOS native support. These remain Phase 0 blockers.
+
+Phase 0 next actions:
+1. Inspect full PWA manifest/service-worker registration and all capture/report submit paths; document which forms use each IndexedDB queue.
+2. Inspect API authentication, private media upload, capture ID idempotency and report/media linking contracts before designing a gateway endpoint.
+3. Select native packaging only after compatibility review; keep the existing PWA usable and avoid introducing a new mandatory app installation until the native path is ready.
+4. Prototype Android Wi-Fi Direct on two actual devices, then three-device relay; do not start with iOS or voice.
+5. Add a threat model, data retention/storage budget and device capability matrix.
+
+No native mesh, peer media relay, or gateway media upload is implemented by this document update. This remains a phased implementation target.
