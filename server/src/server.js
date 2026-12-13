@@ -30,6 +30,7 @@ import { createDurableApproval, decideDurableApproval, listDurableApprovals } fr
 import { registerEmergencyCommunicationRoutes } from "./emergency-communications.js";
 import { registerAppVoiceCallRoutes } from "./app-voice-calls.js";
 import { registerDeviceRoutes } from "./device-registry.js";
+import { registerResponseTeamKeyRoutes } from "./response-team-keys.js";
 
 const production = process.env.NODE_ENV === "production";
 const jwtSecret = process.env.JWT_SECRET || (!production ? "local-development-secret-change-before-deploy" : "");
@@ -79,6 +80,7 @@ registerNotificationRoutes(app,pool,requireAuth,checkOrigin);
 registerEmergencyCommunicationRoutes(app,pool,requireAuth,checkOrigin);
 registerAppVoiceCallRoutes(app,pool);
 registerDeviceRoutes(app,pool,requireAuth,checkOrigin,addAudit);
+registerResponseTeamKeyRoutes(app,pool,requireAuth,checkOrigin,addAudit);
 registerFunctionRoutes(app,pool,requireAuth,checkOrigin);
 registerCameraRoutes(app,pool,requireAuth,checkOrigin);
 registerAiRoutes(app,pool,requireAuth,checkOrigin);
