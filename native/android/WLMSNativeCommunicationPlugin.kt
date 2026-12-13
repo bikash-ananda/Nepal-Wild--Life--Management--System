@@ -18,7 +18,7 @@ import com.google.crypto.tink.proto.KeyStatusType
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
-import com.google.protobuf.ByteString
+import com.google.crypto.tink.shaded.protobuf.ByteString
 import np.info.wildlifemanagement.BuildConfig
 import com.google.crypto.tink.signature.SignatureKeyTemplates
 import com.google.crypto.tink.proto.Ed25519PublicKey
