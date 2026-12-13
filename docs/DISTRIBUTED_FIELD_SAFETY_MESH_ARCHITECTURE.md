@@ -366,3 +366,16 @@ Implemented on the feature branch:
 - A decision record at `docs/adr/ADR-0001-capacitor-native-communication-bridge.md` selects Capacitor as the Android-host candidate while keeping native dependency adoption gated by lockfile/build/device validation.
 
 Scope: the native Kotlin plugin, Capacitor Android host, Wi-Fi Direct discovery, peer authentication and actual radio data transfer are not implemented yet. This bridge is the web/native interface boundary only.
+
+
+## Phase 2A — transport-independent bounded mesh routing core
+
+Implemented on the feature branch:
+- `src/lib/meshProtocol.js` validates a versioned immutable signed-envelope shape and bounded mutable relay metadata.
+- Signature verification is injected as a required verifier callback. This code does not implement cryptography, issue keys, or claim cryptographic authentication until a reviewed native crypto implementation is wired.
+- The router supports controlled team/device/broadcast delivery decisions, hop-budget decrement, visited-node loop prevention, duplicate suppression and expiry checks.
+- Signed envelope contents remain unchanged while relay metadata advances independently.
+- `BoundedMeshQueue` enforces item/byte limits, expiry, duplicate suppression and SOS-first queue ordering.
+- Focused tests cover verifier-required behavior, invalid/expired frames, loop/duplicate prevention, bounded forwarding, delivery and SOS priority. The tests are included in the normal test command.
+
+Scope boundary: this is a deterministic protocol/routing core and in-memory queue, not durable encrypted storage or a working phone-to-phone transport. The production implementation must persist the queue in native encrypted storage, use reviewed cryptographic key management, enforce server-issued device/team authorization and perform real radio integration before field use. A valid callback in unit tests is only a test seam, not proof of cryptographic security.
