@@ -379,3 +379,16 @@ Implemented on the feature branch:
 - Focused tests cover verifier-required behavior, invalid/expired frames, loop/duplicate prevention, bounded forwarding, delivery and SOS priority. The tests are included in the normal test command.
 
 Scope boundary: this is a deterministic protocol/routing core and in-memory queue, not durable encrypted storage or a working phone-to-phone transport. The production implementation must persist the queue in native encrypted storage, use reviewed cryptographic key management, enforce server-issued device/team authorization and perform real radio integration before field use. A valid callback in unit tests is only a test seam, not proof of cryptographic security.
+
+
+## Phase 2B — resumable media chunk protocol
+
+Implemented on the feature branch:
+- `src/lib/mediaChunkTransfer.js` creates a bounded manifest and binary chunks for a local Blob.
+- Each chunk carries a transfer ID, zero-based index, bytes and digest; the manifest binds total bytes, chunk size/count, content type, expiry and whole-file digest.
+- The receiver accepts out-of-order chunks, verifies each chunk before accepting it, treats repeated chunks idempotently, reports missing indexes for resume, and verifies the reconstructed file digest before returning a Blob.
+- File size, chunk size, chunk count and expiry are bounded. The default maximum is 25 MiB per file and 256 KiB per chunk; these are protocol limits, not claims about actual radio throughput.
+- SHA-256 generation and verification are injected. The module intentionally does not implement cryptography or pretend a test digest is production SHA-256.
+- Focused tests cover splitting, out-of-order receipt, duplicate chunks, resume indexes, corrupted chunks, expiry, size limits and final digest mismatch.
+
+Scope boundary: current assembler is in-memory and does not persist partial chunks across app restarts. The Android host must implement encrypted durable chunk storage, authenticated peer binding, battery-aware background transfer and explicit origin retention until a verified server media receipt. No existing staff/public IndexedDB queue or server upload endpoint has been changed.
