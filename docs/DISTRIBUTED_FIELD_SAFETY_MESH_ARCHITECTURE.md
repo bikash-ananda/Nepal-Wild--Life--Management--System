@@ -355,3 +355,14 @@ Important scope boundary: this is a pure adapter and contract foundation, not ye
 - [x] Contract tests added to the normal test command.
 - [ ] GitHub CI for this commit passes.
 - [ ] Review adapter behavior against every capture form and consent flow before wiring it into runtime queues.
+
+
+## Phase 1B — web/native communication bridge boundary
+
+Implemented on the feature branch:
+- `src/lib/communicationBridge.js` defines a version-1 boundary for capability discovery, nearby discovery, peer connection, bounded envelope handoff and discovery shutdown.
+- Ordinary browser/PWA mode explicitly reports native radio unavailable and returns `NATIVE_BRIDGE_UNAVAILABLE`; it never simulates a successful peer connection.
+- `src/lib/communicationBridge.test.js` covers PWA fallback, invalid peer/message inputs and the versioned native bridge contract.
+- A decision record at `docs/adr/ADR-0001-capacitor-native-communication-bridge.md` selects Capacitor as the Android-host candidate while keeping native dependency adoption gated by lockfile/build/device validation.
+
+Scope: the native Kotlin plugin, Capacitor Android host, Wi-Fi Direct discovery, peer authentication and actual radio data transfer are not implemented yet. This bridge is the web/native interface boundary only.
