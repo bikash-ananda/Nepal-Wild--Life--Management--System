@@ -6,6 +6,8 @@ import {
   getCommunicationCapabilitiesAsync,
   getCryptoCapabilitiesAsync,
   initializeCryptoStorage,
+  getDeviceEnrollmentIdentity,
+  signDeviceEnrollmentChallenge,
   sendNearbyEnvelope,
   startNearbyDiscovery,
   stopNearbyDiscovery,
@@ -22,6 +24,8 @@ test("PWA reports native radio features as unavailable instead of pretending to 
   assert.equal((await stopNearbyDiscovery()).skipped, true);
   assert.equal((await getCryptoCapabilitiesAsync()).e2e_encryption_available, false);
   assert.equal((await initializeCryptoStorage()).code, "NATIVE_CRYPTO_UNAVAILABLE");
+  assert.equal((await getDeviceEnrollmentIdentity()).code, "NATIVE_DEVICE_IDENTITY_UNAVAILABLE");
+  assert.equal((await signDeviceEnrollmentChallenge({})).code, "NATIVE_DEVICE_SIGNING_UNAVAILABLE");
 });
 
 test("legacy versioned adapter remains compatible and rejects malformed requests", async () => {
@@ -57,6 +61,8 @@ test("Capacitor native plugin is registered lazily and exposes async capability 
         return {
           getCryptoCapabilities: async () => ({ library: "Google Tink Android", storage_key_initialized: false, e2e_encryption_available: false }),
           initializeCryptoStorage: async () => ({ ok: true, storage: "android-keystore", algorithm: "AES-256-GCM", self_test_passed: true, e2e_encryption_available: false }),
+          getDeviceEnrollmentIdentity: async () => ({ ok: true, publicKeySpki: "spki", fingerprint: "f".repeat(64), platform: "android" }),
+          signDeviceEnrollmentChallenge: async () => ({ signature: "sig", fingerprint: "f".repeat(64) }),
           getCapabilities: async () => ({
             bridge_version: 1,
             platform: "android",
@@ -87,6 +93,10 @@ test("Capacitor native plugin is registered lazily and exposes async capability 
     const storage = await initializeCryptoStorage();
     assert.equal(storage.self_test_passed, true);
     assert.equal(storage.e2e_encryption_available, false);
+    const identity = await getDeviceEnrollmentIdentity();
+    assert.equal(identity.publicKeySpki, "spki");
+    const proof = await signDeviceEnrollmentChallenge({ challengeId: "challenge" });
+    assert.equal(proof.signature, "sig");
     assert.equal((await startNearbyDiscovery()).code, "NATIVE_TRANSPORT_NOT_IMPLEMENTED");
     assert.equal((await connectNearbyPeer("peer-a")).code, "NATIVE_TRANSPORT_NOT_IMPLEMENTED");
     assert.equal((await sendNearbyEnvelope("peer-a", { type: "sos" })).code, "NATIVE_TRANSPORT_NOT_IMPLEMENTED");

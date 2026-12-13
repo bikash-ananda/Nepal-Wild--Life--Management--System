@@ -1,6 +1,7 @@
 package np.wlms.nativecommunication
 
 import android.os.Build
+import android.util.Base64
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -8,6 +9,10 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.google.crypto.tink.Aead
+import com.google.crypto.tink.PublicKeySign
+import com.google.crypto.tink.signature.SignatureKeyTemplates
+import com.google.crypto.tink.proto.Ed25519PublicKey
+import org.json.JSONObject
 import com.google.crypto.tink.integration.android.AndroidKeystore
 import java.security.GeneralSecurityException
 
@@ -109,7 +114,7 @@ class WLMSNativeCommunicationPlugin : Plugin() {
             call.resolve(JSObject().apply {
                 put("ok", true)
                 put("storage", "android-keystore-wrapped-tink-keysets")
-                put("signing_public_keyset", result.signingPublicKeyset)
+                put("signing_public_key_spki", result.signingPublicKeySpki)
                 put("signing_fingerprint", result.signingFingerprint)
                 put("hpke_public_keyset", result.hpkePublicKeyset)
                 put("hpke_fingerprint", result.hpkeFingerprint)
@@ -122,8 +127,52 @@ class WLMSNativeCommunicationPlugin : Plugin() {
         }
     }
 
+    @PluginMethod
+    fun getDeviceEnrollmentIdentity(call: PluginCall) {
+        try {
+            val identity = loadOrCreateDeviceIdentity()
+            call.resolve(JSObject().apply {
+                put("ok", true)
+                put("publicKeySpki", identity.signingPublicKeySpki)
+                put("fingerprint", identity.signingFingerprint)
+                put("platform", "android")
+            })
+        } catch (_: Exception) {
+            call.reject("Device signing identity could not be loaded.", "DEVICE_IDENTITY_UNAVAILABLE")
+        }
+    }
+
+    @PluginMethod
+    fun signDeviceEnrollmentChallenge(call: PluginCall) {
+        try {
+            val userId = call.getString("userId") ?: throw GeneralSecurityException("Missing user ID.")
+            val challengeId = call.getString("challengeId") ?: throw GeneralSecurityException("Missing challenge ID.")
+            val nonce = call.getString("nonce") ?: throw GeneralSecurityException("Missing challenge nonce.")
+            val fingerprint = call.getString("fingerprint") ?: throw GeneralSecurityException("Missing key fingerprint.")
+            val expiresAt = call.getString("expiresAt") ?: throw GeneralSecurityException("Missing challenge expiry.")
+            val identity = loadOrCreateDeviceIdentity()
+            if (fingerprint != identity.signingFingerprint) throw GeneralSecurityException("Device fingerprint mismatch.")
+            val message = listOf("WLMS_DEVICE_ENROLL_V1", userId, challengeId, nonce, fingerprint, expiresAt)
+                .joinToString("\n").toByteArray(Charsets.UTF_8)
+            val signingFile = java.io.File(context.filesDir, SIGNING_KEYSET_FILE)
+            val storageAead = AndroidKeystore.getAead(STORAGE_KEY_ALIAS)
+            val signingJson = String(storageAead.decrypt(signingFile.readBytes(), SIGNING_KEYSET_AAD), Charsets.UTF_8)
+            val signingHandle = com.google.crypto.tink.TinkJsonProtoKeysetFormat.parseKeyset(
+                signingJson, com.google.crypto.tink.InsecureSecretKeyAccess.get(),
+            )
+            val signature = signingHandle.getPrimitive(PublicKeySign::class.java).sign(message)
+            if (signature.size != 64) throw GeneralSecurityException("Expected raw 64-byte Ed25519 signature.")
+            call.resolve(JSObject().apply {
+                put("signature", Base64.encodeToString(signature, Base64.NO_WRAP))
+                put("fingerprint", identity.signingFingerprint)
+            })
+        } catch (_: Exception) {
+            call.reject("Device enrollment challenge could not be signed.", "DEVICE_ENROLLMENT_SIGNING_FAILED")
+        }
+    }
+
     private data class DeviceIdentity(
-        val signingPublicKeyset: String,
+        val signingPublicKeySpki: String,
         val signingFingerprint: String,
         val hpkePublicKeyset: String,
         val hpkeFingerprint: String,
@@ -164,7 +213,7 @@ class WLMSNativeCommunicationPlugin : Plugin() {
             )
         } else {
             val newSigning = com.google.crypto.tink.KeysetHandle.generateNew(
-                com.google.crypto.tink.KeyTemplates.get("ED25519"),
+                SignatureKeyTemplates.ED25519WithRawOutput,
             )
             val newHpke = com.google.crypto.tink.KeysetHandle.generateNew(
                 com.google.crypto.tink.KeyTemplates.get("DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_256_GCM"),
@@ -189,15 +238,21 @@ class WLMSNativeCommunicationPlugin : Plugin() {
         // Force primitive construction before reporting the persisted keys as usable.
         signingHandle.getPrimitive(com.google.crypto.tink.PublicKeySign::class.java)
         hpkeHandle.getPrimitive(com.google.crypto.tink.HybridDecrypt::class.java)
-        val signingPublic = com.google.crypto.tink.TinkJsonProtoKeysetFormat.serializeKeyset(
+        val signingPublicJson = com.google.crypto.tink.TinkJsonProtoKeysetFormat.serializeKeyset(
             signingHandle.publicKeysetHandle, com.google.crypto.tink.InsecureSecretKeyAccess.get(),
         )
+        val keyDataValue = JSONObject(signingPublicJson).getJSONArray("key").getJSONObject(0)
+            .getJSONObject("keyData").getString("value")
+        val publicProto = Ed25519PublicKey.parseFrom(Base64.decode(keyDataValue, Base64.DEFAULT))
+        val rawPublic = publicProto.keyValue.toByteArray()
+        if (rawPublic.size != 32) throw GeneralSecurityException("Invalid Ed25519 public key length.")
+        val spki = byteArrayOf(0x30,0x2a,0x30,0x05,0x06,0x03,0x2b,0x65,0x70,0x03,0x21,0x00) + rawPublic
         val hpkePublic = com.google.crypto.tink.TinkJsonProtoKeysetFormat.serializeKeyset(
             hpkeHandle.publicKeysetHandle, com.google.crypto.tink.InsecureSecretKeyAccess.get(),
         )
         return DeviceIdentity(
-            signingPublic,
-            sha256Hex(signingPublic.toByteArray(Charsets.UTF_8)),
+            Base64.encodeToString(spki, Base64.NO_WRAP),
+            sha256Hex(spki),
             hpkePublic,
             sha256Hex(hpkePublic.toByteArray(Charsets.UTF_8)),
         )

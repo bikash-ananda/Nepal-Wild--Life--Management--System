@@ -59,6 +59,7 @@ const AIVerification = lazy(() => import('@/pages/AIVerification'));
 const AIModels = lazy(() => import('@/pages/AIModels'));
 const Notifications = lazy(() => import('@/pages/Notifications'));
 const VoiceBot = lazy(() => import('@/pages/VoiceBot'));
+const DeviceSecurity = lazy(() => import('@/pages/DeviceSecurity'));
 const KnowledgeBase = lazy(() => import('@/pages/KnowledgeBase'));
 const Analytics = lazy(() => import('@/pages/Analytics'));
 const DatasetBuilder = lazy(() => import('@/pages/DatasetBuilder'));
@@ -172,6 +173,7 @@ const AuthenticatedApp = () => {
       <Route element={<Layout />}>
         <Route path="/emergency-setup" element={<EmergencyOnboarding />} />
         <Route path="/calls" element={<Calls />} />
+        <Route path="/device-security" element={<DeviceSecurity />} />
         <Route path="/" element={<Home />} />
         <Route path="/national-wildlife" element={<NationalWildlife />} />
         <Route path="/verification-game" element={<VerificationGame />} />

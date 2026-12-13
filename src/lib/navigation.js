@@ -77,6 +77,7 @@ export const navGroups = [
       { label: "Devices", path: "/devices", icon: Cpu, roles: TECH_ROLES.concat(["user"]) },
       { label: "Device Dashboard", path: "/device-dashboard", icon: LayoutDashboard, roles: TECH_ROLES },
       { label: "Edge Devices", path: "/edge-devices", icon: Cpu, roles: TECH_ROLES },
+      { label: "Device Security", path: "/device-security", icon: Fingerprint, roles: ALL_ROLES },
       { label: "Device Admin", path: "/device-admin", icon: Settings, roles: ["super_admin", "technical_operator", "admin"] },
       { label: "Device Setup", path: "/device-setup", icon: Settings, roles: ["super_admin", "technical_operator", "admin"] },
     ],

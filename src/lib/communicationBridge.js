@@ -181,3 +181,21 @@ export async function initializeCryptoStorage() {
     };
   }
 }
+
+export async function getDeviceEnrollmentIdentity() {
+  const bridge = nativeBridge();
+  if (!bridge?.native || typeof bridge.plugin.getDeviceEnrollmentIdentity !== "function") {
+    return { ok: false, code: "NATIVE_DEVICE_IDENTITY_UNAVAILABLE", message: "Device enrollment requires the WLMS Android app." };
+  }
+  try { return await bridge.plugin.getDeviceEnrollmentIdentity(); }
+  catch { return { ok: false, code: "DEVICE_IDENTITY_UNAVAILABLE", message: "Native device identity is unavailable." }; }
+}
+
+export async function signDeviceEnrollmentChallenge(challenge) {
+  const bridge = nativeBridge();
+  if (!bridge?.native || typeof bridge.plugin.signDeviceEnrollmentChallenge !== "function") {
+    return { ok: false, code: "NATIVE_DEVICE_SIGNING_UNAVAILABLE", message: "Native device signing is unavailable." };
+  }
+  try { return await bridge.plugin.signDeviceEnrollmentChallenge(challenge); }
+  catch { return { ok: false, code: "DEVICE_ENROLLMENT_SIGNING_FAILED", message: "Device enrollment proof could not be signed." }; }
+}

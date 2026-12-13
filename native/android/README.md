@@ -41,8 +41,9 @@ physical phone.
   encrypt/decrypt self-test with associated data.
 - Existing key aliases are never overwritten.
 - If Keystore initialization or self-test fails, the method fails closed.
-- No private identity keys, response-team keys, or SOS payloads are created or
-  persisted by this increment.
+- The native plugin creates a separate Ed25519 signing keyset and X25519 HPKE keyset, wrapping both at rest with Android Keystore AEAD.
+- The Ed25519 public SPKI is exposed for server enrollment; a one-use enrollment challenge is signed inside the native plugin. Private key material is never returned to JavaScript.
+- This is a device-enrollment proof foundation, not yet response-team key trust verification or SOS end-to-end encryption.
 
 ## Deliberate current limitations
 
@@ -65,3 +66,8 @@ physical phone.
 3. Implement encrypted local keyset persistence and device signing identity.
 4. Implement response-team HPKE key provisioning, signature verification,
    rotation/revocation and cross-language test vectors before SOS delivery.
+
+
+## Device enrollment integration
+
+The `/device-security` page obtains the native public Ed25519 SPKI, requests a single-use server challenge, asks the native plugin to sign the canonical challenge message, and submits only the public key and proof to the existing WLMS Device Registry. The private signing keyset stays inside the Android Keystore-wrapped native storage boundary. Physical-device enrollment and reboot/restart tests are still required.
