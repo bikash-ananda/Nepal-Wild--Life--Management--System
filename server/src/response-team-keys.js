@@ -23,7 +23,7 @@ function parseX25519PublicKey(value) {
   return { der, fingerprint: createHash("sha256").update(der).digest("hex") };
 }
 
-export export function buildResponseTeamKeyBundleMessage({ teamId, keyVersion, hpkeFingerprint, signingFingerprint, issuedAt, expiresAt }) {
+export function buildResponseTeamKeyBundleMessage({ teamId, keyVersion, hpkeFingerprint, signingFingerprint, issuedAt, expiresAt }) {
   if (typeof teamId !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(teamId) ||
       !Number.isSafeInteger(keyVersion) || keyVersion < 1 ||
       !/^[a-f0-9]{64}$/.test(hpkeFingerprint || "") ||
@@ -37,7 +37,7 @@ export export function buildResponseTeamKeyBundleMessage({ teamId, keyVersion, h
       expires <= issued || expires.getTime() - issued.getTime() > 365 * 86400000) {
     throw fail("Response-team key validity window is invalid.");
   }
-  return Buffer.from(["WLMS_RESPONSE_TEAM_KEY_BUNDLE_V1", teamId, String(keyVersion), hpkeFingerprint, signingFingerprint, issuedAt, expiresAt].join("\\n"), "utf8");
+  return Buffer.from(["WLMS_RESPONSE_TEAM_KEY_BUNDLE_V1", teamId, String(keyVersion), hpkeFingerprint, signingFingerprint, issuedAt, expiresAt].join("\n"), "utf8");
 }
 
 export function verifyResponseTeamKeyBundleSignature({ publicKey, signature, message }) {
