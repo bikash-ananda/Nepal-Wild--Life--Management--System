@@ -42,7 +42,7 @@ function normalizeCapabilities(capabilities, version) {
     available: true,
     platform: String(capabilities.platform || "native"),
     bridge_version: Number(capabilities.bridge_version || version),
-    radio_available: capabilities.radio_available === true,
+    radio_available: capabilities.radio_available === true || (capabilities.radio_available === undefined && Array.isArray(capabilities.transports) && capabilities.transports.length > 0),
     transports: Array.isArray(capabilities.transports) ? capabilities.transports : [],
     reason: String(capabilities.reason || ""),
   };
