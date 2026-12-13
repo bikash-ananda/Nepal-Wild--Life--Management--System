@@ -64,3 +64,28 @@ test("offline issuer signature verifier rejects malformed signatures", () => {
     message: Buffer.from("message"),
   }), false);
 });
+
+
+test("offline issuer signs a canonical revocation snapshot with a bounded freshness window", async () => {
+  const { buildResponseTeamRevocationSnapshotMessage } = await import("../src/response-team-keys.js");
+  const issuer = generateKeyPairSync("ed25519");
+  const issuedAt = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+  const entries = [{
+    keyId: "a3d6b2c1-9e7f-4d5a-8b6c-2f3e4d5a6b7c",
+    keyVersion: 1, hpkeFingerprint: "a".repeat(64), signingFingerprint: "b".repeat(64),
+    status: "revoked", revokedAt: issuedAt, expiresAt,
+  }];
+  const message = buildResponseTeamRevocationSnapshotMessage({ teamId: "site-pokhara-21", snapshotVersion: 1, issuedAt, expiresAt, entries });
+  const signature = sign(null, message, issuer.privateKey).toString("base64");
+  assert.equal(verifyResponseTeamKeyBundleSignature({ publicKey: issuer.publicKey, signature, message }), true);
+  const changed = buildResponseTeamRevocationSnapshotMessage({
+    teamId: "site-pokhara-21", snapshotVersion: 1, issuedAt, expiresAt,
+    entries: [{ ...entries[0], status: "active", revokedAt: null }],
+  });
+  assert.equal(verifyResponseTeamKeyBundleSignature({ publicKey: issuer.publicKey, signature, message: changed }), false);
+  assert.throws(() => buildResponseTeamRevocationSnapshotMessage({
+    teamId: "site-pokhara-21", snapshotVersion: 1, issuedAt,
+    expiresAt: new Date(Date.now() + 25 * 60 * 60 * 1000).toISOString(), entries,
+  }), /freshness window/);
+});
