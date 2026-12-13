@@ -1,5 +1,3 @@
-import { api as defaultApi } from "@/api/apiClient";
-
 const DB_NAME = "nepal-wildlife-field-capture";
 const DB_VERSION = 2;
 const STORE = "sos_envelopes";
@@ -103,7 +101,8 @@ export function sosReceiptMatches(receipt, item, ciphertextSha256) {
     ["server_accepted", "human_acknowledged"].includes(receipt.status));
 }
 
-export async function syncSosQueue({ client = defaultApi, online = globalThis.navigator?.onLine === true } = {}) {
+export async function syncSosQueue({ client, online = globalThis.navigator?.onLine === true } = {}) {
+  if (!client?.sos?.submit || !client?.sos?.receipt) throw new Error("A WLMS SOS API client is required.");
   if (!online) return { sent: 0, retained: 0, offline: true };
   const items = await listSosQueue();
   let sent = 0;
@@ -154,7 +153,8 @@ export async function syncSosQueue({ client = defaultApi, online = globalThis.na
   return { sent, retained, offline: false };
 }
 
-export async function refreshSosReceipt(eventId, client = defaultApi) {
+export async function refreshSosReceipt(eventId, client) {
+  if (!client?.sos?.receipt) throw new Error("A WLMS SOS API client is required.");
   if (!UUID.test(String(eventId || ""))) throw new Error("Invalid SOS event identifier.");
   const result = await client.sos.receipt(eventId);
   const db = await openSosDb();

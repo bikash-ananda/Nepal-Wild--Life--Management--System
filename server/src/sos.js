@@ -201,9 +201,7 @@ export function registerSosRoutes(app, pool, requireAuth, checkOrigin, addAudit 
        RETURNING id,event_id,responder_id,response_status,message,created_at`,
       [eventId, request.user.id, status, message],
     );
-    if (status !== "received") {
-      await pool.query("UPDATE wlms_sos_events SET status='human_acknowledged' WHERE event_id=$1 AND status='server_accepted'", [eventId]);
-    }
+    await pool.query("UPDATE wlms_sos_events SET status='human_acknowledged' WHERE event_id=$1 AND status='server_accepted'", [eventId]);
     await addAudit(request.user.id, "sos.response_acknowledged", "SosEvent", eventId, { status });
     return reply.code(200).send({ acknowledgement: saved.rows[0] });
   });

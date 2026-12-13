@@ -142,3 +142,13 @@ These SOS and Gateway endpoints remain proposals. Before implementation, map the
 - Mesh routing/evidence contracts and Android/Tink build foundation exist; real Wi-Fi Direct, real-phone enrollment, signed response-team key provisioning, E2E SOS and gateway ingest remain incomplete.
 - SOS, receipt, acknowledgement and Gateway ingest endpoints listed above remain unimplemented.
 - No production database, VPS, provider credentials or live service has been changed.
+
+
+## 9. Latest staged implementation additions
+
+- `POST /api/v1/sos` accepts ciphertext only, checks an active enrolled sender device, verifies its Ed25519 signature over canonical routing metadata and ciphertext hash, checks the authenticated account's team membership and the response-team recipient-key record, and persists an idempotent event.
+- `GET /api/v1/sos/:eventId/receipt` returns the server acceptance state and human acknowledgements to the sender or authorized team/admin.
+- `POST /api/v1/sos/:eventId/response-acknowledgements` records an authenticated response-team member's `received`, `responding`, or `resolved` status.
+- `src/lib/offlineSosQueue.js` adds an encrypted-envelope-only SOS store to the existing field-capture IndexedDB database (version 2); it does not create a competing database. The local ciphertext is retained until the server receipt matches both event ID and ciphertext SHA-256.
+- The in-app AI Call Bot is now a distinct service endpoint and voice/text UI. It is not the same as the existing human-to-human WebRTC call feature. No PSTN or WhatsApp call provider is activated.
+- These are staged code foundations. Native device enrollment from the phone, client trust-anchor pinning, signed revocation/freshness, signed server receipts, native HPKE, Wi-Fi Direct and multi-hop routing remain incomplete. Do not enable SOS E2E delivery until those gates are verified.

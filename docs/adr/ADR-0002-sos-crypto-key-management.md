@@ -114,3 +114,13 @@ Fail closed for missing crypto adapter, unknown key, invalid signature, wrong te
 ## Current implementation status
 
 The current `prepareEmergencyMeshEnvelope` function is only a fail-closed interface contract. It accepts an injected encryption function so the SOS workflow can be tested without inventing cryptography. It does not implement encryption, signatures, key storage, responder enrollment, key rotation, revocation or delivery receipts. The test adapter is a mock and must never be used in production.
+
+
+## Current staged implementation update (2026-12-13)
+
+- Android Tink 1.24.0 host build and Keystore-wrapped Tink keyset persistence code are present; CI has confirmed the native build on an earlier keyset-persistence commit. The latest native changes must pass their own Android workflow before they are considered verified.
+- Device Registry server routes verify an Ed25519 proof-of-possession and bind the enrolled public key to the authenticated WLMS account. The Android plugin does not yet complete this enrollment proof end-to-end from a physical phone.
+- The server-side SOS ingress stores ciphertext only, verifies the enrolled device signature over canonical event/team/device/key/expiry/ciphertext-hash metadata, checks team membership and recipient-key status, and provides authenticated server receipts plus human response acknowledgements.
+- An IndexedDB SOS queue shares the existing field-capture database and stores only encrypted envelope fields. It retains ciphertext until the authenticated receipt's event ID and ciphertext hash match, then removes the local ciphertext while retaining receipt metadata.
+- The server receipt currently relies on authenticated TLS/session and matching event/hash. It is not yet an independently Ed25519-signed receipt.
+- Client-side offline issuer trust-anchor pinning, signed revocation snapshot/freshness verification, native HPKE encrypt/decrypt, physical phone enrollment and Wi-Fi Direct/multi-hop transport remain security gates. SOS E2E encryption is not yet available and must remain disabled until these gates pass.
