@@ -24,10 +24,20 @@ function openSosDb() {
 function transaction(db, mode, action) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, mode);
-    const request = action(tx.objectStore(STORE));
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error("Offline SOS storage operation failed."));
-    tx.onabort = () => reject(tx.error || new Error("Offline SOS storage transaction aborted."));
+    let result;
+    let requestError = null;
+    try {
+      const request = action(tx.objectStore(STORE));
+      request.onsuccess = () => { result = request.result; };
+      request.onerror = () => { requestError = request.error || new Error("Offline SOS storage operation failed."); };
+    } catch (error) {
+      try { tx.abort(); } catch {}
+      reject(error);
+      return;
+    }
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = () => reject(requestError || tx.error || new Error("Offline SOS storage transaction aborted."));
+    tx.onerror = () => { requestError ||= tx.error || new Error("Offline SOS storage transaction failed."); };
   });
 }
 

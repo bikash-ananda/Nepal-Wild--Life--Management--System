@@ -199,3 +199,24 @@ export async function signDeviceEnrollmentChallenge(challenge) {
   try { return await bridge.plugin.signDeviceEnrollmentChallenge(challenge); }
   catch { return { ok: false, code: "DEVICE_ENROLLMENT_SIGNING_FAILED", message: "Device enrollment proof could not be signed." }; }
 }
+
+
+/** Verify issuer-signed response-team key material in the native app only. */
+export async function verifyResponseTeamKeyBundle(bundle) {
+  const bridge = nativeBridge();
+  if (!bridge?.native || typeof bridge.plugin.verifyResponseTeamKeyBundle !== "function") {
+    return { verified: false, code: "NATIVE_TRUST_VERIFIER_UNAVAILABLE" };
+  }
+  try { return await bridge.plugin.verifyResponseTeamKeyBundle(bundle); }
+  catch { return { verified: false, code: "ISSUER_SIGNATURE_INVALID" }; }
+}
+
+/** Verify the signed, time-bounded revocation snapshot using the pinned issuer. */
+export async function verifyResponseTeamRevocationSnapshot(snapshot) {
+  const bridge = nativeBridge();
+  if (!bridge?.native || typeof bridge.plugin.verifyResponseTeamRevocationSnapshot !== "function") {
+    return { verified: false, code: "NATIVE_TRUST_VERIFIER_UNAVAILABLE" };
+  }
+  try { return await bridge.plugin.verifyResponseTeamRevocationSnapshot(snapshot); }
+  catch { return { verified: false, code: "REVOCATION_SNAPSHOT_INVALID" }; }
+}

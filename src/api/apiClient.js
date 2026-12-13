@@ -212,6 +212,11 @@ export const api = {
     }),
   },
 
+  responseTeams: {
+    currentKeyBundle: (teamId) => request(`/api/v1/response-teams/${encodeURIComponent(teamId)}/key-bundles/current`),
+    revocationSnapshot: (teamId) => request(`/api/v1/response-teams/${encodeURIComponent(teamId)}/key-revocations`),
+  },
+
   devices: {
     list: () => request("/api/v1/devices/me"),
     enrollChallenge: (payload) => request("/api/v1/devices/enroll-challenge", { method: "POST", body: JSON.stringify(payload) }),
