@@ -53,6 +53,13 @@ The API issues short-lived HMAC-SHA1 REST credentials tied to the authenticated 
 - One active call per user is enforced by database uniqueness constraints.
 - No arbitrary external phone numbers can be dialled.
 
+## Presence privacy boundary
+
+- Online/offline presence is disclosed only between users who share at least one authorized site/team, or where either participant is an administrator under the same contact-discovery policy.
+- Presence broadcasts and initial online snapshots use the same scope check; unrelated teams do not receive another team's user identifiers or online state.
+- Presence authorization is evaluated from the current authenticated account profile and held only in process memory; site/team membership changes take effect after reconnect in this single-process implementation. A future shared presence adapter must preserve the same authorization rule.
+- The Calls contact list intentionally exposes only the minimum identity fields needed to select an opted-in WLMS contact. Presence is not a public or global directory.
+
 ## Validation and release gates
 
 - Unit tests cover WebRTC signal shape and payload-size validation.
