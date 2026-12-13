@@ -133,6 +133,20 @@ Add server-side contracts only after reviewing the current schema and auth/sessi
 
 Server is authoritative for account/team authorization and durable emergency event status. Mesh peers may cache a bounded subset of authorized data; they cannot grant themselves access.
 
+## Purpose-specific consent enforcement contract
+
+The shared client policy module `src/lib/meshConsentPolicy.js` defines independent consent gates for each mesh capability. The policy version is explicit; missing, withdrawn, stale-policy, malformed, or future-dated consent is denied.
+
+- `team_presence`: peer discovery and online/presence sharing within authorized team scope.
+- `location_sharing`: location updates and attaching GPS to an SOS. SOS can still be initiated by an active, authorized user without silently attaching GPS.
+- `offline_relay`: forwarding messages for another device.
+- `media_relay`: forwarding photo/media packages; also requires offline relay consent.
+- `internet_gateway`: forwarding allowlisted WLMS events through the participating phone's authenticated Internet connection; also requires offline relay consent.
+
+An opt-in for one purpose never grants another capability. Account inactivity or loss of team authorization disables all mesh capabilities. SOS priority is a delivery priority only; it is not a consent bypass. This module is a testable policy contract, not proof that native radio operations are already wired to it. Every native adapter must evaluate the policy immediately before discovery, location access, message/media relay and gateway forwarding, and must stop new processing when consent is withdrawn.
+
+Online voice-call presence follows the same privacy principle: only shared site/team scope or the documented administrator contact scope may receive online/offline presence. Unrelated teams must not receive user identifiers or availability state.
+
 ## Emergency and privacy behavior
 
 - Separate opt-in for team presence, location sharing, offline relay, and emergency gateway participation. Joining one does not imply the others.
