@@ -1,6 +1,17 @@
 name: WLMS Android Native Foundation
 
 on:
+  push:
+    branches: [feat/wlms-dba-agent-foundation]
+    paths:
+      - "src/lib/communicationBridge.js"
+      - "src/lib/communicationBridge.test.js"
+      - "native/android/**"
+      - "capacitor.config.json"
+      - "scripts/bootstrap-android.sh"
+      - ".github/workflows/android-native.yml"
+      - "package.json"
+      - "package-lock.json"
   pull_request:
     branches: [main]
     paths:
