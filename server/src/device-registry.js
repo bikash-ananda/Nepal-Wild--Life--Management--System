@@ -67,7 +67,7 @@ function validPlatform(value) {
   return ["android", "ios", "other"].includes(value) ? value : null;
 }
 
-export function registerDeviceRoutes(app, pool, requireAuth, checkOrigin) {
+export function registerDeviceRoutes(app, pool, requireAuth, checkOrigin, addAudit = async () => {}) {
   app.post("/api/v1/devices/enroll-challenge", {
     preHandler: requireAuth,
     config: { rateLimit: { max: 10, timeWindow: "15 minutes" } },
@@ -144,6 +144,7 @@ export function registerDeviceRoutes(app, pool, requireAuth, checkOrigin) {
         [request.user.id, parsed.der, parsed.fingerprint, platform, label],
       );
       await client.query("COMMIT");
+      await addAudit(request.user.id, "device.enrolled", "Device", inserted.rows[0].id, { fingerprint: parsed.fingerprint, platform });
       return reply.code(201).send({ device: inserted.rows[0] });
     } catch (error) {
       await client.query("ROLLBACK");
@@ -172,6 +173,7 @@ export function registerDeviceRoutes(app, pool, requireAuth, checkOrigin) {
       [request.params.deviceId, request.user.id],
     );
     if (!result.rowCount) return reply.code(404).send({ error: "Active device not found for this account." });
+    await addAudit(request.user.id, "device.revoked", "Device", result.rows[0].id, { fingerprint: result.rows[0].key_fingerprint });
     return { device: result.rows[0] };
   });
 }
