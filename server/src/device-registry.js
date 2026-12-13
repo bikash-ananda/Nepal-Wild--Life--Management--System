@@ -169,11 +169,11 @@ export function registerDeviceRoutes(app, pool, requireAuth, checkOrigin, addAud
   }, async (request, reply) => {
     if (!checkOrigin(request, reply)) return;
     const result = await pool.query(
-      "UPDATE wlms_devices SET status='revoked',revoked_at=now(),revoked_by=$2,updated_at=now() WHERE id=$1 AND user_id=$2 AND status='active' RETURNING id,key_fingerprint,status,revoked_at",
-      [request.params.deviceId, request.user.id],
+      "UPDATE wlms_devices SET status='revoked',revoked_at=now(),revoked_by=$2,updated_at=now() WHERE id=$1 AND (user_id=$2 OR $3='admin') AND status='active' RETURNING id,user_id,key_fingerprint,status,revoked_at",
+      [request.params.deviceId, request.user.id, request.user.role],
     );
     if (!result.rowCount) return reply.code(404).send({ error: "Active device not found for this account." });
-    await addAudit(request.user.id, "device.revoked", "Device", result.rows[0].id, { fingerprint: result.rows[0].key_fingerprint });
+    await addAudit(request.user.id, "device.revoked", "Device", result.rows[0].id, { fingerprint: result.rows[0].key_fingerprint, owner_user_id: result.rows[0].user_id, actor_role: request.user.role });
     return { device: result.rows[0] };
   });
 }
