@@ -25,16 +25,49 @@ The encrypted plaintext contains only:
 
 Do not include contacts, unrelated messages, other users' locations, account profile data, or broad device history. The routing envelope may expose only the minimum fields needed to forward the packet (opaque message ID, destination team/key version, SOS priority, expiry and protocol version).
 
-## Candidate cryptographic construction — requires independent review
+## Selected cryptographic library and construction — implementation gated
 
-Evaluate a maintained libsodium implementation rather than writing primitives:
-- Recipient confidentiality: libsodium sealed-box construction (Curve25519-based public-key encryption) to a response-team public encryption key.
-- Sender authenticity: detached signature over a canonical, versioned envelope using a separately provisioned signing identity (Ed25519 where supported by the selected library).
-- Canonical serialization: a strictly specified deterministic encoding; reject duplicate keys, unknown critical fields, malformed encodings, oversized payloads and unsupported versions.
-- Key identifiers: include a non-secret key ID and algorithm-suite ID so responders can select the correct private key without exposing key material.
-- Integrity: rely on the selected authenticated cryptographic construction and signature verification; do not add custom cryptographic composition.
+The preferred implementation library is **Google Tink for Android**, pinned initially to
+`com.google.crypto.tink:tink-android:1.24.0` (Apache License 2.0). The exact
+artifact and APIs must be verified by the native Android build before crypto code
+is added. Tink is selected as a maintained high-level cryptographic API, not as
+an endorsement of every available primitive or a substitute for a threat review.
 
-This is a candidate, not a final algorithm approval. Before implementation, verify the exact library, native Android packaging, maintenance/security history, license, supported Android ABIs, interoperability vectors, and independent cryptographic review. Do not mix WebCrypto, Java crypto and native library encodings without test vectors.
+Preferred interoperable suite for the first Android release:
+
+- Recipient confidentiality: Tink Hybrid Encryption using HPKE
+  `DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_256_GCM`, following RFC 9180.
+  The response-team public key encrypts; only the corresponding private key
+  decrypts. Pin the algorithm-suite ID and key ID in the signed key bundle.
+- Sender authenticity: Tink `PublicKeySign` / `PublicKeyVerify` with Ed25519
+  over a canonical, versioned envelope. Keep signing identity separate from
+  recipient decryption keys. Verify signatures before accepting SOS content.
+- Context binding: bind the protocol version, destination team ID, recipient
+  key ID, event ID and expiry using the documented HPKE context information and
+  the signed canonical envelope. Context is not secret; signatures authenticate
+  the sender and metadata.
+- Canonical encoding: define a strict, deterministic binary representation and
+  publish cross-language test vectors. Reject duplicate fields, unknown critical
+  fields, malformed encodings, oversized payloads and unsupported versions.
+- Android at-rest protection: use Tink's Android Keystore AEAD integration to
+  encrypt locally persisted private keysets. Verify Keystore availability and
+  self-test results explicitly. If secure wrapping is unavailable, fail closed:
+  do not persist a plaintext keyset or silently fall back to unencrypted storage.
+  Do not put private keys in JavaScript, logs, analytics, backups or mesh relays.
+- Do not use Tink's low-level `subtle` APIs or `@Alpha` APIs.
+
+Tink's documentation recommends post-quantum HPKE options for new deployments.
+The X-Wing/ML-KEM Android support matrix is not yet suitable as the initial
+baseline for all supported WLMS phones, so X25519 HPKE is the interoperable
+first suite, with a future versioned post-quantum migration review. This is
+not a claim of post-quantum security.
+
+Tink Hybrid Encryption provides confidentiality but does **not** authenticate
+the sender by itself; the separate signature verification is mandatory. The
+library and construction are selected for implementation, but the protocol
+wire format, key provisioning, server trust anchor and security review remain
+gates. No cryptography is considered implemented until native tests pass.
+
 
 ## Key ownership and lifecycle
 
