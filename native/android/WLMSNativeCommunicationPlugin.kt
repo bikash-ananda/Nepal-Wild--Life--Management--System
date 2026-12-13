@@ -1,5 +1,6 @@
 package np.wlms.nativecommunication
 
+import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -24,7 +25,7 @@ class WLMSNativeCommunicationPlugin : Plugin() {
             put("platform", "android")
             put("available", true)
             put("radio_available", false)
-            put("transports", JSObject.array())
+            put("transports", JSArray())
             put("reason", "Native bridge installed; no radio transport is enabled yet.")
         }
         call.resolve(result)
