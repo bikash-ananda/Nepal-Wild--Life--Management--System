@@ -55,6 +55,26 @@ integrationTest("PostgreSQL enforces isolated API and aggregate-only observer ro
       rolinherit: false,
     });
 
+    const communicationPrivileges = await ownerPool.query(`
+      SELECT
+        to_regclass('public.wlms_devices') IS NOT NULL AS devices_table,
+        to_regclass('public.wlms_device_enrollment_challenges') IS NOT NULL AS challenges_table,
+        to_regclass('public.wlms_response_team_keys') IS NOT NULL AS response_keys_table,
+        has_table_privilege($1, 'public.wlms_devices', 'SELECT,INSERT,UPDATE,DELETE') AS app_device_dml,
+        has_table_privilege($1, 'public.wlms_response_team_keys', 'SELECT,INSERT,UPDATE,DELETE') AS app_team_key_dml,
+        has_table_privilege($2, 'public.wlms_devices', 'SELECT') AS observer_device_read,
+        has_table_privilege($2, 'public.wlms_response_team_keys', 'SELECT') AS observer_team_key_read
+    `, [appRole, observerRole]);
+    assert.deepEqual(communicationPrivileges.rows[0], {
+      devices_table: true,
+      challenges_table: true,
+      response_keys_table: true,
+      app_device_dml: true,
+      app_team_key_dml: true,
+      observer_device_read: false,
+      observer_team_key_read: false,
+    });
+
     const observerPrivileges = await ownerPool.query(`
       SELECT
         has_table_privilege($1, 'public.dba_agent_coordinate_quality', 'SELECT') AS view_select,
