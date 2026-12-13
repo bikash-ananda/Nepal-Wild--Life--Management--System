@@ -334,3 +334,24 @@ The minimum shared record contract is:
 - [ ] Approve an Android packaging strategy and test on at least two physical Android devices.
 
 These checks complete source-level discovery only. They do not mean the mesh, native bridge, gateway, or field-device tests are implemented.
+
+
+## Phase 1A — shared field-evidence adapter foundation
+
+Implemented on the feature branch:
+- `src/lib/fieldEvidenceRecord.js` defines versioned schema v1 and a pure adapter for existing staff and public queue records.
+- The adapter preserves the original stable capture/submission ID, references existing Blob objects without copying or deleting them, carries consent metadata when it exists, and keeps GPS unavailable when no valid coordinate pair exists.
+- The lifecycle state machine prevents a record from reaching `server_stored` directly from peer relay. It must pass through `gateway_uploading`; terminal server storage cannot be reversed.
+- `src/lib/fieldEvidenceRecord.test.js` tests staff/public adaptation, stable IDs, absent GPS, invalid inputs, Blob preservation and receipt-gated transitions.
+- The root test script now includes the new contract tests.
+
+Important scope boundary: this is a pure adapter and contract foundation, not yet wired into either live queue. It does not change IndexedDB databases, existing upload paths, server APIs, or production behavior. No mesh transport or gateway has been implemented by this change.
+
+### Phase 1A acceptance gates
+- [x] Versioned shared evidence contract exists.
+- [x] Staff and public queue adapters preserve source IDs and Blob references.
+- [x] Missing GPS remains explicitly unavailable.
+- [x] Server-stored state requires gateway-uploading state.
+- [x] Contract tests added to the normal test command.
+- [ ] GitHub CI for this commit passes.
+- [ ] Review adapter behavior against every capture form and consent flow before wiring it into runtime queues.
