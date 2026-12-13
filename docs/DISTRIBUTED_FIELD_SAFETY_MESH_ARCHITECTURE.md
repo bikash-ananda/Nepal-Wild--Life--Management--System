@@ -133,19 +133,26 @@ Add server-side contracts only after reviewing the current schema and auth/sessi
 
 Server is authoritative for account/team authorization and durable emergency event status. Mesh peers may cache a bounded subset of authorized data; they cannot grant themselves access.
 
-## Purpose-specific consent enforcement contract
+## Routine mesh consent and emergency SOS separation
 
-The shared client policy module `src/lib/meshConsentPolicy.js` defines independent consent gates for each mesh capability. The policy version is explicit; missing, withdrawn, stale-policy, malformed, or future-dated consent is denied.
+Routine mesh capabilities use purpose-specific opt-ins. Missing, withdrawn, stale-policy, malformed, or future-dated consent is denied. The shared policy module `src/lib/meshConsentPolicy.js` evaluates routine capabilities independently:
 
-- `team_presence`: peer discovery and online/presence sharing within authorized team scope.
-- `location_sharing`: location updates and attaching GPS to an SOS. SOS can still be initiated by an active, authorized user without silently attaching GPS.
-- `offline_relay`: forwarding messages for another device.
-- `media_relay`: forwarding photo/media packages; also requires offline relay consent.
-- `internet_gateway`: forwarding allowlisted WLMS events through the participating phone's authenticated Internet connection; also requires offline relay consent.
+- `team_presence`: routine peer discovery and presence sharing within authorized team scope.
+- `location_sharing`: routine location updates to authorized team members.
+- `offline_relay`: forwarding another device's routine messages.
+- `media_relay`: forwarding routine photo/media packages; requires offline relay permission too.
+- `internet_gateway`: routine allowlisted WLMS forwarding through an Internet-connected phone; requires offline relay permission too.
 
-An opt-in for one purpose never grants another capability. Account inactivity or loss of team authorization disables all mesh capabilities. SOS priority is a delivery priority only; it is not a consent bypass. This module is a testable policy contract, not proof that native radio operations are already wired to it. Every native adapter must evaluate the policy immediately before discovery, location access, message/media relay and gateway forwarding, and must stop new processing when consent is withdrawn.
+**Emergency is a separate, simple user action—not another collection of opt-in switches.** An authorized user pressing SOS can send the SOS without having previously enabled routine presence, location sharing, media relay, or Internet gateway. SOS priority does not disable encryption or access control.
 
-Online voice-call presence follows the same privacy principle: only shared site/team scope or the documented administrator contact scope may receive online/offline presence. Unrelated teams must not receive user identifiers or availability state.
+The SOS envelope contract in `src/lib/emergencyMeshEnvelope.js`:
+- Requires an explicit SOS action and a currently authorized team account.
+- Contains only event ID, response-team destination, event time, short optional user-entered message, and optional current location.
+- Adds location only when the user explicitly chooses “send my current location” in that SOS action and the operating system currently grants location access. If location is unavailable or denied, SOS still sends without it.
+- Requires an injected response-team encryption adapter; it fails closed if encryption is unavailable. The native crypto implementation and key provisioning are not yet integrated, so this contract is not a claim of deployed end-to-end encryption.
+- Routes only to the configured WLMS response team. Relay phones forward ciphertext and routing metadata; they must not receive decryption keys.
+
+Emergency access is not a blanket “break glass” to everyone's data. It does not reveal other users' locations, private messages, contacts, or unrelated records. Response-team access is governed by enrolled responder keys, role authorization, audit logs and key revocation. If a responder's key is not provisioned, the event remains encrypted and cannot be read; the system must not silently downgrade to plaintext.
 
 ## Emergency and privacy behavior
 
