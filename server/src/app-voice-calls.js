@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 
 const onlineUsers = new Map();
+const onlineUserProfiles = new Map();
 const ringingTimers = new Map();
 const RING_TIMEOUT_MS = 40_000;
 const MAX_SIGNAL_BYTES = 48 * 1024;
@@ -14,6 +15,14 @@ function sendUser(userId, payload) {
   for (const socket of sockets) sendSocket(socket, payload);
   return true;
 }
+export function canShareCallPresence(viewer, subject) {
+  if (!viewer || !subject) return false;
+  if (viewer.role === "admin" || subject.role === "admin") return true;
+  const viewerSites = Array.isArray(viewer.site_ids) ? viewer.site_ids : [];
+  const subjectSites = Array.isArray(subject.site_ids) ? subject.site_ids : [];
+  return viewerSites.some((siteId) => subjectSites.includes(siteId));
+}
+
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -131,8 +140,15 @@ export function registerAppVoiceCallRoutes(app, pool) {
           if (user.callEnabled) {
             if (!onlineUsers.has(key)) onlineUsers.set(key, new Set());
             onlineUsers.get(key).add(socket);
+            // Keep only the fields needed for team-scoped presence authorization.
+            onlineUserProfiles.set(key, { id: key, role: user.role, site_ids: Array.isArray(user.site_ids) ? user.site_ids : [] });
             for (const [otherId, sockets] of onlineUsers) {
-              if (otherId !== key) for (const peer of sockets) sendSocket(peer, { type: "presence", userId: key, online: true });
+              if (otherId === key) continue;
+              const otherProfile = onlineUserProfiles.get(otherId);
+              if (canShareCallPresence(user, otherProfile)) {
+                for (const peer of sockets) sendSocket(peer, { type: "presence", userId: key, online: true });
+                sendSocket(socket, { type: "presence", userId: otherId, online: true });
+              }
             }
           }
           sendSocket(socket, { type: "ready", userId: key, callEnabled: user.callEnabled });
@@ -277,7 +293,14 @@ export function registerAppVoiceCallRoutes(app, pool) {
         sockets.delete(socket);
         if (!sockets.size) {
           onlineUsers.delete(key);
-          for (const [otherId, peers] of onlineUsers) for (const peer of peers) sendSocket(peer, { type: "presence", userId: key, online: false });
+          const departedProfile = onlineUserProfiles.get(key);
+          onlineUserProfiles.delete(key);
+          for (const [otherId, peers] of onlineUsers) {
+            const otherProfile = onlineUserProfiles.get(otherId);
+            if (canShareCallPresence(otherProfile, departedProfile)) {
+              for (const peer of peers) sendSocket(peer, { type: "presence", userId: key, online: false });
+            }
+          }
           try {
             const active = await pool.query(
               "UPDATE app_voice_calls SET status='failed',ended_at=now(),end_reason='connection_lost' WHERE status IN ('ringing','accepted') AND (caller_id=$1 OR callee_id=$1) RETURNING id,caller_id,callee_id",
