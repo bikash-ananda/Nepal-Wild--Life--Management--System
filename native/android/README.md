@@ -1,49 +1,67 @@
-# WLMS Android native communication plugin
+# WLMS Android native communication and crypto foundation
 
-This directory contains the first Kotlin implementation boundary for the
-Capacitor Android host.
+This directory contains the Kotlin Capacitor plugin for the WLMS Android host.
 
-## Pinned host target
+## Pinned host and crypto dependencies
 
-- Capacitor 8.7.1 (stable v8 line)
+- Capacitor 8.7.1
+- Kotlin Gradle plugin 2.2.20
+- Google Tink Android 1.24.0 (Apache License 2.0)
 - Node.js 22 or later
+- JDK 21
 - Android API 24+ (Capacitor 8 minimum)
 - Android Studio 2025.2.1 or later
 
-The repository's current frontend CI already uses Node 22, so Capacitor 8 is
-the compatible major line. Do not move to Capacitor 9 without deliberately
-upgrading CI/runtime to Node 24 and reviewing the Android toolchain.
+The frontend CI baseline uses Node 22, so Capacitor 8 is the compatible major
+line. Do not move to Capacitor 9 without deliberately upgrading CI/runtime to
+Node 24 and reviewing the Android toolchain.
 
-## Reproducible generation
+## Reproducible generation and build
 
 Run `bash scripts/bootstrap-android.sh` from any directory in a Node.js 22+
 environment with Android SDK, JDK 21 and Gradle download access. The script
-installs the exact Capacitor 8.7.1 packages without changing the existing WLMS
+installs the exact Capacitor packages without changing the existing WLMS
 package manifest or lockfile, builds the web bundle, generates the Android
-host, enables Kotlin, copies this plugin and registers it in `MainActivity`.
-The CI workflow runs the same script and publishes a short-lived debug APK
-artifact. The generated `android/` project is currently a build artifact, not
-a committed native project directory.
+host, enables Kotlin, adds the pinned Tink Android dependency, copies this
+plugin and registers it in `MainActivity`.
 
-The JavaScript bridge must be wired to Capacitor's registered plugin before
-the Android host can call these methods. Do not expose a raw
-`addJavascriptInterface` object as a shortcut.
+GitHub Actions run `49060030404` completed successfully, including
+`assembleDebug` and upload of the `wlms-android-debug-apk` artifact. The
+generated `android/` project remains a build artifact, not a committed native
+project directory. The debug APK has not yet been installed and tested on a
+physical phone.
 
-## Deliberate current behavior
+## Implemented native crypto-storage foundation
 
-- `getCapabilities` reports the native bridge but zero available transports.
+- `getCryptoCapabilities` reports the Tink version, Android Keystore support,
+  whether the local storage key exists, and explicitly reports that SOS
+  end-to-end encryption is not yet available.
+- `initializeCryptoStorage` creates a non-exportable AES-256-GCM key through
+  Tink's Android Keystore integration if absent, then verifies an AEAD
+  encrypt/decrypt self-test with associated data.
+- Existing key aliases are never overwritten.
+- If Keystore initialization or self-test fails, the method fails closed.
+- No private identity keys, response-team keys, or SOS payloads are created or
+  persisted by this increment.
+
+## Deliberate current limitations
+
+- Native bridge is installed, but radio transport is unavailable.
 - Discovery, connection and sending reject with
   `NATIVE_TRANSPORT_NOT_IMPLEMENTED`.
-- Stop is an idempotent no-op.
-- No Wi-Fi permissions are requested yet.
-- No radio, encryption, key storage, or peer transfer is claimed as complete.
+- No Wi-Fi Direct/Wi-Fi Aware permissions or radio operations are enabled.
+- Keystore storage self-test is not proof of hardware-backed storage on every
+  device and is not end-to-end encryption.
+- Device identity enrollment, HPKE recipient keys, sender signatures,
+  signed team-key bundles, key rotation/revocation and SOS delivery receipts
+  remain separate implementation gates.
+- The web bridge never simulates native crypto success in a browser/PWA.
 
-This fail-closed placeholder is intentional. It prevents the UI from
-mistaking a native shell for a working mesh network.
+## Required next verification
 
-## Build gate
-
-This source is not yet part of a generated Android Gradle project and has not
-been compiled against the Capacitor Android SDK. The next native-host increment
-must add the pinned Capacitor dependencies, generated Android project,
-Kotlin plugin registration, and an Android CI build before transport work.
+1. Run the updated Android CI build with the pinned Tink dependency.
+2. Install the APK on supported physical Android devices and verify the
+   Keystore self-test, including reboot and app restart.
+3. Implement encrypted local keyset persistence and device signing identity.
+4. Implement response-team HPKE key provisioning, signature verification,
+   rotation/revocation and cross-language test vectors before SOS delivery.
