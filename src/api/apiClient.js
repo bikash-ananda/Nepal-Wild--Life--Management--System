@@ -204,6 +204,51 @@ export const api = {
     }),
   },
 
+  aiCallBot: {
+    status: () => request("/api/ai-call-bot/status"),
+    turn: (message, history = []) => request("/api/ai-call-bot/turn", {
+      method: "POST",
+      body: JSON.stringify({ message, history }),
+    }),
+  },
+
+  responseTeams: {
+    currentKeyBundle: (teamId) => request(`/api/v1/response-teams/${encodeURIComponent(teamId)}/key-bundles/current`),
+    revocationSnapshot: (teamId) => request(`/api/v1/response-teams/${encodeURIComponent(teamId)}/key-revocations`),
+  },
+
+  devices: {
+    list: () => request("/api/v1/devices/me"),
+    enrollChallenge: (payload) => request("/api/v1/devices/enroll-challenge", { method: "POST", body: JSON.stringify(payload) }),
+    enroll: (payload) => request("/api/v1/devices/enroll", { method: "POST", body: JSON.stringify(payload) }),
+    revoke: (deviceId) => request(`/api/v1/devices/${encodeURIComponent(deviceId)}/revoke`, { method: "POST", body: JSON.stringify({}) }),
+  },
+
+  sos: {
+    submit: (payload) => request("/api/v1/sos", { method: "POST", body: JSON.stringify(payload) }),
+    receipt: (eventId) => request(`/api/v1/sos/${encodeURIComponent(eventId)}/receipt`),
+    acknowledge: (eventId, payload) => request(`/api/v1/sos/${encodeURIComponent(eventId)}/response-acknowledgements`, { method: "POST", body: JSON.stringify(payload) }),
+  },
+
+  calls: {
+    contacts: () => request("/api/calls/contacts"),
+    history: () => request("/api/calls/history"),
+    iceConfig: () => request("/api/calls/ice-config"),
+    websocketUrl: () => {
+      const url = new URL(`${API_ROOT || window.location.origin}/api/calls/ws`, window.location.origin);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      return url.toString();
+    },
+  },
+
+  emergencyCommunication: {
+    setup: () => request("/api/emergency-communications/setup"),
+    saveSetup: (payload) => request("/api/emergency-communications/setup", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  },
+
   notifications: {
     pushConfig: () => request("/api/notifications/push-config"),
 
@@ -374,6 +419,17 @@ export const api = {
       request(`/api/v1/notices/${encodeURIComponent(id)}/publish`, {
         method: "POST",
       }),
+  },
+
+  databaseAgent: {
+    command: (message, language = "ne") => request("/api/admin/database/agent", { method: "POST", body: JSON.stringify({ message, language }) }),
+    diagnostics: () => request("/api/admin/database/diagnostics"),
+    dataQuality: () => request("/api/admin/database/data-quality"),
+    dataLifecycle: () => request("/api/admin/database/data-lifecycle"),
+    roadmap: () => request("/api/admin/project/roadmap"),
+    approvals: (limit = 50) => request(`/api/admin/database/approvals?limit=${encodeURIComponent(limit)}`),
+    createApproval: (payload) => request("/api/admin/database/approvals", { method: "POST", body: JSON.stringify(payload) }),
+    decideApproval: (id, payload) => request(`/api/admin/database/approvals/${encodeURIComponent(id)}/decision`, { method: "POST", body: JSON.stringify(payload) }),
   },
 
   integrations: {

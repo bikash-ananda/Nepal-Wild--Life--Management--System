@@ -146,5 +146,65 @@ class ReidentificationTests(unittest.TestCase):
             IdentityCandidate("  ", (1, 0))
 
 
+class ModelPackageTests(unittest.TestCase):
+    def _package(self, root):
+        from pathlib import Path
+        root = Path(root)
+        root.mkdir(parents=True, exist_ok=True)
+        files = {
+            "manifest.toml": 'model_id = "MDV6-mit-yolov9-c"\\n',
+            "model.onnx": b"fake-onnx-for-structure-test",
+            "labels.txt": b"animal\\nperson\\nvehicle\\n",
+            "MODEL_CARD.md": b"Model card",
+            "LICENSE.md": b"License notice",
+        }
+        for name, content in files.items():
+            path = Path(root) / name
+            path.write_bytes(content if isinstance(content, bytes) else content.encode())
+        return Path(root)
+
+    def test_model_package_records_checksums_and_requires_license(self):
+        import tempfile
+        from ai_pipeline.wildlife_ai.model_package import inspect_model_package
+        with tempfile.TemporaryDirectory() as directory:
+            package = self._package(directory)
+            manifest = inspect_model_package(package, "MDV6-mit-yolov9-c")
+            self.assertTrue(manifest["checks"]["license_file_present"])
+            self.assertFalse(manifest["checks"]["production_enablement"])
+            self.assertEqual(len(manifest["files"]["model.onnx"]["sha256"]), 64)
+
+    def test_model_package_rejects_missing_license_and_symlinks(self):
+        import tempfile
+        from pathlib import Path
+        from ai_pipeline.wildlife_ai.model_package import ModelPackageError, inspect_model_package
+        with tempfile.TemporaryDirectory() as directory:
+            package = self._package(directory)
+            (package / "LICENSE.md").unlink()
+            with self.assertRaises(ModelPackageError):
+                inspect_model_package(package, "MDV6-mit-yolov9-c")
+        with tempfile.TemporaryDirectory() as directory:
+            package = self._package(directory)
+            outside = Path(directory).parent / "wlms-model-package-test-outside"
+            outside.write_text("not a model")
+            try:
+                (package / "unsafe-link").symlink_to(outside)
+                with self.assertRaises(ModelPackageError):
+                    inspect_model_package(package, "MDV6-mit-yolov9-c")
+            finally:
+                outside.unlink(missing_ok=True)
+
+    def test_model_package_install_never_overwrites(self):
+        import tempfile
+        from pathlib import Path
+        from ai_pipeline.wildlife_ai.model_package import ModelPackageError, install_model_package
+        with tempfile.TemporaryDirectory() as directory:
+            package = self._package(Path(directory) / "source")
+            model_root = Path(directory) / "models"
+            installed = install_model_package(package, "MDV6-mit-yolov9-c", model_root)
+            self.assertTrue((Path(installed["installed_path"]) / "wlms-install-manifest.json").is_file())
+            with self.assertRaises(ModelPackageError):
+                install_model_package(package, "MDV6-mit-yolov9-c", model_root)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,7 @@ import {
   LayoutDashboard, MapPin, Camera, Activity, Target, BookOpen,
   Zap, FileBarChart, Map, Shield, Brain, Workflow,
   Cpu, Settings, Phone, Globe, BarChart3, FileSpreadsheet, Scale,
-  Users, Cable, Bell, Leaf, LineChart, ShieldAlert, Swords, Eye, Footprints, Fingerprint, History, Gamepad2, Trophy, ListOrdered, Route, BellRing, MessageCircle
+  Users, Cable, Bell, Leaf, LineChart, ShieldAlert, Swords, Eye, Footprints, Fingerprint, History, Gamepad2, Trophy, ListOrdered, Route, BellRing, MessageCircle, Database
 } from "lucide-react";
 
 const ALL_ROLES = [
@@ -46,6 +46,8 @@ export const navGroups = [
       { label: "National Wildlife", path: "/national-wildlife", icon: Globe, roles: ALL_ROLES },
       { label: "Patrols", path: "/patrols", icon: Footprints, roles: ALL_ROLES },
       { label: "Alerts", path: "/notifications", icon: Bell, roles: ALL_ROLES },
+      { label: "Emergency Communication", path: "/emergency-setup", icon: BellRing, roles: ALL_ROLES },
+      { label: "Internet Calls", path: "/calls", icon: Phone, roles: ALL_ROLES },
       { label: "Predictions", path: "/predictions", icon: Brain, roles: ["super_admin", "wildlife_admin", "government_officer", "admin", "user"] },
       { label: "Decision Engine", path: "/decision-engine", icon: Zap, roles: ADMIN_ROLES },
       { label: "AI Response", path: "/ai-response", icon: Shield, roles: ["super_admin", "wildlife_admin", "admin", "user"] },
@@ -75,6 +77,7 @@ export const navGroups = [
       { label: "Devices", path: "/devices", icon: Cpu, roles: TECH_ROLES.concat(["user"]) },
       { label: "Device Dashboard", path: "/device-dashboard", icon: LayoutDashboard, roles: TECH_ROLES },
       { label: "Edge Devices", path: "/edge-devices", icon: Cpu, roles: TECH_ROLES },
+      { label: "Device Security", path: "/device-security", icon: Fingerprint, roles: ALL_ROLES },
       { label: "Device Admin", path: "/device-admin", icon: Settings, roles: ["super_admin", "technical_operator", "admin"] },
       { label: "Device Setup", path: "/device-setup", icon: Settings, roles: ["super_admin", "technical_operator", "admin"] },
     ],
@@ -85,6 +88,7 @@ export const navGroups = [
       { label: "Accounts & Site Access", path: "/accounts", icon: Users, roles: ["admin"] },
       { label: "Farmer Alert Registrations", path: "/alert-subscribers", icon: BellRing, roles: ["admin"] },
       { label: "WhatsApp AI Agent", path: "/whatsapp-agent", icon: MessageCircle, roles: ["admin"] },
+      { label: "Database Agent", path: "/database-agent", icon: Database, roles: ["admin"] },
       { label: "Research Manager", path: "/research-manager", icon: BookOpen, roles: ADMIN_ROLES },
       { label: "Team", path: "/team", icon: Users, roles: ALL_ROLES },
       { label: "API & Integrations", path: "/api-integrations", icon: Cable, roles: ADMIN_ROLES },

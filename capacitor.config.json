@@ -1,0 +1,8 @@
+{
+  "appId": "np.info.wildlifemanagement",
+  "appName": "Nepal Wildlife Management System",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

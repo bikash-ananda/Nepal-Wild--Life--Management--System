@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy } from "react";
+import { Component, Suspense, lazy, useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
@@ -10,6 +10,8 @@ import ScrollToTop from './components/ScrollToTop';
 import PwaUpdateNotice from '@/components/PwaUpdateNotice';
 import PwaInstallPrompt from '@/components/PwaInstallPrompt';
 import Layout from '@/components/Layout';
+import { api } from '@/api/apiClient';
+import { CallProvider } from '@/lib/CallContext';
 
 class AppErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { hasError: false }; }
@@ -57,6 +59,7 @@ const AIVerification = lazy(() => import('@/pages/AIVerification'));
 const AIModels = lazy(() => import('@/pages/AIModels'));
 const Notifications = lazy(() => import('@/pages/Notifications'));
 const VoiceBot = lazy(() => import('@/pages/VoiceBot'));
+const DeviceSecurity = lazy(() => import('@/pages/DeviceSecurity'));
 const KnowledgeBase = lazy(() => import('@/pages/KnowledgeBase'));
 const Analytics = lazy(() => import('@/pages/Analytics'));
 const DatasetBuilder = lazy(() => import('@/pages/DatasetBuilder'));
@@ -95,8 +98,9 @@ const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
 const Accounts = lazy(() => import('@/pages/Accounts'));
 const AlertSubscribers = lazy(() => import('@/pages/AlertSubscribers'));
 const WhatsAppAgent = lazy(() => import('@/pages/WhatsAppAgent'));
-const ResearchKnowledge = lazy(() => import('@/pages/ResearchKnowledge'));
-const ResearchManager = lazy(() => import('@/pages/ResearchManager'));
+const DatabaseAgent = lazy(() => import('@/pages/DatabaseAgent'));
+const EmergencyOnboarding = lazy(() => import('@/pages/EmergencyOnboarding'));
+const Calls = lazy(() => import('@/pages/Calls'));
 // Add page imports here
 
 const AuthenticatedApp = () => {
@@ -108,12 +112,37 @@ const AuthenticatedApp = () => {
 
   const isPublicHome = ["/welcome", "/public"].includes(location.pathname) || (location.pathname === "/" && !isAuthenticated && !isLoadingAuth);
   const isAuthRoute = ["/login", "/register", "/forgot-password", "/reset-password"].includes(location.pathname);
+  const [emergencySetupStatus, setEmergencySetupStatus] = useState("checking");
+
+  useEffect(() => {
+    if (!isAuthenticated || isAuthRoute || isPublicRoute || isSpeciesLibrary || isResearchKnowledge || location.pathname === "/emergency-setup") {
+      setEmergencySetupStatus("ready");
+      return undefined;
+    }
+    let active = true;
+    setEmergencySetupStatus("checking");
+    api.emergencyCommunication.setup()
+      .then((setup) => { if (active) setEmergencySetupStatus(setup.completed ? "complete" : "required"); })
+      .catch(() => { if (active) setEmergencySetupStatus("error"); });
+    return () => { active = false; };
+  }, [isAuthenticated, isAuthRoute, isPublicRoute, isSpeciesLibrary, isResearchKnowledge, location.pathname]);
 
   if (isPublicRoute) return <PublicCapture />;
   if (isSpeciesLibrary) return <SpeciesLibrary />;
   if (isResearchKnowledge) return <ResearchKnowledge />;
   if (isPublicHome) return <PublicLanding />;
 
+  if (isAuthenticated && !isAuthRoute && !isPublicRoute && !isSpeciesLibrary && !isResearchKnowledge && location.pathname !== "/emergency-setup") {
+    if (emergencySetupStatus === "checking") return <div className="fixed inset-0 flex items-center justify-center" role="status">Checking emergency communication setup…</div>;
+    if (emergencySetupStatus === "required") return <Navigate to="/emergency-setup" replace />;
+    if (emergencySetupStatus === "error") return (
+      <main className="mx-auto max-w-lg p-6" role="alert">
+        <h1 className="text-lg font-semibold">Emergency setup could not be checked</h1>
+        <p className="mt-2 text-sm text-slate-600">For safety, WLMS cannot continue until your communication preferences are loaded. Check your connection and retry.</p>
+        <button type="button" onClick={() => window.location.reload()} className="mt-4 rounded-lg bg-emerald-700 px-4 py-2 text-white">Retry</button>
+      </main>
+    );
+  }
   if (isAuthRoute) {
     return (
       <Routes>
@@ -142,6 +171,9 @@ const AuthenticatedApp = () => {
   return (
     <Routes>
       <Route element={<Layout />}>
+        <Route path="/emergency-setup" element={<EmergencyOnboarding />} />
+        <Route path="/calls" element={<Calls />} />
+        <Route path="/device-security" element={<DeviceSecurity />} />
         <Route path="/" element={<Home />} />
         <Route path="/national-wildlife" element={<NationalWildlife />} />
         <Route path="/verification-game" element={<VerificationGame />} />
@@ -182,6 +214,7 @@ const AuthenticatedApp = () => {
         <Route path="/accounts" element={<Accounts />} />
         <Route path="/alert-subscribers" element={<AlertSubscribers />} />
         <Route path="/whatsapp-agent" element={<WhatsAppAgent />} />
+        <Route path="/database-agent" element={<DatabaseAgent />} />
         <Route path="/research-manager" element={<ResearchManager />} />
         <Route path="/team/add" element={<AddTeamMember />} />
         <Route path="/team/:id" element={<TeamMemberDetail />} />
@@ -222,12 +255,14 @@ function App() {
     <AuthProvider>
       <LanguageProvider>
         <QueryClientProvider client={queryClientInstance}>
+          <CallProvider>
           <Router>
             <ScrollToTop />
             <PwaUpdateNotice />
             <PwaInstallPrompt />
             <RouteContent />
           </Router>
+          </CallProvider>
           <Toaster />
         </QueryClientProvider>
       </LanguageProvider>

@@ -1,6 +1,6 @@
 # WLMS (Wildlife Management System): location-aware alerts and WhatsApp AI voice agent
 
-**Status:** Architecture preparation only. No messaging or calling provider is connected and no alerts are sent by this document.
+**Status:** The authenticated in-app WLMS AI Call Bot gateway and Nepali/English voice UI are implemented behind an opt-in server configuration. WhatsApp, PSTN calls and outbound alerts remain unconnected and disabled.
 
 ## 1. Product goal
 
@@ -193,3 +193,17 @@ Never commit real tokens, verification PINs, phone-owner documents or recipient 
 - Twilio Nepal voice pricing: https://www.twilio.com/en-us/voice/pricing/np
 - Nepal Telecom Outbound IVR: https://www.ntc.net.np/services/outbound-ivr
 - E-PRIMA IVR: https://eprima.com.np/ivr/
+
+
+## 11. Current in-app AI Call Bot implementation
+
+The app route `/voice-bot` now provides a user-initiated conversational interface:
+- text input and browser speech recognition where supported;
+- spoken responses using the device speech-synthesis engine;
+- authenticated `GET /api/ai-call-bot/status` and `POST /api/ai-call-bot/turn` endpoints;
+- a bounded recent context window, server-side provider key, request rate limit and audit metadata;
+- no transcript persistence and no external actions/tools.
+
+Configure an approved OpenAI-compatible chat-completions endpoint on the server only: `WLMS_CALL_BOT_ENABLED=true`, `WLMS_CALL_BOT_LLM_URL` (full chat-completions URL), `WLMS_CALL_BOT_LLM_MODEL`, and `WLMS_CALL_BOT_LLM_API_KEY`. The default remains disabled when any required value is missing.
+
+**Important:** this is an in-app voice assistant, not yet an AI participant in a WebRTC call and not a PSTN or WhatsApp call bot. The existing `/api/calls/*` service is human app-to-app WebRTC only. External call automation still requires an approved provider, verified sender identity, channel-specific recipient consent, webhook verification, test calls, delivery receipts and separate explicit activation approval.

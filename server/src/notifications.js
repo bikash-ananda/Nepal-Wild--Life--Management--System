@@ -39,6 +39,8 @@ export function registerNotificationRoutes(app, pool, requireAuth, checkOrigin) 
   }, async (request, reply) => {
     if (!checkOrigin(request, reply)) return;
     if (!pushConfigured) return reply.code(503).send({ error: "Browser push delivery is not configured on this server." });
+    const consent = await pool.query("SELECT consented FROM emergency_communication_consents WHERE user_id = $1 AND channel = 'push'", [request.user.id]);
+    if (!consent.rowCount || !consent.rows[0].consented) return reply.code(403).send({ error: "Explicit push-notification consent is required." });
     const subscription = request.body || {};
     const endpoint = String(subscription.endpoint || "");
     const p256dh = String(subscription.keys?.p256dh || "");
@@ -78,6 +80,7 @@ export async function enqueueSitePush(pool, siteId, eventKey, message) {
   const subscriptions = await pool.query(
     `SELECT s.id, s.user_id, s.endpoint, s.p256dh, s.auth_secret
      FROM push_subscriptions s JOIN app_users u ON u.id = s.user_id
+     JOIN emergency_communication_consents c ON c.user_id = s.user_id AND c.channel = 'push' AND c.consented = true
      WHERE u.status = 'active' AND $1 = ANY(u.site_ids)
      ORDER BY s.created_at ASC LIMIT 500`,
     [String(siteId)]
@@ -112,7 +115,7 @@ export async function processPushOutbox(pool, logger = console) {
      UPDATE notification_deliveries d
      SET status = 'sending', attempts = attempts + 1
      FROM picked WHERE d.id = picked.id
-     RETURNING d.id, d.subscription_id, d.payload, d.attempts`
+     RETURNING d.id, d.subscription_id, d.user_id, d.payload, d.attempts`
   );
 
   for (const delivery of claimed.rows) {
@@ -121,6 +124,11 @@ export async function processPushOutbox(pool, logger = console) {
       : { rowCount: 0, rows: [] };
     if (!subscription.rowCount) {
       await pool.query("UPDATE notification_deliveries SET status = 'failed', error_code = 'subscription_missing' WHERE id = $1", [delivery.id]);
+      continue;
+    }
+    const consent = await pool.query("SELECT consented FROM emergency_communication_consents WHERE user_id = $1 AND channel = 'push'", [delivery.user_id]);
+    if (!consent.rowCount || !consent.rows[0].consented) {
+      await pool.query("UPDATE notification_deliveries SET status = 'failed', error_code = 'consent_withdrawn' WHERE id = $1", [delivery.id]);
       continue;
     }
     try {

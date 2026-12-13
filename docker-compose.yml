@@ -17,6 +17,33 @@ services:
     networks:
       - backend
 
+  migrate:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    command: ["node", "src/migrate.js"]
+    restart: "no"
+    init: true
+    environment:
+      NODE_ENV: production
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-nepal_wildlife}
+      PGUSER: ${POSTGRES_USER:-wildlife}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      WLMS_APP_USER: ${WLMS_APP_USER:?Set WLMS_APP_USER in .env}
+      WLMS_APP_PASSWORD: ${WLMS_APP_PASSWORD:?Set WLMS_APP_PASSWORD in .env}
+      WLMS_DBA_OBSERVER_USER: ${WLMS_DBA_OBSERVER_USER:-}
+      WLMS_DBA_OBSERVER_PASSWORD: ${WLMS_DBA_OBSERVER_PASSWORD:-}
+      WLMS_DBA_CONTROL_USER: ${WLMS_DBA_CONTROL_USER:-}
+      WLMS_DBA_CONTROL_PASSWORD: ${WLMS_DBA_CONTROL_PASSWORD:-}
+      MEDIA_ROOT: /data/media
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+
   api:
     build:
       context: ./server
@@ -30,9 +57,19 @@ services:
       PGHOST: db
       PGPORT: 5432
       PGDATABASE: ${POSTGRES_DB:-nepal_wildlife}
-      PGUSER: ${POSTGRES_USER:-wildlife}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGUSER: ${WLMS_APP_USER:?Set WLMS_APP_USER in .env}
+      PGPASSWORD: ${WLMS_APP_PASSWORD:?Set WLMS_APP_PASSWORD in .env}
       PGPOOL_MAX: ${PGPOOL_MAX:-10}
+      WLMS_DBA_OBSERVER_HOST: ${WLMS_DBA_OBSERVER_HOST:-}
+      WLMS_DBA_OBSERVER_PORT: ${WLMS_DBA_OBSERVER_PORT:-5432}
+      WLMS_DBA_OBSERVER_DATABASE: ${WLMS_DBA_OBSERVER_DATABASE:-}
+      WLMS_DBA_OBSERVER_USER: ${WLMS_DBA_OBSERVER_USER:-}
+      WLMS_DBA_OBSERVER_PASSWORD: ${WLMS_DBA_OBSERVER_PASSWORD:-}
+      WLMS_DBA_CONTROL_HOST: ${WLMS_DBA_CONTROL_HOST:-}
+      WLMS_DBA_CONTROL_PORT: ${WLMS_DBA_CONTROL_PORT:-5432}
+      WLMS_DBA_CONTROL_DATABASE: ${WLMS_DBA_CONTROL_DATABASE:-}
+      WLMS_DBA_CONTROL_USER: ${WLMS_DBA_CONTROL_USER:-}
+      WLMS_DBA_CONTROL_PASSWORD: ${WLMS_DBA_CONTROL_PASSWORD:-}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       CAMERA_ENCRYPTION_KEY: ${CAMERA_ENCRYPTION_KEY:?Set CAMERA_ENCRYPTION_KEY in .env}
       CAMERA_VPN_CIDRS: ${CAMERA_VPN_CIDRS:-}
@@ -62,6 +99,9 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@bikasheng.com.np}
+      WLMS_STUN_URL: ${WLMS_STUN_URL:-stun:stun.l.google.com:19302}
+      WLMS_TURN_URL: ${WLMS_TURN_URL:-}
+      WLMS_TURN_SHARED_SECRET: ${WLMS_TURN_SHARED_SECRET:-}
       WILDLIFE_AI_ENABLED: ${WILDLIFE_AI_ENABLED:-false}
       WILDLIFE_AI_URL: http://wildlife-ai:8080
       WILDLIFE_AI_DETECTOR_MODEL: ${WILDLIFE_AI_DETECTOR_MODEL:-MDV6-mit-yolov9-c}
@@ -72,6 +112,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       mediamtx:
         condition: service_started
     healthcheck:

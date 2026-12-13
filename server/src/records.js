@@ -342,8 +342,14 @@ export async function listRecords(pool, entity, filter = {}, options = {}, user 
       paginatedInDatabase = true;
     } else {
       result = await pool.query(
-        "SELECT id, data, created_at, updated_at, created_by FROM app_records WHERE entity = $1 ORDER BY created_at DESC LIMIT 5000", [entity]
+        "SELECT id, data, created_at, updated_at, created_by FROM app_records WHERE entity = $1 ORDER BY created_at DESC LIMIT 5001", [entity]
       );
+      if (result.rows.length > 5000) {
+        throw Object.assign(
+          new Error("This filter requires scanning more than 5,000 records. Narrow the filter or use a database-indexed query."),
+          { statusCode: 422, code: "WLMS_QUERY_TOO_BROAD" }
+        );
+      }
     }
     records = result.rows.map((row) => view(row, entity));
   }
