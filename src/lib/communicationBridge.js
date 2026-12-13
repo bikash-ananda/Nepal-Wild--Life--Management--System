@@ -136,3 +136,48 @@ export async function stopNearbyDiscovery() {
   }
   return bridge.plugin.stopDiscovery();
 }
+
+
+/** Query native secure-storage readiness without claiming SOS E2E encryption. */
+export async function getCryptoCapabilitiesAsync() {
+  const bridge = nativeBridge();
+  if (!bridge || typeof bridge.plugin.getCryptoCapabilities !== "function") {
+    return {
+      available: false,
+      storage_key_initialized: false,
+      e2e_encryption_available: false,
+      reason: "Secure native crypto storage is unavailable in this browser/PWA.",
+    };
+  }
+  try {
+    return await bridge.plugin.getCryptoCapabilities();
+  } catch {
+    return {
+      available: false,
+      storage_key_initialized: false,
+      e2e_encryption_available: false,
+      reason: "Native crypto capability query failed.",
+    };
+  }
+}
+
+/** Initialize only the Android Keystore wrapping key and verify an AEAD round-trip. */
+export async function initializeCryptoStorage() {
+  const bridge = nativeBridge();
+  if (!bridge || typeof bridge.plugin.initializeCryptoStorage !== "function") {
+    return {
+      ok: false,
+      code: "NATIVE_CRYPTO_UNAVAILABLE",
+      e2e_encryption_available: false,
+    };
+  }
+  try {
+    return await bridge.plugin.initializeCryptoStorage();
+  } catch {
+    return {
+      ok: false,
+      code: "CRYPTO_STORAGE_UNAVAILABLE",
+      e2e_encryption_available: false,
+    };
+  }
+}
