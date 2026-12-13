@@ -51,7 +51,7 @@ if classpath not in root:
     anchor = "classpath 'com.android.tools.build:gradle:"
     if anchor not in root:
         raise SystemExit("Could not find the Capacitor Android Gradle plugin declaration.")
-    line_end = root.index("\\n", root.index(anchor))
+    line_end = root.index("\n", root.index(anchor))
     root = root[:line_end + 1] + f"        {classpath}\\n" + root[line_end + 1:]
     root_gradle.write_text(root)
 
