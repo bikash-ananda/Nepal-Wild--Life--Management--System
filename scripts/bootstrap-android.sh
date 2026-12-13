@@ -52,7 +52,7 @@ if classpath not in root:
     if anchor not in root:
         raise SystemExit("Could not find the Capacitor Android Gradle plugin declaration.")
     line_end = root.index("\n", root.index(anchor))
-    root = root[:line_end + 1] + f"        {classpath}\\n" + root[line_end + 1:]
+    root = root[:line_end + 1] + f"        {classpath}\n" + root[line_end + 1:]
     root_gradle.write_text(root)
 
 app = app_gradle.read_text()
@@ -60,14 +60,14 @@ if "apply plugin: 'kotlin-android'" not in app:
     anchor = "apply plugin: 'com.android.application'"
     if anchor not in app:
         raise SystemExit("Could not find the Android application plugin declaration.")
-    app = app.replace(anchor, anchor + "\\napply plugin: 'kotlin-android'", 1)
+    app = app.replace(anchor, anchor + "\napply plugin: 'kotlin-android'", 1)
 
 tink_dependency = f"implementation 'com.google.crypto.tink:tink-android:{tink_version}'"
 if tink_dependency not in app:
     anchor = "dependencies {"
     if anchor not in app:
         raise SystemExit("Could not find the Android app dependencies block.")
-    app = app.replace(anchor, anchor + f"\\n    {tink_dependency}", 1)
+    app = app.replace(anchor, anchor + f"\n    {tink_dependency}", 1)
 app_gradle.write_text(app)
 PY
 
