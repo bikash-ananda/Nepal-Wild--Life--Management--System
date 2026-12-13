@@ -50,17 +50,25 @@ Reuse the versioned mesh envelope, routing, queue, chunk-transfer, and native br
 6. **Evidence & Media** — preserves the two existing capture queues and upload semantics. Mesh/gateway media ingest must be separately authenticated, idempotent and receipt-bound; do not route peer uploads through the public anonymous upload endpoint.
 7. **DBA Governance** — observes and reports database health, data quality, retention and approved operational proposals. It cannot bypass service authorization or independently dispatch alerts.
 
-## 4. Proposed versioned API surface (not yet implemented)
+## 4. Versioned API surface and implementation status
 
-The following names define target contracts only. They must not be presented as live endpoints until implemented and tested.
+The following status reflects code present on this branch. A committed route is not production-enabled; PostgreSQL migration, integration, security and device tests remain required.
 
 ### Device and responder key lifecycle
-- `POST /api/v1/devices/enroll-challenge` — issue a short-lived, single-use enrollment challenge to an authenticated account.
-- `POST /api/v1/devices/enroll` — verify proof of possession of the device signing key and bind the device to server-resolved account/team permissions.
+
+**Implemented in branch code; staging and physical-device acceptance pending:**
+- `POST /api/v1/devices/enroll-challenge` — issue a five-minute, single-use challenge to an authenticated account.
+- `POST /api/v1/devices/enroll` — verify Ed25519 proof of possession and bind the device key to the authenticated account. Team/site authorization continues to be resolved from the current account record; no client role or team claim is accepted.
 - `GET /api/v1/devices/me` — list the current account's enrolled devices and status.
-- `POST /api/v1/devices/:deviceId/revoke` — authorized revocation with audit and session/device invalidation.
-- `GET /api/v1/response-teams/:teamId/key-bundles/current` — return only a signed, public recipient bundle to an authorized member.
-- `GET /api/v1/response-teams/:teamId/key-revocations` — return signed key status/revocation metadata and freshness.
+- `POST /api/v1/devices/:deviceId/revoke` — account-owner revocation with audit.
+
+**Implemented as a provisional public-key registry, not yet a trusted SOS key-distribution channel:**
+- `POST /api/v1/response-teams/:teamId/key-bundles` — admin-only provisioning of X25519 HPKE and Ed25519 public keys; each `teamId` must reference an existing WLMS `Site` record. Private keys are never accepted.
+- `GET /api/v1/response-teams/:teamId/key-bundles/current` — returns the current public key bundle to an admin or a member whose server-side `app_users.site_ids` contains that site.
+- `GET /api/v1/response-teams/:teamId/key-revocations` — returns rotated/revoked key status to an authorized site member.
+- `POST /api/v1/response-teams/:teamId/key-bundles/:keyId/revoke` — admin-only key revocation.
+
+**Important limitation:** these initial key-bundle responses are not yet issuer-signed, do not yet carry a signed validity/freshness manifest, and do not establish an offline trust anchor. Do not enable SOS encryption/decryption based only on fetching this bundle. Gate C remains incomplete until issuer signing, device-side trust pinning, expiry/freshness policy, revocation verification and cross-platform test vectors are implemented.
 
 ### SOS and delivery receipts
 - `POST /api/v1/sos` — accept a signed, encrypted, bounded SOS envelope; validate device signature, device status, team authorization, key ID, expiry, replay/idempotency and size before persistence.
@@ -75,7 +83,7 @@ Server acceptance must never imply human acknowledgement. Peer receipt, gateway 
 - `POST /api/v1/gateway/evidence-sessions/:sessionId/complete` — verify full digest and bind the media to an authorized capture/report.
 - Return a signed, event/capture/digest-bound durable server receipt. A peer or gateway receipt is not a server-storage receipt.
 
-These endpoints are proposals. Before implementation, map them against the actual Fastify route registration, current migrations, `app_records` entity contracts, media storage and authentication hooks. Do not duplicate an existing route or schema.
+These SOS and Gateway endpoints remain proposals. Before implementation, map them against the actual Fastify route registration, current migrations, `app_records` entity contracts, media storage and authentication hooks. Do not duplicate an existing route or schema.
 
 ## 5. Security and data rules
 
@@ -127,8 +135,10 @@ These endpoints are proposals. Before implementation, map them against the actua
 ## 7. Current verified status
 
 - The branch and Draft PR #21 exist; the PR remains open and draft.
+- Device Registry routes and migrations `0006_device_registry.sql` are committed; automated WLMS CI passed for commit `2d3b792f10427275951faf27eb87201e2b6f7239`. The later response-team key registry commits still require a fresh CI run and PostgreSQL integration validation.
+- The provisional response-team public-key registry and admin/member-scoped routes are committed. It is not yet signed or safe to use as an SOS trust anchor.
 - The DBA Agent foundation and app-to-app WebRTC calling are present in the PR scope, but the DBA executor, external calling providers, OTP and AI voice bot are not complete.
 - Emergency communication setup/consent and outbox schema foundations exist; external provider delivery is not activated.
-- Mesh routing/evidence contracts and Android/Tink build foundation exist; real Wi-Fi Direct, device enrollment, response-team key provisioning, E2E SOS and gateway ingest remain incomplete.
-- No claim is made here that the proposed `/api/v1` endpoints exist.
+- Mesh routing/evidence contracts and Android/Tink build foundation exist; real Wi-Fi Direct, real-phone enrollment, signed response-team key provisioning, E2E SOS and gateway ingest remain incomplete.
+- SOS, receipt, acknowledgement and Gateway ingest endpoints listed above remain unimplemented.
 - No production database, VPS, provider credentials or live service has been changed.
