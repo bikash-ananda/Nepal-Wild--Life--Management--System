@@ -60,7 +60,7 @@ The following status reflects code present on this branch. A committed route is 
 - `POST /api/v1/devices/enroll-challenge` — issue a five-minute, single-use challenge to an authenticated account.
 - `POST /api/v1/devices/enroll` — verify Ed25519 proof of possession and bind the device key to the authenticated account. Team/site authorization continues to be resolved from the current account record; no client role or team claim is accepted.
 - `GET /api/v1/devices/me` — list the current account's enrolled devices and status.
-- `POST /api/v1/devices/:deviceId/revoke` — account-owner revocation with audit.
+- `POST /api/v1/devices/:deviceId/revoke` — account-owner or administrator revocation with audit.
 
 **Implemented as a provisional public-key registry, not yet a trusted SOS key-distribution channel:**
 - `POST /api/v1/response-teams/:teamId/key-bundles` — admin-only provisioning of X25519 HPKE and Ed25519 public keys; each `teamId` must reference an existing WLMS `Site` record. Private keys are never accepted.
