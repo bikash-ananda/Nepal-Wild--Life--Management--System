@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
-import { parseX25519PublicKey } from "../src/response-team-keys.js";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { parseX25519PublicKey, buildResponseTeamKeyBundleMessage, verifyResponseTeamKeyBundleSignature } from "../src/response-team-keys.js";
 
 test("accepts a canonical X25519 SPKI public key and fingerprints it", () => {
   const pair = generateKeyPairSync("x25519");
@@ -34,4 +34,33 @@ test("rejects malformed response-team identifiers before querying data", () => {
   const reply = { code(value) { this.status = value; return this; }, send(value) { this.body = value; return this; } };
   assert.equal(authorizedTeam({ user: { role: "admin" } }, reply, "../other-team"), false);
   assert.equal(reply.status, 400);
+});
+
+test("offline issuer signature binds team, version, both keys and validity window", () => {
+  const issuer = generateKeyPairSync("ed25519");
+  const issuedAt = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 30 * 86400000).toISOString();
+  const fields = {
+    teamId: "site-pokhara-21",
+    keyVersion: 1,
+    hpkeFingerprint: "a".repeat(64),
+    signingFingerprint: "b".repeat(64),
+    issuedAt,
+    expiresAt,
+  };
+  const message = buildResponseTeamKeyBundleMessage(fields);
+  const signature = sign(null, message, issuer.privateKey).toString("base64");
+  assert.equal(verifyResponseTeamKeyBundleSignature({ publicKey: issuer.publicKey, signature, message }), true);
+  const tampered = buildResponseTeamKeyBundleMessage({ ...fields, teamId: "another-site" });
+  assert.equal(verifyResponseTeamKeyBundleSignature({ publicKey: issuer.publicKey, signature, message: tampered }), false);
+  assert.throws(() => buildResponseTeamKeyBundleMessage({ ...fields, expiresAt: issuedAt }));
+});
+
+test("offline issuer signature verifier rejects malformed signatures", () => {
+  const issuer = generateKeyPairSync("ed25519");
+  assert.equal(verifyResponseTeamKeyBundleSignature({
+    publicKey: issuer.publicKey,
+    signature: "not-base64",
+    message: Buffer.from("message"),
+  }), false);
 });
