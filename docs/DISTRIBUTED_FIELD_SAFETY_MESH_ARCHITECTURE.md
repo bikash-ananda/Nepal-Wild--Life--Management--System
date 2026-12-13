@@ -289,3 +289,48 @@ Phase 0 next actions:
 5. Add a threat model, data retention/storage budget and device capability matrix.
 
 No native mesh, peer media relay, or gateway media upload is implemented by this document update. This remains a phased implementation target.
+
+
+## Phase 0 repository audit — verified implementation contracts
+
+The following findings were checked against the current PR branch source (not inferred from the architecture proposal):
+
+### Existing capture paths
+
+- Authenticated staff field captures use `src/hooks/useCaptureQueue.js` and the IndexedDB database `nepal-wildlife-field-capture` / store `captures`. The browser stores the photo Blob and optional audio Blob, then uploads through the authenticated `/api/uploads` path and invokes `fieldCapture`.
+- Public wildlife photo captures and public damage reports use `src/lib/offlinePublicReports.js` and the IndexedDB database `wams-offline-reports` / store `reports`. Public photo uploads use `/api/public/uploads`; capture metadata is submitted through `/api/functions/publicCapture`; damage reports use `/api/public/reports`.
+- The service worker is `public/sw.js`, registered from `src/main.jsx`. It imports `/offline-sync.js` and handles the `wams-public-report-sync` Background Sync tag. Background Sync is an enhancement only; foreground retry remains necessary.
+- `src/lib/preparePhotoUpload.js` re-encodes images and strips embedded EXIF metadata. Structured GPS/time metadata must therefore remain separately recorded and consented.
+- The package is currently a React/Vite PWA. Its package manifest has no Capacitor, React Native, Android Gradle, Wi-Fi Direct, Wi-Fi Aware or Nearby Connections integration. No native Android/iOS build scaffold was verified in this audit.
+
+### Server contracts and idempotency
+
+- `server/src/media.js` exposes authenticated `POST /api/uploads` for private uploads and consent-gated, origin-checked, rate-limited `POST /api/public/uploads` for public submissions. Upload responses include `file_uri`, `sha256` and `size_bytes`; media rows retain the digest and content type.
+- Public upload is not an authenticated peer-gateway API. A mesh gateway must not reuse the public endpoint as a substitute for device/team authorization.
+- `server/src/functions.js` handles authenticated `fieldCapture` and public `publicCapture`. Both require a previously stored image media asset. Capture processing checks `capture_id` against existing WildlifeObservation records and returns a duplicate result when already processed.
+- The current upload and capture calls are separate operations. A lost response between upload and capture processing can leave an unlinked media asset; gateway work must define cleanup/retention and retry semantics without weakening the existing duplicate check.
+- No mesh-specific enrollment, peer authorization, gateway receipt, chunk-resume, or idempotent media-ingest endpoint was verified. These must be designed and tested before a gateway implementation is exposed.
+
+### Integration decision
+
+Do not create a third independent photo queue and do not migrate or merge the two existing IndexedDB databases in this phase. First define a versioned, platform-neutral `FieldEvidenceRecord` contract and thin adapters over both existing queues. A native bridge may later read/write through an explicitly versioned queue interface; it must not directly mutate browser IndexedDB from native code or silently change existing queue semantics.
+
+The minimum shared record contract is:
+- immutable `capture_id` (the server idempotency key), `kind`, schema version and creation/capture timestamps;
+- consent scope/version and origin user/device/team identifiers where applicable;
+- structured location with coordinates, accuracy, fix timestamp and source, kept distinct from image EXIF;
+- media manifest with content type, byte length, SHA-256, chunk size/count and transfer status;
+- explicit lifecycle states: `saved_local`, `queued_for_relay`, `relaying`, `gateway_uploading`, `server_stored`, `needs_attention`;
+- origin-retention rule: never clear the origin Blob because a peer or gateway merely received it; clear only after the server's durable receipt matches capture ID and media digest.
+
+### Phase 0 exit criteria
+
+- [x] Identify both existing IndexedDB queues and their owning capture flows.
+- [x] Identify service-worker registration and public Background Sync behavior.
+- [x] Verify private/public media upload routes, consent gates, media digest storage and capture idempotency.
+- [x] Confirm native packaging and radio SDK are absent from the current package manifest.
+- [ ] Review every capture form's user-visible saved/uploaded state and failure recovery before queue adapters are changed.
+- [ ] Define server-side durable media receipt and orphan-upload retention policy.
+- [ ] Approve an Android packaging strategy and test on at least two physical Android devices.
+
+These checks complete source-level discovery only. They do not mean the mesh, native bridge, gateway, or field-device tests are implemented.
