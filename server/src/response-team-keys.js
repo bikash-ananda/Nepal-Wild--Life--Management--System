@@ -53,7 +53,7 @@ function loadIssuerKey() {
   try { return parseEd25519PublicKey(encoded); }
   catch { throw fail("Response-team offline issuer public key configuration is invalid.", 503); }
 }
-function authorizedTeam(request, reply, teamId) {
+export function authorizedTeam(request, reply, teamId) {
   if (typeof teamId !== "string" || !/^[A-Za-z0-9:_-]{1,128}$/.test(teamId)) {
     reply.code(400).send({ error: "Invalid response-team identifier." });
     return false;
