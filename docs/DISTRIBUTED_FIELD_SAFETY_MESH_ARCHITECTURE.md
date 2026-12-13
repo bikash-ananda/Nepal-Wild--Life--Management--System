@@ -413,3 +413,9 @@ Implemented on the feature branch:
 - Focused tests cover splitting, out-of-order receipt, duplicate chunks, resume indexes, corrupted chunks, expiry, size limits and final digest mismatch.
 
 Scope boundary: current assembler is in-memory and does not persist partial chunks across app restarts. The Android host must implement encrypted durable chunk storage, authenticated peer binding, battery-aware background transfer and explicit origin retention until a verified server media receipt. No existing staff/public IndexedDB queue or server upload endpoint has been changed.
+
+
+## Emergency SOS encryption and key governance
+
+The proposed cryptographic construction, device enrollment, response-team key lifecycle, offline revocation limits, failure policy and implementation gates are specified in [ADR-0002](adr/ADR-0002-sos-crypto-key-management.md). This is a design gate only: the current SOS module still requires an injected encryption adapter, and no real encryption, signing, key storage, responder enrollment or revocation service is implemented.
+
