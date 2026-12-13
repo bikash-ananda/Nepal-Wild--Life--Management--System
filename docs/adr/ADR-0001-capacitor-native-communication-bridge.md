@@ -1,0 +1,48 @@
+# ADR-0001: Capacitor host with a versioned native communication bridge
+
+- Status: Accepted for prototype evaluation; production adoption remains gated by device tests.
+- Date: 2026-12-13
+- Scope: WLMS offline phone-to-phone communication only.
+
+## Context
+
+WLMS is currently a React/Vite PWA. Browser APIs do not provide dependable control of Android Wi-Fi Direct/Wi-Fi Aware discovery, peer sockets, lifecycle and background execution. Replacing the PWA would regress the existing web install path and offline capture behavior.
+
+## Decision
+
+Evaluate Capacitor as a native Android host for the existing React/Vite app, with a small custom Android plugin implemented in Kotlin. The web UI communicates only through a versioned WLMSNativeCommunication bridge contract. Keep the PWA fully functional for existing online and same-device offline features.
+
+Android transport order:
+1. Wi-Fi Direct as the first prototype transport.
+2. Wi-Fi Aware only when the device and OS advertise support.
+3. Nearby Connections only as an optional adapter after dependency, license, distribution and device compatibility review.
+
+The application-layer mesh router remains transport-independent. Transport discovery and one-hop connections do not themselves provide multi-hop mesh.
+
+## Bridge contract
+
+The current web-side contract is src/lib/communicationBridge.js, version 1. A native implementation may expose capability discovery, start/stop discovery, peer connection and bounded envelope transfer. The bridge must return explicit unsupported/error results; it must not silently fall back to simulated success.
+
+## Security and lifecycle requirements
+
+- Require authenticated WLMS device enrollment and team authorization before forwarding protected data.
+- Do not expose arbitrary network proxying or general VPN behavior.
+- Use reviewed cryptographic libraries and authenticated encryption; never implement custom cryptography.
+- Respect Android runtime permissions, battery restrictions and foreground-service requirements. Surface when the OS suspends or stops discovery.
+- Do not promise discovery while force-stopped, powered off, permission-revoked or OS-restricted.
+- Keep user consent controls separate for presence, location, relay and Internet gateway.
+- No continuous location tracking by default.
+
+## Why not add the native wrapper dependency immediately?
+
+The repository has no native build scaffold or lockfile change prepared in this branch. A dependency-only edit would not prove that Android Gradle builds, the current PWA routes and service worker coexist, or that the app can be installed on target devices. First verify the project's package manager/lockfile and build environment, then add Capacitor and generate the Android host as a controlled, testable change.
+
+## Exit criteria before calling Phase 1 native transport complete
+
+- Capacitor Android host builds reproducibly from a clean checkout.
+- Existing web/PWA build and tests remain green.
+- App installs and upgrades on at least two physical Android devices.
+- Wi-Fi Direct discovery and authenticated one-to-one connection work on those devices.
+- Permission denial/revocation, reconnect, screen lock, app background and force-stop behavior are measured and surfaced.
+- No native radio capability is reported by ordinary browser/PWA mode.
+- No production server integration until later gateway phase and explicit release approval.
