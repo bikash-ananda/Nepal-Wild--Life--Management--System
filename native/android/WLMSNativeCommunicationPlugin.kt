@@ -99,6 +99,124 @@ class WLMSNativeCommunicationPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun initializeDeviceIdentity(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            call.reject("Android Keystore requires API 23 or newer.", "ANDROID_KEYSTORE_UNAVAILABLE")
+            return
+        }
+        try {
+            val result = loadOrCreateDeviceIdentity()
+            call.resolve(JSObject().apply {
+                put("ok", true)
+                put("storage", "android-keystore-wrapped-tink-keysets")
+                put("signing_public_keyset", result.signingPublicKeyset)
+                put("signing_fingerprint", result.signingFingerprint)
+                put("hpke_public_keyset", result.hpkePublicKeyset)
+                put("hpke_fingerprint", result.hpkeFingerprint)
+                put("private_key_material_exported", false)
+                put("private_keysets_persisted", true)
+                put("e2e_encryption_available", false)
+            })
+        } catch (_: Exception) {
+            call.reject("Device identity could not be securely initialized or loaded.", "DEVICE_IDENTITY_STORAGE_FAILED")
+        }
+    }
+
+    private data class DeviceIdentity(
+        val signingPublicKeyset: String,
+        val signingFingerprint: String,
+        val hpkePublicKeyset: String,
+        val hpkeFingerprint: String,
+    )
+
+    @Synchronized
+    private fun loadOrCreateDeviceIdentity(): DeviceIdentity {
+        com.google.crypto.tink.config.TinkConfig.register()
+        val directory = context.filesDir
+        val signingFile = java.io.File(directory, SIGNING_KEYSET_FILE)
+        val hpkeFile = java.io.File(directory, HPKE_KEYSET_FILE)
+        val hasSigning = signingFile.exists()
+        val hasHpke = hpkeFile.exists()
+        if (hasSigning != hasHpke) {
+            throw GeneralSecurityException("Incomplete persisted device identity; refusing key regeneration.")
+        }
+
+        val storageAead = AndroidKeystore.getAead(STORAGE_KEY_ALIAS)
+        val signingHandle: com.google.crypto.tink.KeysetHandle
+        val hpkeHandle: com.google.crypto.tink.KeysetHandle
+        if (hasSigning) {
+            val signingJson = String(
+                storageAead.decrypt(signingFile.readBytes(), SIGNING_KEYSET_AAD),
+                Charsets.UTF_8,
+            )
+            val hpkeJson = String(
+                storageAead.decrypt(hpkeFile.readBytes(), HPKE_KEYSET_AAD),
+                Charsets.UTF_8,
+            )
+            signingHandle = com.google.crypto.tink.TinkJsonProtoKeysetFormat.parseKeyset(
+                signingJson, com.google.crypto.tink.InsecureSecretKeyAccess.get(),
+            )
+            hpkeHandle = com.google.crypto.tink.TinkJsonProtoKeysetFormat.parseKeyset(
+                hpkeJson, com.google.crypto.tink.InsecureSecretKeyAccess.get(),
+            )
+        } else {
+            val newSigning = com.google.crypto.tink.KeysetHandle.generateNew(
+                com.google.crypto.tink.KeyTemplates.get("ED25519"),
+            )
+            val newHpke = com.google.crypto.tink.KeysetHandle.generateNew(
+                com.google.crypto.tink.KeyTemplates.get("DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_256_GCM"),
+            )
+            val signingJson = com.google.crypto.tink.TinkJsonProtoKeysetFormat.serializeKeyset(
+                newSigning, com.google.crypto.tink.InsecureSecretKeyAccess.get(),
+            )
+            val hpkeJson = com.google.crypto.tink.TinkJsonProtoKeysetFormat.serializeKeyset(
+                newHpke, com.google.crypto.tink.InsecureSecretKeyAccess.get(),
+            )
+            writeEncryptedKeyset(signingFile, storageAead.encrypt(signingJson.toByteArray(Charsets.UTF_8), SIGNING_KEYSET_AAD))
+            try {
+                writeEncryptedKeyset(hpkeFile, storageAead.encrypt(hpkeJson.toByteArray(Charsets.UTF_8), HPKE_KEYSET_AAD))
+            } catch (error: Exception) {
+                signingFile.delete()
+                throw error
+            }
+            signingHandle = newSigning
+            hpkeHandle = newHpke
+        }
+
+        // Force primitive construction before reporting the persisted keys as usable.
+        signingHandle.getPrimitive(com.google.crypto.tink.PublicKeySign::class.java)
+        hpkeHandle.getPrimitive(com.google.crypto.tink.HybridDecrypt::class.java)
+        val signingPublic = com.google.crypto.tink.TinkJsonProtoKeysetFormat.serializeKeyset(
+            signingHandle.publicKeysetHandle, com.google.crypto.tink.InsecureSecretKeyAccess.get(),
+        )
+        val hpkePublic = com.google.crypto.tink.TinkJsonProtoKeysetFormat.serializeKeyset(
+            hpkeHandle.publicKeysetHandle, com.google.crypto.tink.InsecureSecretKeyAccess.get(),
+        )
+        return DeviceIdentity(
+            signingPublic,
+            sha256Hex(signingPublic.toByteArray(Charsets.UTF_8)),
+            hpkePublic,
+            sha256Hex(hpkePublic.toByteArray(Charsets.UTF_8)),
+        )
+    }
+
+    private fun writeEncryptedKeyset(destination: java.io.File, ciphertext: ByteArray) {
+        val temporary = java.io.File(destination.parentFile, destination.name + ".tmp")
+        if (temporary.exists() && !temporary.delete()) {
+            throw GeneralSecurityException("Could not clear temporary keyset file.")
+        }
+        temporary.writeBytes(ciphertext)
+        if (!temporary.renameTo(destination)) {
+            temporary.delete()
+            throw GeneralSecurityException("Could not atomically persist encrypted keyset.")
+        }
+    }
+
+    private fun sha256Hex(value: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(value)
+            .joinToString("") { "%02x".format(it) }
+
+    @PluginMethod
     fun startDiscovery(call: PluginCall) {
         call.reject("Native radio transport is not implemented yet.", "NATIVE_TRANSPORT_NOT_IMPLEMENTED")
     }
@@ -121,6 +239,10 @@ class WLMSNativeCommunicationPlugin : Plugin() {
     companion object {
         private const val TINK_VERSION = "1.24.0"
         private const val STORAGE_KEY_ALIAS = "wlms.crypto.storage.v1"
+        private const val SIGNING_KEYSET_FILE = "wlms-device-signing-keyset.v1.enc"
+        private const val HPKE_KEYSET_FILE = "wlms-device-hpke-keyset.v1.enc"
+        private val SIGNING_KEYSET_AAD = "wlms-device-signing-keyset-v1".toByteArray(Charsets.UTF_8)
+        private val HPKE_KEYSET_AAD = "wlms-device-hpke-keyset-v1".toByteArray(Charsets.UTF_8)
         private val SELF_TEST_PLAINTEXT = "wlms-crypto-storage-self-test-v1".toByteArray(Charsets.UTF_8)
         private val SELF_TEST_AAD = "wlms-crypto-storage-aad-v1".toByteArray(Charsets.UTF_8)
     }
