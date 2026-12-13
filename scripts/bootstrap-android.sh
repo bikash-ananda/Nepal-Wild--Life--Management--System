@@ -6,6 +6,7 @@ cd "$ROOT_DIR"
 
 CAPACITOR_VERSION="8.7.1"
 KOTLIN_GRADLE_VERSION="2.2.20"
+TINK_ANDROID_VERSION="1.24.0"
 APP_ID="np.info.wildlifemanagement"
 PACKAGE_PATH="${APP_ID//./\/}"
 PLUGIN_PACKAGE_PATH="np/wlms/nativecommunication"
@@ -21,9 +22,8 @@ if [[ ! -f capacitor.config.json ]]; then
   exit 1
 fi
 
-# Pin every Capacitor package to the same stable v8 patch. Do not mutate the
-# WLMS app manifest or lockfile during this bootstrap; package-lock=false keeps
-# the existing web dependency lock untouched until a deliberate adoption PR.
+# Pin every native dependency. Do not mutate the existing WLMS package
+# manifest or lockfile during this isolated native-host bootstrap.
 npm install --no-save --package-lock=false \
   "@capacitor/core@${CAPACITOR_VERSION}" \
   "@capacitor/cli@${CAPACITOR_VERSION}" \
@@ -37,11 +37,11 @@ else
   npx cap add android
 fi
 
-python3 - "$KOTLIN_GRADLE_VERSION" <<'PY'
+python3 - "$KOTLIN_GRADLE_VERSION" "$TINK_ANDROID_VERSION" <<'PY'
 from pathlib import Path
 import sys
 
-kotlin_version = sys.argv[1]
+kotlin_version, tink_version = sys.argv[1], sys.argv[2]
 root_gradle = Path("android/build.gradle")
 app_gradle = Path("android/app/build.gradle")
 
@@ -51,8 +51,8 @@ if classpath not in root:
     anchor = "classpath 'com.android.tools.build:gradle:"
     if anchor not in root:
         raise SystemExit("Could not find the Capacitor Android Gradle plugin declaration.")
-    line_end = root.index("\n", root.index(anchor))
-    root = root[:line_end + 1] + f"        {classpath}\n" + root[line_end + 1:]
+    line_end = root.index("\\n", root.index(anchor))
+    root = root[:line_end + 1] + f"        {classpath}\\n" + root[line_end + 1:]
     root_gradle.write_text(root)
 
 app = app_gradle.read_text()
@@ -60,8 +60,15 @@ if "apply plugin: 'kotlin-android'" not in app:
     anchor = "apply plugin: 'com.android.application'"
     if anchor not in app:
         raise SystemExit("Could not find the Android application plugin declaration.")
-    app = app.replace(anchor, anchor + "\napply plugin: 'kotlin-android'", 1)
-    app_gradle.write_text(app)
+    app = app.replace(anchor, anchor + "\\napply plugin: 'kotlin-android'", 1)
+
+tink_dependency = f"implementation 'com.google.crypto.tink:tink-android:{tink_version}'"
+if tink_dependency not in app:
+    anchor = "dependencies {"
+    if anchor not in app:
+        raise SystemExit("Could not find the Android app dependencies block.")
+    app = app.replace(anchor, anchor + f"\\n    {tink_dependency}", 1)
+app_gradle.write_text(app)
 PY
 
 PLUGIN_DIR="android/app/src/main/java/${PLUGIN_PACKAGE_PATH}"
