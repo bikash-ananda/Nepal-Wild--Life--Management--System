@@ -1,4 +1,4 @@
-name: WLMS CI
+name: WLMS CI and Deploy
 
 on:
   pull_request:
@@ -55,3 +55,34 @@ jobs:
         run: npm ci --prefix server
       - name: Run backend tests
         run: npm test --prefix server
+
+  deploy:
+    name: Deploy WLMS to Azure VM
+    needs: [frontend, backend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Configure SSH
+        env:
+          DEPLOY_KEY: ${{ secrets.WLMS_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.WLMS_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/wlms_deploy
+          chmod 600 ~/.ssh/wlms_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+      - name: Trigger restricted server deployment
+        env:
+          DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.WLMS_DEPLOY_USER }}
+        run: |
+          test -n "$DEPLOY_HOST"
+          test -n "$DEPLOY_USER"
+          ssh -i ~/.ssh/wlms_deploy \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/known_hosts \
+            "$DEPLOY_USER@$DEPLOY_HOST"
