@@ -256,3 +256,163 @@ export class IdempotencyLedger {
     return this.#entries.get(`${requesterId}:${idempotencyKey}`)?.task ?? null;
   }
 }
+
+/**
+ * In-process adapter executor for controlled integration tests and the first
+ * staging slice. Adapters are injected by trusted server code, never by users.
+ * This is not a durable queue and must not be used for multi-instance work.
+ */
+export function createAgentExecutor({
+  agents = AGENT_REGISTRY,
+  capabilityPolicies = {},
+  adapters = {},
+  ledger = new IdempotencyLedger(),
+  now = Date.now,
+  defaultTimeoutMs = 15000,
+  maxRetries = 1,
+  audit = () => {},
+} = {}) {
+  const completed = new Map();
+  const active = new Map();
+
+  function emit(event) {
+    try {
+      audit({
+        task_id: event.task_id,
+        capability: event.capability,
+        agent_id: event.agent_id ?? null,
+        status: event.status,
+        attempt: event.attempt ?? 0,
+        event: event.event,
+        at: new Date(Number(now())).toISOString(),
+      });
+    } catch {
+      // An audit sink failure must not turn an otherwise safe adapter result
+      // into an unbounded retry or duplicate external operation.
+    }
+  }
+
+  async function execute(task, {
+    approval = null,
+    timeoutMs = defaultTimeoutMs,
+    retries = maxRetries,
+  } = {}) {
+    const reservation = ledger.reserve(task);
+    const current = reservation.task;
+    const prior = completed.get(current.task_id);
+    if (prior) return { ...prior, duplicate: !reservation.created };
+    if (active.has(current.task_id)) {
+      return { task: active.get(current.task_id), result: null, duplicate: true, in_progress: true };
+    }
+
+    const capability = resolveCapability(current.requested_capability, agents);
+    const agentId = capability.agent?.id ?? "orchestrator";
+    const blocked = (reason) => {
+      const result = createHandoffResult({
+        task_id: current.task_id, agent_id: agentId, status: "blocked", error: reason,
+      });
+      const failedTask = current.status === "queued"
+        ? transitionTask(current, "failed", { now, note: reason })
+        : current;
+      const outcome = { task: failedTask, result, duplicate: !reservation.created };
+      completed.set(current.task_id, outcome);
+      emit({ task_id: current.task_id, capability: current.requested_capability, agent_id: agentId, status: "blocked", event: reason });
+      return outcome;
+    };
+
+    const authorization = authorizeHandoff(current, { agents, capabilityPolicies, approval, now });
+    if (!authorization.allowed) return blocked(authorization.reason);
+    const adapter = adapters[current.requested_capability];
+    if (typeof adapter !== "function") return blocked("adapter_not_configured");
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 120000) throw new RangeError("timeoutMs must be between 100 and 120000");
+    if (!Number.isInteger(retries) || retries < 0 || retries > 2) throw new RangeError("retries must be between 0 and 2");
+
+    let state = current;
+    if (state.status !== "queued") return blocked("task_not_queued");
+    state = transitionTask(state, "assigned", { now });
+    state = transitionTask(state, "running", { now });
+    emit({ task_id: state.task_id, capability: state.requested_capability, agent_id: agentId, status: "running", event: "assigned" });
+
+    const run = (async () => {
+      let raw = null;
+      let lastError = null;
+      for (let attempt = 0; attempt <= retries; attempt += 1) {
+        const controller = new AbortController();
+        let timer;
+        try {
+          emit({ task_id: state.task_id, capability: state.requested_capability, agent_id: agentId, status: "running", attempt, event: "attempt_started" });
+          const timeout = new Promise((_, reject) => {
+            timer = setTimeout(() => {
+              controller.abort();
+              reject(new Error("adapter_timeout"));
+            }, timeoutMs);
+          });
+          raw = await Promise.race([
+            Promise.resolve().then(() => adapter(
+              Object.freeze({ ...state, attempt }),
+              {
+                signal: controller.signal,
+                idempotency_key: state.idempotency_key,
+                correlation_id: state.correlation_id,
+                deadline: state.deadline,
+              },
+            )),
+            timeout,
+          ]);
+          lastError = null;
+          break;
+        } catch (error) {
+          lastError = error;
+          emit({ task_id: state.task_id, capability: state.requested_capability, agent_id: agentId, status: "running", attempt, event: "attempt_failed" });
+          if (attempt >= retries) break;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
+
+      let result;
+      let nextState;
+      if (lastError) {
+        result = createHandoffResult({
+          task_id: state.task_id, agent_id: agentId, status: "failed",
+          error: String(lastError.message || "adapter_failed").slice(0, 500),
+        });
+        nextState = transitionTask(state, "failed", { now, note: result.error });
+      } else {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+          result = createHandoffResult({
+            task_id: state.task_id, agent_id: agentId, status: "failed",
+            error: "adapter_returned_invalid_result",
+          });
+          nextState = transitionTask(state, "failed", { now, note: result.error });
+        } else {
+          result = createHandoffResult({
+            ...raw,
+            task_id: state.task_id,
+            agent_id: agentId,
+          });
+          const taskStatus = result.status === "waiting_human" ? "waiting_human"
+            : result.status === "succeeded" ? "succeeded" : "failed";
+          nextState = transitionTask(state, taskStatus, {
+            now,
+            note: result.error || null,
+          });
+        }
+      }
+      const outcome = { task: nextState, result, duplicate: !reservation.created };
+      completed.set(state.task_id, outcome);
+      emit({ task_id: state.task_id, capability: state.requested_capability, agent_id: agentId, status: result.status, event: "completed" });
+      return outcome;
+    })();
+
+    active.set(current.task_id, state);
+    try {
+      return await run;
+    } finally {
+      active.delete(current.task_id);
+    }
+  }
+
+  return Object.freeze({ execute });
+}
+
