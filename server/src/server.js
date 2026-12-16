@@ -118,7 +118,9 @@ function engineeringModelSettings() {
   const model = String(process.env.ENGINEERING_LLM_MODEL || "").trim();
   let url = null;
   try {
-    const parsed = new URL(rawUrl.includes("/chat/completions") ? rawUrl : rawUrl.replace(/\/+$/, "") + "/v1/chat/completions");
+    const base = rawUrl.replace(/\/+$/, "");
+    const endpoint = rawUrl.includes("/chat/completions") ? rawUrl : base.endsWith("/v1") ? base + "/chat/completions" : base + "/v1/chat/completions";
+    const parsed = new URL(endpoint);
     if (["https:", "http:"].includes(parsed.protocol) && !parsed.username && !parsed.password) url = parsed;
   } catch { /* Provider configuration is optional. */ }
   return { url, model, apiKey: String(process.env.ENGINEERING_LLM_API_KEY || ""), ready: Boolean(url && model && process.env.ENGINEERING_LLM_API_KEY) };
@@ -174,7 +176,7 @@ app.get("/api/engineering/status", { preHandler: requireAuth }, async (request, 
   };
 });
 
-app.post("/api/engineering/analyze", { preHandler: requireAuth }, async (request, reply) => {
+app.post("/api/engineering/analyze", { preHandler: requireAuth, config: { rateLimit: { max: 3, timeWindow: "1 hour" } } }, async (request, reply) => {
   if (!engineeringAdmin(request, reply)) return;
   if (!checkOrigin(request, reply)) return;
   const objective = String(request.body?.request || "").trim();
@@ -475,7 +477,7 @@ app.get("/api/engineering/tasks", { preHandler: requireAuth }, async (request, r
   return { tasks: result.rows };
 });
 
-app.post("/api/engineering/tasks", { preHandler: requireAuth }, async (request, reply) => {
+app.post("/api/engineering/tasks", { preHandler: requireAuth, config: { rateLimit: { max: 20, timeWindow: "1 hour" } } }, async (request, reply) => {
   if (!engineeringAdmin(request, reply)) return;
   if (!checkOrigin(request, reply)) return;
   const body = request.body || {};
