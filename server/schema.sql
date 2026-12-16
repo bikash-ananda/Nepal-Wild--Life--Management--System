@@ -378,6 +378,7 @@ CREATE TABLE IF NOT EXISTS agent_task_handoffs (
 );
 CREATE INDEX IF NOT EXISTS agent_task_handoffs_parent_idx ON agent_task_handoffs(parent_task_id, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS agent_tasks_agent_idempotency_idx ON agent_tasks(idempotency_key) WHERE requester_type = 'agent' AND requester_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS agent_tasks_system_idempotency_idx ON agent_tasks(idempotency_key) WHERE requester_type = 'system' AND requester_id IS NULL;
 
 
 -- Reconciled DBA Agent durable run/findings/approval domain records (additive).
