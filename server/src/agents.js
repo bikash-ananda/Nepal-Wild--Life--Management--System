@@ -9,6 +9,7 @@
 
 export const AGENT_REGISTRY = Object.freeze([
   { id: "orchestrator", name: "WLMS AI Orchestrator", phase: 1, status: "active", description: "Coordinates specialist agents and applies routing and approval policy.", capabilities: ["task_routing", "agent_status"], permissions: ["agent:read"] },
+  { id: "software-engineering", name: "WLMS Software Engineering Agent", phase: 1, status: "partial", description: "The lead full-stack engineering specialist: understands the existing WLMS architecture, identifies required software, plans and reviews frontend/backend/database/API work, proposes safe code changes, tests and release plans. It must reuse existing modules and obtain approval for protected operations.", capabilities: ["project_architecture_audit", "software_requirements_analysis", "fullstack_development", "frontend_backend_api_design", "database_schema_review", "bug_analysis", "code_change_proposal", "test_planning", "release_and_rollback_planning", "technical_documentation"], permissions: ["project:read", "code:propose", "test:run", "release:request"] },
   { id: "wildlife-recognition", name: "Wildlife Recognition Agent", phase: 2, status: "partial", description: "Extends the existing authenticated image-analysis and human-review workflow; analyzes authorized images and model detections; all outputs remain unverified.", capabilities: ["image_analysis", "detection_review"], permissions: ["media:read", "ai:analyze"] },
   { id: "wildlife-knowledge", name: "Wildlife Knowledge Agent", phase: 2, status: "planned", description: "Retrieves approved species and biodiversity references with provenance.", capabilities: ["species_lookup", "knowledge_retrieval"], permissions: ["knowledge:read"] },
   { id: "conflict-analysis", name: "Human-Wildlife Conflict Agent", phase: 2, status: "planned", description: "Summarizes incident context and proposes review priorities, not autonomous interventions.", capabilities: ["conflict_summary", "risk_triage"], permissions: ["incident:read", "review:create"] },
@@ -23,17 +24,18 @@ export const AGENT_REGISTRY = Object.freeze([
 ]);
 
 const ROUTES = Object.freeze([
-  { agent_id: "wildlife-recognition", patterns: [/\b(photo|image|picture|camera|cctv|वन्यजन्तु पहिचान|फोटो|तस्बिर|क्यामेरा)\b/i], reason: "wildlife_image_or_camera" },
-  { agent_id: "wildlife-knowledge", patterns: [/\b(species|animal|habitat|biodiversity|प्रजाति|बासस्थान|जैविक विविधता)\b/i], reason: "wildlife_knowledge" },
-  { agent_id: "conflict-analysis", patterns: [/\b(conflict|crop|damage|risk|raid|क्षति|बाली|जोखिम|द्वन्द्व)\b/i], reason: "human_wildlife_conflict" },
-  { agent_id: "emergency-response", patterns: [/\b(sos|emergency|urgent|rescue|आपत्कालीन|उद्धार|आपत)\b/i], reason: "emergency" },
-  { agent_id: "communications", patterns: [/\b(call|whatsapp|sms|notify|message|फोन|सूचना|सन्देश)\b/i], reason: "communications" },
-  { agent_id: "field-research", patterns: [/\b(research|study|field|observation|survey|अनुसन्धान|अध्ययन|अवलोकन)\b/i], reason: "field_research" },
-  { agent_id: "sensor-iot", patterns: [/\b(sensor|esp32|device|telemetry|relay|सेन्सर|उपकरण)\b/i], reason: "sensor_iot" },
-  { agent_id: "database-management", patterns: [/\b(database|postgres|sql|migration|डेटाबेस|डाटाबेस)\b/i], reason: "database_management" },
-  { agent_id: "mesh-network", patterns: [/\b(mesh|offline network|peer.to.peer|मेश|अफलाइन नेटवर्क)\b/i], reason: "mesh_network" },
-  { agent_id: "report-analytics", patterns: [/\b(report|analytics|statistics|dashboard|प्रतिवेदन|विश्लेषण|तथ्याङ्क)\b/i], reason: "report_analytics" },
-  { agent_id: "security-audit", patterns: [/\b(security|permission|audit|access|सुरक्षा|अनुमति|अडिट)\b/i], reason: "security_audit" },
+  { agent_id: "software-engineering", patterns: [/\\b(software|develop|development|developer|engineer|engineering|full.?stack|frontend|backend|api|bug|debug|code|coding|refactor|feature|module|architecture|deploy|deployment|release|test|testing|update|upgrade|github|repository|repo|सफ्टवेयर|विकास|प्रोग्रामिङ|कोड|इन्जिनियर|अपडेट|त्रुटि|बग|मोड्युल|प्रणाली विकास)\\b/i], reason: "software_engineering" },
+  { agent_id: "wildlife-recognition", patterns: [/\\b(photo|image|picture|camera|cctv|वन्यजन्तु पहिचान|फोटो|तस्बिर|क्यामेरा)\\b/i], reason: "wildlife_image_or_camera" },
+  { agent_id: "wildlife-knowledge", patterns: [/\\b(species|animal|habitat|biodiversity|प्रजाति|बासस्थान|जैविक विविधता)\\b/i], reason: "wildlife_knowledge" },
+  { agent_id: "conflict-analysis", patterns: [/\\b(conflict|crop|damage|risk|raid|क्षति|बाली|जोखिम|द्वन्द्व)\\b/i], reason: "human_wildlife_conflict" },
+  { agent_id: "emergency-response", patterns: [/\\b(sos|emergency|urgent|rescue|आपत्कालीन|उद्धार|आपत)\\b/i], reason: "emergency" },
+  { agent_id: "communications", patterns: [/\\b(call|whatsapp|sms|notify|message|फोन|सूचना|सन्देश)\\b/i], reason: "communications" },
+  { agent_id: "field-research", patterns: [/\\b(research|study|field|observation|survey|अनुसन्धान|अध्ययन|अवलोकन)\\b/i], reason: "field_research" },
+  { agent_id: "sensor-iot", patterns: [/\\b(sensor|esp32|device|telemetry|relay|सेन्सर|उपकरण)\\b/i], reason: "sensor_iot" },
+  { agent_id: "database-management", patterns: [/\\b(database|postgres|sql|migration|डेटाबेस|डाटाबेस)\\b/i], reason: "database_management" },
+  { agent_id: "mesh-network", patterns: [/\\b(mesh|offline network|peer.to.peer|मेश|अफलाइन नेटवर्क)\\b/i], reason: "mesh_network" },
+  { agent_id: "report-analytics", patterns: [/\\b(report|analytics|statistics|dashboard|प्रतिवेदन|विश्लेषण|तथ्याङ्क)\\b/i], reason: "report_analytics" },
+  { agent_id: "security-audit", patterns: [/\\b(security|permission|audit|access|सुरक्षा|अनुमति|अडिट)\\b/i], reason: "security_audit" },
 ]);
 
 const APPROVAL_REQUIRED = new Set([
