@@ -103,3 +103,37 @@ Do not schedule a new WLMS training run by default. First test pretrained models
 - GBIF Asia camera-trap dataset: https://www.gbif.org/dataset/84b5b072-2832-4c72-ad17-eb90bcb0c5ac
 
 Dataset counts are the publishers' reported totals, not counts independently downloaded or deduplicated by WLMS. Counts may include multiple frames from the same encounter and should not be added together.
+
+## Nepal-first, free-use selection policy (2026-12-16)
+
+WLMS prioritizes models relevant to Nepal and permits free public/operational use under their published licenses. "Free to download" is not enough: the model license, weights, runtime, hosted-service terms, and attribution must all be checked. Models with non-commercial restrictions or unverified terms are excluded from production by default.
+
+### Nepal-specific ready-made candidate
+
+| Candidate | Evidence | Limits | Decision |
+|---|---|---|---|
+| SPARROW Model Zoo `terai-nepal` / TeraiNet family | Microsoft SPARROW's public model catalogue lists a Nepal Terai camera-trap classifier as ONNX, MIT, hosted/published, commercial use allowed. The published model artifact is about 194.3 MB. TeraiNet upstream describes a 10-class classifier trained for Terai camera-trap imagery. | Lowland Terai focus; not a Pokhara mid-hill model. Its published class map does not include monkey/macaque/langur. The Agouti "Nepal (vertical) v1" deployment is specifically designed for downward-facing vertical cameras and covers 13 lowland Terai species; it is not a general-purpose camera model. | **First Nepal-specific model to evaluate** for supported Terai taxa and matching camera geometry. Do not use it to identify monkeys or assume suitability for Pokhara CCTV. Download only if the use case and test data match. |
+
+Sources: https://github.com/microsoft/SPARROW-Engine/blob/main/docs/model-zoo-catalogue.md ; https://zenodo.org/records/21796876 ; https://docs.agouti.eu/using/deployments.html ; https://github.com/alexvmt/TeraiNet ; https://huggingface.co/alexvmt/TeraiNet.
+
+### Free-use global fallback
+
+Google SpeciesNet is Apache-2.0 in its official repository and is therefore a suitable free-use global baseline, subject to preserving license/NOTICE and checking third-party assets. It covers 2,000+ labels and its official taxonomy includes rhesus monkey and gray langur labels. It is not Nepal-trained; use it as a baseline and abstain when its predictions are uncertain. Sources: https://github.com/google/cameratrapai ; https://github.com/google/cameratrapai/blob/main/pyproject.toml.
+
+### Explicit exclusions from production
+
+- SpSeg: useful research candidate for rhesus macaque, langur, leopard and wild boar, but its model/tool license is CC BY-NC-SA 4.0 and explicitly prohibits commercial use. Do not install it in production unless the rights holder grants written permission. Source: https://github.com/bhlab/SpSeg.
+- Any model whose weights, label map, license, provenance, or redistribution/hosted inference rights are unclear: quarantine from production pending verification.
+- Small, unmaintained, one-off macaque detector repositories: do not prioritize over SpeciesNet or the existing SPARROW animal detector unless an evaluation demonstrates a measurable recall gap for macaques.
+
+### Nepal/Pokhara validation and storage gate
+
+1. Keep the existing SPARROW animal detector as the only first-stage animal detector unless benchmark evidence proves it misses target animals. Avoid running MegaDetector twice.
+2. Evaluate only two classifier candidates initially: (a) the Nepal Terai model for its supported species/camera setup, and (b) SpeciesNet as the broad global baseline including primates. Do not download a larger zoo of models.
+3. Use a small, human-labelled, permission-cleared sample set from Pokhara and, where available, other Nepal regions. Keep samples in approved temporary/object storage; do not put images or datasets in Git, PostgreSQL, or the production VPS just to benchmark.
+4. Report per-species precision/recall, confusion, unknown/abstain rate, camera/site split, CPU/RAM and latency. Aggregate accuracy alone is not an acceptance criterion.
+5. Only after passing the test and rights check, provision the single selected weight package in the model cache. Record version, SHA-256, source, license, attribution, labels and preprocessing. Remove temporary downloads and failed candidates.
+6. Predictions remain unverified until human review. Never trigger sirens, calls or deterrents from a raw classifier result.
+
+**Current recommendation:** start with the already available Nepal Terai ONNX model only for matching lowland/Terai camera-trap use, and SpeciesNet as the single global baseline for Pokhara monkey/macaque/langur and wider wildlife. No SpSeg deployment under its current non-commercial license. No model weight has been downloaded or deployed by this documentation update.
+
