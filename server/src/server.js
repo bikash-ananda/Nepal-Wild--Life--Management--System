@@ -20,6 +20,7 @@ import { registerAlertSubscriptionRoutes } from "./alert-subscriptions.js";
 import { registerWhatsAppAgentRoutes } from "./whatsapp-agent.js";
 import { registerResearchRoutes } from "./research.js";
 import { listAgents, routeAgentRequest } from "./agents.js";
+import { createAgentTaskService } from "./agent-orchestration.js";
 
 const production = process.env.NODE_ENV === "production";
 const jwtSecret = process.env.JWT_SECRET || (!production ? "local-development-secret-change-before-deploy" : "");
@@ -42,6 +43,7 @@ const app = Fastify({
   bodyLimit: 2 * 1024 * 1024,
 });
 app.decorate("pg", pool);
+const agentTasks = createAgentTaskService(pool, { audit: (event) => addAudit(event.actor?.id || null, event.action, "AgentTask", event.taskId || null, event) });
 const origins = (process.env.APP_ORIGIN || "http://localhost:5173")
   .split(",").map((origin) => origin.trim()).filter(Boolean);
 if (!production) origins.push("http://127.0.0.1:5173", "http://localhost:4173");
@@ -79,6 +81,34 @@ app.get("/api/health", async (_request, reply) => {
   } catch {
     return reply.code(503).send({ status: "degraded", database: "unavailable" });
   }
+});
+
+
+app.post("/api/admin/agent-tasks",{preHandler:requireAuth},async(request,reply)=>{
+  if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
+  try{
+    const task=await agentTasks.createTask({assignedAgentId:request.body?.assigned_agent_id,capability:request.body?.capability,inputRefs:request.body?.input_refs||[],payload:request.body?.payload||{},siteId:request.body?.site_id||null,purpose:request.body?.purpose||"admin_task",language:request.body?.language,idempotencyKey:request.body?.idempotency_key,deadline:request.body?.deadline,correlationId:request.body?.correlation_id},{type:"user",id:request.user.id});
+    return reply.code(201).send({task});
+  }catch(error){return reply.code(error.statusCode||400).send({error:error.message||"Task could not be created."});}
+});
+app.get("/api/admin/agent-tasks/:id",{preHandler:requireAuth},async(request,reply)=>{
+  if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
+  const task=await agentTasks.getTask(request.params.id);
+  return task?{task}:reply.code(404).send({error:"Task not found."});
+});
+app.post("/api/admin/agent-tasks/:id/handoffs",{preHandler:requireAuth},async(request,reply)=>{
+  if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
+  try{
+    const parent=await agentTasks.getTask(request.params.id);
+    if(!parent)return reply.code(404).send({error:"Parent task not found."});
+    const child=await agentTasks.handoff(request.params.id,{assignedAgentId:request.body?.assigned_agent_id,capability:request.body?.capability,inputRefs:request.body?.input_refs||[],payload:request.body?.payload||{},idempotencyKey:request.body?.idempotency_key,deadline:request.body?.deadline},{type:"agent",id:parent.assigned_agent_id});
+    return reply.code(201).send({task:child});
+  }catch(error){return reply.code(error.statusCode||400).send({error:error.message||"Agent handoff failed."});}
+});
+app.post("/api/admin/agent-tasks/:id/execute",{preHandler:requireAuth},async(request,reply)=>{
+  if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
+  try{return{task:await agentTasks.execute(request.params.id)};}
+  catch(error){return reply.code(error.statusCode||409).send({error:error.message||"Task execution failed."});}
 });
 
 await migrate();
