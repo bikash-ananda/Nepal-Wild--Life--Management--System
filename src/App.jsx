@@ -95,6 +95,7 @@ const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
 const Accounts = lazy(() => import('@/pages/Accounts'));
 const AlertSubscribers = lazy(() => import('@/pages/AlertSubscribers'));
 const WhatsAppAgent = lazy(() => import('@/pages/WhatsAppAgent'));
+const SoftwareEngineering = lazy(() => import('@/pages/SoftwareEngineering'));
 // Add page imports here
 
 const AuthenticatedApp = () => {
@@ -180,6 +181,7 @@ const AuthenticatedApp = () => {
         <Route path="/accounts" element={<Accounts />} />
         <Route path="/alert-subscribers" element={<AlertSubscribers />} />
         <Route path="/whatsapp-agent" element={<WhatsAppAgent />} />
+        <Route path="/software-engineering" element={<SoftwareEngineering />} />
         <Route path="/research-manager" element={<ResearchManager />} />
         <Route path="/team/add" element={<AddTeamMember />} />
         <Route path="/team/:id" element={<TeamMemberDetail />} />
