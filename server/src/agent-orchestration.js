@@ -157,6 +157,26 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       if (!allowedHandoffs[parent.assigned_agent_id]?.has(target.id)) throw Object.assign(new Error("This agent-to-agent handoff is not authorized by the delegation policy."), { statusCode: 403 });
       if (parent.status !== "running" && parent.status !== "assigned") throw Object.assign(new Error("Only active tasks may hand off work."), { statusCode: 409 });
       if (new Date(parent.deadline) <= new Date()) throw Object.assign(new Error("Parent task has expired."), { statusCode: 409 });
+      if (deadline > new Date(parent.deadline)) throw Object.assign(new Error("Child task deadline cannot exceed its parent deadline."), { statusCode: 403 });
+      const parentRefs = new Set((Array.isArray(parent.input_refs) ? parent.input_refs : []).map((ref) => `${ref.type}:${ref.id}`));
+      if (refs.some((ref) => !parentRefs.has(`${ref.type}:${ref.id}`))) {
+        throw Object.assign(new Error("Handoff references must be a subset of the parent task's authorized references."), { statusCode: 403, code: "handoff_reference_out_of_scope" });
+      }
+      const lineage = await client.query(
+        `WITH RECURSIVE task_lineage AS (
+           SELECT id,parent_task_id,assigned_agent_id,1 AS depth FROM agent_tasks WHERE id=$1
+           UNION ALL
+           SELECT parent.id,parent.parent_task_id,parent.assigned_agent_id,child.depth+1
+           FROM agent_tasks parent JOIN task_lineage child ON parent.id=child.parent_task_id
+           WHERE child.depth < 5
+         )
+         SELECT COALESCE(max(depth),0)::integer AS depth,
+                COALESCE(bool_or(assigned_agent_id=$2),false) AS target_seen
+         FROM task_lineage`,
+        [parentTaskId,target.id]
+      );
+      if (Number(lineage.rows[0]?.depth || 0) >= 4) throw Object.assign(new Error("Maximum agent delegation depth reached."), { statusCode: 409, code: "delegation_depth_exceeded" });
+      if (lineage.rows[0]?.target_seen) throw Object.assign(new Error("Agent delegation cycle detected."), { statusCode: 409, code: "delegation_cycle" });
       const id = randomUUID();
       const hash = digest({capability:input.capability,agent:target.id,refs,payload,siteId:parent.site_id});
       const existing = await client.query("SELECT * FROM agent_tasks WHERE requester_type='agent' AND requester_id IS NULL AND idempotency_key=$1 FOR UPDATE",[idempotencyKey]);
@@ -230,11 +250,18 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
     try {
       await client.query("BEGIN");
       const found = await client.query(
-        `SELECT id,site_id,status FROM agent_tasks
-         WHERE status='waiting_human'
-           AND input_refs @> $1::jsonb
-         FOR UPDATE`,
-        [JSON.stringify([{ type: "verification_sample", id: sampleId }])]
+        `SELECT t.id,t.site_id,t.status
+         FROM agent_tasks t
+         JOIN app_records sample
+           ON sample.entity='VerificationSample' AND sample.id=$1
+         WHERE t.status='waiting_human'
+           AND t.assigned_agent_id='wildlife-recognition'
+           AND t.requested_capability='detection_review'
+           AND t.input_refs @> jsonb_build_array(jsonb_build_object('type','verification_sample','id',$1))
+           AND t.input_refs @> jsonb_build_array(jsonb_build_object('type','observation','id',sample.data->>'observation_id'))
+           AND t.site_id IS NOT DISTINCT FROM NULLIF(sample.data->>'site_id','')
+         FOR UPDATE OF t`,
+        [sampleId]
       );
       for (const task of found.rows) {
         const result = {
