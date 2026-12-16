@@ -235,8 +235,9 @@ app.post("/api/engineering/analyze", { preHandler: requireAuth }, async (request
     const scopeFiles = Array.isArray(plan?.scope_files)
       ? [...new Set(plan.scope_files.map((path) => String(path).trim()).filter((path) =>
         available.has(path) && !path.startsWith("/") && !path.split("/").includes("..") &&
-        !/(^|\/)(\.env|secrets?|node_modules)(\/|$)/i.test(path)
-      ))].slice(0, 20)
+        !/^([.]github[/]workflows[/]|docker-compose[.]yml$|Caddyfile$|server[/]schema[.]sql$|server[/]src[/]db[.]js$)/i.test(path) &&
+        !/(^|[/])([.]env|secrets?|node_modules|data|models)([/]|$)/i.test(path)
+      ))].slice(0, 8)
       : [];
     if (title.length < 3 || planObjective.length < 10 || implementation.length < 10 || testPlan.length < 5 || !scopeFiles.length) {
       return reply.code(502).send({ error: "The engineering AI returned an incomplete or unsafe proposal. No task was saved." });
