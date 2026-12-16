@@ -11,7 +11,7 @@ const transitions = Object.freeze({
   succeeded: new Set(), failed: new Set(["queued"]), cancelled: new Set(), expired: new Set(),
 });
 const registry = new Map(AGENT_REGISTRY.map((agent) => [agent.id, agent]));
-const approvalPermissions = new Set(["notification:send_approved","device:control","deterrent:activate","database:write","model:activate","incident:close"]);
+const allowedHandoffs = Object.freeze({ orchestrator: new Set(AGENT_REGISTRY.filter((agent) => agent.id !== "orchestrator").map((agent) => agent.id)), "database-management": new Set(["orchestrator"]) });
 
 function digest(value) { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }
 function safeJson(value) { return value == null ? null : JSON.stringify(value); }
@@ -55,12 +55,31 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
     if (!["user","agent","system"].includes(requesterType)) throw Object.assign(new Error("Server actor context is required."), { statusCode: 401 });
     const requesterId = requesterType === "user" ? actor.id : null;
     if (requesterType === "user" && !requesterId) throw Object.assign(new Error("Authenticated user identity is required."), { statusCode: 401 });
+    let permissionContext = { actorType: requesterType, role: requesterType, siteIds: [] };
+    let effectiveSiteId = input.siteId ? String(input.siteId) : null;
+    if (requesterType === "user") {
+      const identity = await pool.query("SELECT role,site_ids,status FROM app_users WHERE id=$1", [requesterId]);
+      if (!identity.rowCount || identity.rows[0].status !== "active") throw Object.assign(new Error("Active authenticated account is required."), { statusCode: 403 });
+      const role = String(identity.rows[0].role || "");
+      const siteIds = Array.isArray(identity.rows[0].site_ids) ? identity.rows[0].site_ids.map(String) : [];
+      if (effectiveSiteId) {
+        if (["admin","researcher"].includes(role)) {
+          const site = await pool.query("SELECT id FROM app_records WHERE entity='Site' AND id=$1", [effectiveSiteId]);
+          if (!site.rowCount) throw Object.assign(new Error("Requested site does not exist."), { statusCode: 404 });
+        } else if (!siteIds.includes(effectiveSiteId)) {
+          throw Object.assign(new Error("Task site is outside the authenticated user's assigned sites."), { statusCode: 403 });
+        }
+      } else if (!["admin","researcher"].includes(role) && siteIds.length === 1) {
+        effectiveSiteId = siteIds[0];
+      }
+      permissionContext = { actorType: "user", role, siteIds };
+    }
     const idempotencyKey = String(input.idempotencyKey || "");
     if (idempotencyKey.length < 8 || idempotencyKey.length > 180) throw Object.assign(new Error("A valid idempotency key is required."), { statusCode: 400 });
     const payload = input.payload && typeof input.payload === "object" && !Array.isArray(input.payload) ? input.payload : {};
-    const payloadHash = digest({ capability: input.capability, assignedAgentId: agent.id, refs, payload, siteId: input.siteId || null, purpose: input.purpose || "" });
+    const payloadHash = digest({ capability: input.capability, assignedAgentId: agent.id, refs, payload, siteId: effectiveSiteId, purpose: input.purpose || "" });
     const id = randomUUID();
-    const correlationId = /^[0-9a-f-]{36}$/i.test(String(input.correlationId || "")) ? String(input.correlationId) : id;
+    const correlationId = id;
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -75,8 +94,8 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       }
       const result = await client.query(
         `INSERT INTO agent_tasks(id,correlation_id,requested_capability,assigned_agent_id,requester_type,requester_id,site_id,purpose,language,input_refs,permission_context,payload,idempotency_key,payload_sha256,deadline)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,'[]'::jsonb,$11::jsonb,$12,$13,$14) RETURNING *`,
-        [id,correlationId,input.capability,agent.id,requesterType,requesterId,input.siteId || null,String(input.purpose || "").slice(0,120),input.language === "en" ? "en" : "ne",JSON.stringify(refs),JSON.stringify(payload),idempotencyKey,payloadHash,deadline]
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15) RETURNING *`,
+        [id,correlationId,input.capability,agent.id,requesterType,requesterId,effectiveSiteId,String(input.purpose || "").slice(0,120),input.language === "en" ? "en" : "ne",JSON.stringify(refs),JSON.stringify(permissionContext),JSON.stringify(payload),idempotencyKey,payloadHash,deadline]
       );
       await event(client,id,"task.created",{type:requesterType,id:requesterId},"", "queued",{agent:agent.id,capability:input.capability});
       await client.query("COMMIT");
@@ -122,6 +141,8 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       const parentResult = await client.query("SELECT * FROM agent_tasks WHERE id=$1 FOR UPDATE",[parentTaskId]);
       if (!parentResult.rowCount) throw Object.assign(new Error("Parent task not found."), { statusCode: 404 });
       const parent = parentResult.rows[0];
+      if (actor?.type !== "agent" || actor.id !== parent.assigned_agent_id) throw Object.assign(new Error("Only the authenticated parent agent may delegate this task."), { statusCode: 403 });
+      if (!allowedHandoffs[parent.assigned_agent_id]?.has(target.id)) throw Object.assign(new Error("This agent-to-agent handoff is not authorized by the delegation policy."), { statusCode: 403 });
       if (parent.status !== "running" && parent.status !== "assigned") throw Object.assign(new Error("Only active tasks may hand off work."), { statusCode: 409 });
       if (new Date(parent.deadline) <= new Date()) throw Object.assign(new Error("Parent task has expired."), { statusCode: 409 });
       const id = randomUUID();
