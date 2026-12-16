@@ -280,3 +280,36 @@ CREATE TABLE IF NOT EXISTS whatsapp_agent_settings (
 INSERT INTO whatsapp_agent_settings (id, official_number, display_name, agent_enabled, live_delivery_enabled, test_mode)
 VALUES (true, '9768004157', 'WLMS Wildlife Alert Assistant', false, false, true)
 ON CONFLICT (id) DO NOTHING;
+
+
+-- Scope-bound Software Engineering Agent work proposals and human approvals.
+-- This records authorization only; it does not execute code or deploy changes.
+CREATE TABLE IF NOT EXISTS engineering_tasks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL CHECK (char_length(title) BETWEEN 3 AND 160),
+  objective text NOT NULL CHECK (char_length(objective) BETWEEN 10 AND 5000),
+  scope_files text[] NOT NULL CHECK (cardinality(scope_files) BETWEEN 1 AND 8),
+  implementation_plan text NOT NULL CHECK (char_length(implementation_plan) BETWEEN 10 AND 12000),
+  risk_assessment text NOT NULL DEFAULT '',
+  test_plan text NOT NULL CHECK (char_length(test_plan) BETWEEN 5 AND 5000),
+  base_commit text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed', 'approved', 'rejected', 'expired', 'in_progress', 'security_review', 'tested', 'completed', 'blocked')),
+  created_by uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  approved_by uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  approved_at timestamptz,
+  approval_expires_at timestamptz,
+  approval_scope_hash text,
+  decision_note text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (
+    (status <> 'approved') OR
+    (approved_by IS NOT NULL AND approved_at IS NOT NULL AND approval_expires_at IS NOT NULL AND approval_scope_hash IS NOT NULL)
+  )
+);
+CREATE INDEX IF NOT EXISTS engineering_tasks_status_created_idx
+  ON engineering_tasks (status, created_at DESC);
+
+ALTER TABLE engineering_tasks DROP CONSTRAINT IF EXISTS engineering_tasks_scope_files_check;
+ALTER TABLE engineering_tasks ADD CONSTRAINT engineering_tasks_scope_files_check
+  CHECK (cardinality(scope_files) BETWEEN 1 AND 8);
