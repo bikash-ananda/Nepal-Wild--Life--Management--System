@@ -28,6 +28,7 @@ test("Security Agent requires a valid pull request number", async () => {
 test("Security Agent performs read-only GitHub retrieval and returns a non-authorizing report", async () => {
   const requests = [];
   const fetchImpl = async (url, options) => {
+    url = String(url);
     requests.push({ url, method: options.method });
     if (url.endsWith("/pulls/28")) return response({
       title: "Shared orchestration foundation",
