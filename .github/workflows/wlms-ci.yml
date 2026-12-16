@@ -85,4 +85,5 @@ jobs:
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o HostKeyAlias=20.200.175.72 \
             "$DEPLOY_USER@$DEPLOY_HOST"
