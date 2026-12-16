@@ -11,12 +11,45 @@ function speciesTerm(message) {
   return String(message || "").replace(/.*?(?:master data|master species|species search|taxonomy search|प्रजाति खोज|प्रजातिको विवरण|वैज्ञानिक नाम|मास्टर डाटा)\s*/i, "").trim();
 }
 
+function cleanResearchStudy(row) {
+  const data = row.data && typeof row.data === "object" && !Array.isArray(row.data) ? row.data : {};
+  return {
+    id: String(row.id),
+    title: String(data.title || data.name || "Untitled research study").slice(0, 240),
+    abstract: String(data.abstract || data.summary || data.objective || "").slice(0, 1600),
+    year: String(data.year || "").slice(0, 4),
+    status: "published",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 export function createWlmsAgentAdapters(pool, observerPool = null, controlPool = null) {
   return {
     orchestrator: async ({ task }) => {
       if (task.requested_capability === "project_roadmap") return buildProjectRoadmap();
       if (task.requested_capability === "agent_status") return { agents: listAgents() };
       return { status: "unsupported_capability" };
+    },
+    "wildlife-knowledge": async ({ task }) => {
+      const capability = task.requested_capability;
+      if (capability !== "species_lookup" && capability !== "knowledge_retrieval") return { status: "unsupported_capability" };
+      const query = String(task.payload?.query || task.payload?.term || "").trim();
+      if (!query) return { status: "needs_search_term", message: "Provide a species name in Nepali or English, or its scientific name." };
+      return searchMasterSpecies(pool, query, { limit: 20 });
+    },
+    "field-research": async ({ task }) => {
+      if (task.requested_capability !== "research_summary") return { status: "unsupported_capability" };
+      const result = await pool.query(
+        "SELECT id, data, created_at, updated_at FROM app_records WHERE entity = 'ResearchStudy' AND data->>'status' = 'published' ORDER BY CASE WHEN data->>'year' ~ '^[0-9]{4}$' THEN (data->>'year')::int ELSE 0 END DESC, created_at DESC LIMIT 20"
+      );
+      return {
+        source: "wlms_published_research",
+        mode: "read_only",
+        count: result.rows.length,
+        studies: result.rows.map(cleanResearchStudy),
+        limitations: ["Only published ResearchStudy records are included.", "This capability summarizes existing records; it does not create or alter research data."],
+      };
     },
     "database-management": async ({ task }) => {
       if (task.requested_capability === "database_health") {
@@ -41,9 +74,7 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
         });
         return { approval, executionEnabled: false, note: "Approval records never execute database operations." };
       }
-      if (task.requested_capability !== "dba_intent_dispatch") {
-        return { status: "unsupported_capability" };
-      }
+      if (task.requested_capability !== "dba_intent_dispatch") return { status: "unsupported_capability" };
       const message = String(task.payload?.message || "").slice(0, 1000);
       const language = task.language === "en" ? "en" : "ne";
       const selected = classifyDbaIntent(message);
@@ -65,13 +96,9 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
         data_quality: async () => runDataQualityChecks(pool),
         data_lifecycle: async () => inspectDataLifecycle(pool),
         master_data: async (text) => {
-          if (/catalogue status|species catalogue|taxonomy overview|प्रजाति सूची/i.test(String(text || ""))) {
-            return inspectMasterSpeciesCatalogue(pool);
-          }
+          if (/catalogue status|species catalogue|taxonomy overview|प्रजाति सूची/i.test(String(text || ""))) return inspectMasterSpeciesCatalogue(pool);
           const term = speciesTerm(text);
-          if (!term || term === text.trim()) {
-            return { status: "needs_search_term", message: language === "en" ? "Include a species name, or ask for the species catalogue status." : "प्रजातिको नाम लेख्नुहोस् वा प्रजाति सूचीको अवस्था सोध्नुहोस्।" };
-          }
+          if (!term || term === text.trim()) return { status: "needs_search_term", message: language === "en" ? "Include a species name, or ask for the species catalogue status." : "प्रजातिको नाम लेख्नुहोस् वा प्रजाति सूचीको अवस्था सोध्नुहोस्।" };
           return searchMasterSpecies(pool, term, { limit: 20 });
         },
         roadmap: async () => buildProjectRoadmap(),

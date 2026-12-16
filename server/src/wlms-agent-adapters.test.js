@@ -42,3 +42,47 @@ test("DBA approval requests fail closed without a dedicated control pool", async
     /Dedicated DBA approval-control credentials are not configured/,
   );
 });
+
+test("Wildlife Knowledge Agent searches the existing master species catalogue read-only", async () => {
+  const statements = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql, values) {
+          statements.push({ sql, values });
+          if (sql.includes("SELECT id,")) return { rows: [{ id: "species-1", scientific_name: "Macaca mulatta", common_name_en: "Rhesus macaque", common_name_np: "रातो बाँदर", taxonomic_group: "Mammal", conservation_status: "", source: "WLMS", source_url: "", review_status: "unreviewed" }] };
+          return { rows: [] };
+        },
+        release() {},
+      };
+    },
+  };
+  const adapters = createWlmsAgentAdapters(pool);
+  const result = await adapters["wildlife-knowledge"]({
+    task: { requested_capability: "species_lookup", payload: { query: "rhesus macaque" } },
+  });
+  assert.equal(result.mode, "read_only");
+  assert.equal(result.results[0].scientificName, "Macaca mulatta");
+  assert.ok(statements.some((entry) => entry.sql.includes("SET TRANSACTION READ ONLY")));
+  assert.ok(!statements.some((entry) => /INSERT|UPDATE|DELETE|ALTER|DROP/i.test(entry.sql)));
+});
+
+test("Wildlife Knowledge Agent asks for a term instead of running a broad query", async () => {
+  const adapters = createWlmsAgentAdapters({});
+  const result = await adapters["wildlife-knowledge"]({ task: { requested_capability: "species_lookup", payload: {} } });
+  assert.equal(result.status, "needs_search_term");
+});
+
+test("Field Research Agent only summarizes published research and returns bounded fields", async () => {
+  let sql = "";
+  const pool = { async query(statement) {
+    sql = statement;
+    return { rows: [{ id: "study-1", data: { title: "Forest edge monitoring", abstract: "Published study", status: "published", internal_notes: "must not leak" }, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-02T00:00:00Z" }] };
+  } };
+  const adapters = createWlmsAgentAdapters(pool);
+  const result = await adapters["field-research"]({ task: { requested_capability: "research_summary" } });
+  assert.equal(result.mode, "read_only");
+  assert.match(sql, /data->>'status' = 'published'/);
+  assert.equal(result.studies[0].abstract, "Published study");
+  assert.equal(Object.hasOwn(result.studies[0], "internal_notes"), false);
+});
