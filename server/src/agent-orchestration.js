@@ -218,6 +218,7 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       // Persist it as blocked rather than reporting a successful task completion.
       const unavailableStatuses = new Set([
         "adapter_unavailable",
+        "model_inference_not_configured",
         "mesh_transport_not_integrated",
         "provider_not_connected",
         "security_agent_unavailable",
