@@ -121,7 +121,7 @@ function engineeringModelSettings() {
     const base = rawUrl.replace(/\/+$/, "");
     const endpoint = rawUrl.includes("/chat/completions") ? rawUrl : base.endsWith("/v1") ? base + "/chat/completions" : base + "/v1/chat/completions";
     const parsed = new URL(endpoint);
-    if (["https:", "http:"].includes(parsed.protocol) && !parsed.username && !parsed.password) url = parsed;
+    if (parsed.protocol === "https:" && !parsed.username && !parsed.password) url = parsed;
   } catch { /* Provider configuration is optional. */ }
   return { url, model, apiKey: String(process.env.ENGINEERING_LLM_API_KEY || ""), ready: Boolean(url && model && process.env.ENGINEERING_LLM_API_KEY) };
 }
@@ -489,7 +489,8 @@ app.post("/api/engineering/tasks/:id/security-review", { preHandler: requireAuth
   const prNumber = Number(match[1]);
   try {
     const pr = await githubEngineeringRequest("/repos/bikash-ananda/Nepal-Wild--Life--Management--System/pulls/" + prNumber, githubToken);
-    if (pr.base?.ref !== "main" || pr.head?.sha === task.base_commit || pr.state !== "open") {
+    const expectedHead = "wlms/engineering-" + String(task.id).replace(/-/g, "").slice(0, 12);
+    if (pr.base?.ref !== "main" || pr.head?.sha === task.base_commit || pr.state !== "open" || pr.head?.ref !== expectedHead || pr.head?.repo?.full_name !== "bikash-ananda/Nepal-Wild--Life--Management--System") {
       return reply.code(409).send({ error: "The pull request does not match the expected open main-branch review state." });
     }
     const files = await githubEngineeringRequest("/repos/bikash-ananda/Nepal-Wild--Life--Management--System/pulls/" + prNumber + "/files?per_page=30", githubToken);
@@ -529,9 +530,9 @@ app.post("/api/engineering/tasks/:id/security-review", { preHandler: requireAuth
       reviewed_head_sha: pr.head?.sha, verdict: result.verdict,
       summary: String(result.summary).slice(0, 4000),
       findings: result.findings.slice(0, 30).map((item) => ({
-        severity: ["critical", "high", "medium", "low"].includes(item.severity) ? item.severity : "medium",
-        file: String(item.file || "").slice(0, 240), issue: String(item.issue || "").slice(0, 2000),
-        recommendation: String(item.recommendation || "").slice(0, 2000),
+        severity: ["critical", "high", "medium", "low"].includes(item?.severity) ? item.severity : "medium",
+        file: String(item?.file || "").slice(0, 240), issue: String(item?.issue || "").slice(0, 2000),
+        recommendation: String(item?.recommendation || "").slice(0, 2000),
       })),
       tests: Array.isArray(result.tests) ? result.tests.slice(0, 20).map((item) => String(item).slice(0, 500)) : [],
       reviewed_at: new Date().toISOString(), merge_authorized: false, deployment_authorized: false,
