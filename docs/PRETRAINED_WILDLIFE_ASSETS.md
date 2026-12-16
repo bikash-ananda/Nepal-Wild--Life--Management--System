@@ -1,0 +1,75 @@
+# Pretrained wildlife models and public dataset catalogue
+
+This catalogue is the WLMS source of truth for reusable pretrained wildlife models and external datasets. It is deliberately metadata-first: **do not commit model weights, image archives, or bulk public datasets to Git or the VPS**. Fetch model artifacts into a controlled runtime cache only when approved; access public datasets from their host and download only a filtered subset when a permitted use case requires it.
+
+Last reviewed: 2026-12-16
+
+## Integration rules
+
+1. Reuse pretrained models for inference before considering any project-specific training.
+2. Keep model code, model weights, and dataset/image licenses as separate checks. A repository license does not automatically license its weights or training data.
+3. Do not assume a dataset is suitable for species classification because it contains wildlife images. Check task annotations (species labels, bounding boxes, keypoints), geography, camera type, and class coverage.
+4. Do not copy full datasets into this repository, PostgreSQL, or the production VPS. Store source URL, version, checksum, license, attribution, and retrieval date; keep large source files at their host.
+5. Every prediction remains a model prediction, not a verified observation. Existing WLMS human-review and provenance workflow remains authoritative.
+6. Do not activate alerts, deterrents, or animal-specific actions from an unvalidated model prediction.
+
+## Pretrained model catalogue
+
+| Asset | What it does | Availability / integration | WLMS decision |
+|---|---|---|---|
+| Google SpeciesNet | Camera-trap detector + species classifier ensemble; classifier covers 2,000+ labels and was trained on 65M+ geographically diverse camera-trap images. | Official code and automatic/direct weight download: https://github.com/google/cameratrapai | **Primary species-classification candidate.** Run on detector crops first; confirm exact model/weight terms and Nepal species label coverage. Do not interpret a high score as locally validated accuracy. |
+| Microsoft MegaDetector V6 | Detects animal, person, and vehicle regions; it does **not** identify animal species. | https://github.com/microsoft/MegaDetector ; PyTorch-Wildlife install and weights: https://pytorch-wildlife.readthedocs.io/ | **Use as animal-region gate / image filter.** Prefer a variant with a license compatible with WLMS; model variants have different licenses. |
+| DeepFaune Classifier | Species classifier for 34 classes, geographically focused on Europe. | Listed in MegaDetector model ecosystem; evaluate the model card and weight license before use. | **Not a Nepal default.** Only test if a target taxon is covered and local validation supports it. |
+| AddaxAI fine-tuned SpeciesNet variants | Regional fine-tunes (including Central India) are listed by SpeciesNet maintainers. | Links and status are listed in https://github.com/google/cameratrapai | **High-priority candidate to evaluate for Nepal-adjacent taxa**, but verify exact class list, release artifact, weight license, and provenance before adoption. |
+
+Official SpeciesNet documentation describes its classifier as trained on 65M+ camera-trap images and the ensemble as combining MegaDetector with a species classifier. MegaDetector documentation explicitly says it detects animals/people/vehicles rather than species. These are different stages, not interchangeable models.
+
+## Public dataset catalogue
+
+| Dataset | Published scale / coverage | Annotation and intended task | License / access notes | WLMS relevance |
+|---|---|---|---|---|
+| OpenMonkeyChallenge | 111,529 annotated primate images; 26 non-human primate species; train 66,917 / validation 22,306 / test 22,306. | 17 body landmarks per image; pose estimation / primate localization benchmark, not a ready-made Pokhara species classifier. | Download portal: https://competitions.codalab.org/competitions/34342 ; read the dataset terms and source restrictions before reuse. Do not assume a permissive commercial license. | **High-priority monkey research asset**, subject to terms review. Useful for primate appearance/pose; validate macaque species and field-camera domain gap. |
+| MacaquePose | Approximately 13,000 images in the research paper; download package reported as about 20 GB. | Manually annotated macaque images and landmarks; pose estimation. | https://www.pri.kyoto-u.ac.jp/datasets/macaquepose/index.html ; dataset README governs use. | Useful for macaque pose/localization experiments, but large and single-species. Do not download to production VPS. |
+| WCS Camera Traps (LILA BC) | Approximately 1.4M images, about 675 species, 12 countries; roughly 375,000 bounding-box annotations across about 300,000 images. | Camera-trap species/sequence labels and COCO Camera Traps boxes. | Community Data License Agreement (permissive variant); https://lila.science/datasets/wcscameratraps | Broad camera-trap benchmark. Inspect class list for primates and exact image counts before selecting a subset. |
+| Snapshot Serengeti (LILA BC) | Approximately 7.1M images from 2.65M sequences. | Camera-trap labels for African savanna wildlife. | Dataset page and license: https://lila.science/datasets | Useful general camera-trap benchmarking; geography differs substantially from Nepal. |
+| Snapshot Safari 2024 Expansion (LILA BC) | 4,029,374 images; 151 categories across 15 projects. | Camera-trap species labels and location IDs. | Community Data License Agreement (permissive variant); https://lila.science/datasets/snapshot-safari-2024-expansion/ | Useful broad benchmark; check each project's geography and taxon coverage before use. |
+| CamTrapAsia | 278,260 independent records of 371 vertebrate species from 239 tropical-Asia camera-trap studies, including Nepal and far-eastern India. | Standardized occurrence/camera-trap records and species traits; **not a bulk image-training dataset**. | Public data and paper: https://zenodo.org/records/10780971 ; cite the data paper. | **High relevance for Asian/Nepal species list, taxonomy, ecological context and validation planning**, not direct image training. |
+| GBIF Asia camera-trap vertebrate occurrences | Dataset reports 468 species across 14 Asian countries, including Nepal. | Occurrence records; not a ready-made labeled image archive. | CC0 1.0: https://www.gbif.org/dataset/84b5b072-2832-4c72-ad17-eb90bcb0c5ac | Useful for species/taxonomy and occurrence context; not direct visual training data. |
+| Jagdishpur, Kapilvastu small-mammal camera-trap records | 22 occurrence records. | Small-mammal camera-trap occurrence metadata, not a large image training set. | CC BY 4.0: https://cloud.gbif.org/asia/resource?r=cameratrap-smallmammals | Nepal-relevant reference data, but too small and not an image dataset for model training. |
+
+## Recommended WLMS adoption order
+
+### Phase A — reuse pretrained inference (no project training)
+- Keep the existing private SPARROW/MegaDetector animal gate.
+- Evaluate the already documented SpeciesNet adapter against the official SpeciesNet package and current weight release.
+- Register exact model ID, version, source, license, checksum, input/output schema, and runtime requirements.
+- Run a small, approved sample set in an isolated test environment; measure CPU/RAM, latency, per-species precision/recall, and unknown/abstain behavior.
+- Keep low-confidence, unsupported, or conflicting predictions in human review.
+
+### Phase B — use public datasets as references, not server payloads
+- Add CamTrapAsia and GBIF taxonomy/occurrence references to the species catalogue with provenance.
+- Review OpenMonkeyChallenge and MacaquePose terms and annotations before any subset is used.
+- Inspect LILA metadata/class lists first; download only a permitted, target-species subset to temporary research storage if needed.
+- Never mirror an entire multi-terabyte dataset to the VPS or commit image files to Git.
+
+### Phase C — local adaptation only if evidence requires it
+Do not schedule a new WLMS training run by default. First test pretrained models on a human-reviewed, camera-separated Pokhara holdout set. Consider fine-tuning only if documented failures show a material gap and the research lead approves the data, compute, license, and evaluation plan.
+
+## Existing WLMS implementation status (checked against main)
+
+- `docs/ai-engine.md` documents the private optional wildlife-ai service, the general animal detector, review records, and human verification.
+- `docs/AI_PIPELINE_ZERO_COST.md` documents the existing SPARROW/MegaDetector gate and SpeciesNet candidate.
+- `ai_pipeline/wildlife_ai/speciesnet_adapter.py` is the existing adapter seam (confirm its current code and tests before deployment).
+- The model-independent consensus package is not itself an inference server and does not download model weights.
+- Model weights are excluded from Git by design. Do not add binary weights or bulk dataset archives to this repository.
+
+## Source references
+
+- SpeciesNet: https://github.com/google/cameratrapai
+- MegaDetector V6: https://github.com/microsoft/MegaDetector
+- LILA BC catalogue: https://lila.science/datasets
+- OpenMonkeyChallenge paper: https://pmc.ncbi.nlm.nih.gov/articles/PMC10414782/
+- CamTrapAsia dataset: https://zenodo.org/records/10780971
+- GBIF Asia camera-trap dataset: https://www.gbif.org/dataset/84b5b072-2832-4c72-ad17-eb90bcb0c5ac
+
+Dataset counts are the publishers' reported totals, not counts independently downloaded or deduplicated by WLMS. Counts may include multiple frames from the same encounter and should not be added together.
