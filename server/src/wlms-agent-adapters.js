@@ -19,6 +19,17 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
       return { status: "unsupported_capability" };
     },
     "database-management": async ({ task }) => {
+      if (task.requested_capability === "database_health") {
+        if (!observerPool) throw Object.assign(new Error("Read-only DBA observer is not configured."), { code: "observer_unconfigured" });
+        return runReadOnlyDiagnostics(observerPool);
+      }
+      if (task.requested_capability === "data_quality") return runDataQualityChecks(pool);
+      if (task.requested_capability === "data_lifecycle") return inspectDataLifecycle(pool);
+      if (task.requested_capability === "master_species_lookup") return inspectMasterSpeciesCatalogue(pool);
+      if (task.requested_capability === "migration_status") {
+        const result = await pool.query("SELECT to_regclass('public.wlms_schema_migrations') IS NOT NULL AS versioned_migrations_available");
+        return { status: result.rows[0]?.versioned_migrations_available ? "versioned_migrations_available" : "not_configured", versionedMigrationsAvailable: Boolean(result.rows[0]?.versioned_migrations_available), note: "This task reports migration metadata only; it never applies migrations." };
+      }
       if (task.requested_capability === "dba_approval_request") {
         if (!controlPool) throw Object.assign(new Error("Dedicated DBA approval-control credentials are not configured."), { code: "dba_control_unconfigured" });
         const approval = await createDurableApproval(controlPool, {
