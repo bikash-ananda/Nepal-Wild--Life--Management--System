@@ -477,7 +477,7 @@ CREATE OR REPLACE FUNCTION public.wlms_record_dba_approval_decision(
 ) RETURNS text
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog
 AS $wlms$
 DECLARE
   v_approval public.dba_agent_approvals%ROWTYPE;
