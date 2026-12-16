@@ -136,6 +136,25 @@ jobs:
             echo "FAIL: control unexpectedly modified audit history"
             exit 1
           fi
+      - name: Backup and restore disposable staging database
+        run: |
+          pg_dump --format=custom --no-owner --no-acl --file=/tmp/wlms-staging.dump "$PGDATABASE"
+          createdb wlms_restore_test
+          pg_restore --no-owner --no-acl --dbname=wlms_restore_test /tmp/wlms-staging.dump
+          source_counts="$(psql -At -c "SELECT (SELECT count(*) FROM app_records)||':'||(SELECT count(*) FROM agent_tasks)||':'||(SELECT count(*) FROM dba_agent_approvals)||':'||(SELECT count(*) FROM dba_agent_approval_decisions)")"
+          restored_counts="$(psql -At -d wlms_restore_test -c "SELECT (SELECT count(*) FROM app_records)||':'||(SELECT count(*) FROM agent_tasks)||':'||(SELECT count(*) FROM dba_agent_approvals)||':'||(SELECT count(*) FROM dba_agent_approval_decisions)")"
+          test "$source_counts" = "$restored_counts"
+      - name: Verify DDL transaction rollback
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          CREATE TABLE public.wlms_rollback_probe(id integer);
+          ROLLBACK;
+          SQL
+          if psql -v ON_ERROR_STOP=1 -c "SELECT 1 FROM public.wlms_rollback_probe"; then
+            echo "FAIL: rolled-back DDL object still exists"
+            exit 1
+          fi
       - name: Verify no elevated role attributes
         run: |
           elevated="$(psql -At -c "SELECT count(*) FROM pg_roles WHERE rolname IN ('wlms_dba_observer_ro','wlms_dba_control_rw','wlms_observer_test','wlms_control_test') AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)")"
