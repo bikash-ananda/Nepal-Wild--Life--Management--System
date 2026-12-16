@@ -128,7 +128,7 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       if (!transitions[task.status]?.has(nextStatus)) throw Object.assign(new Error("Invalid task lifecycle transition."), { statusCode: 409 });
       if (new Date(task.deadline) <= new Date() && nextStatus !== "expired") throw Object.assign(new Error("Task deadline has expired."), { statusCode: 409 });
       const result = await client.query(
-        "UPDATE agent_tasks SET status=$2,updated_at=now(),started_at=CASE WHEN $2='running' THEN COALESCE(started_at,now()) ELSE started_at END,finished_at=CASE WHEN $2 IN ('succeeded','failed','cancelled','expired') THEN now() ELSE NULL END,result=CASE WHEN $2='succeeded' THEN $3::jsonb ELSE result END,error_code=CASE WHEN $2='failed' THEN $4 ELSE NULL END WHERE id=$1 RETURNING *",
+        "UPDATE agent_tasks SET status=$2,updated_at=now(),started_at=CASE WHEN $2='running' THEN COALESCE(started_at,now()) ELSE started_at END,finished_at=CASE WHEN $2 IN ('succeeded','failed','cancelled','expired') THEN now() ELSE NULL END,result=CASE WHEN $2 IN ('succeeded','blocked','waiting_human') AND $3 IS NOT NULL THEN $3::jsonb ELSE result END,error_code=CASE WHEN $2 IN ('failed','blocked') THEN $4 ELSE NULL END WHERE id=$1 RETURNING *",
         [taskId,nextStatus,safeJson(details.result),details.errorCode || null]
       );
       await event(client,taskId,"task.status_changed",actor,task.status,nextStatus,{...details,result:undefined});
