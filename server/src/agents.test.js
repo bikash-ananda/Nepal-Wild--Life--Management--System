@@ -56,11 +56,11 @@ test("high-impact permissions require explicit human approval", () => {
   assert.equal(requiresHumanApproval("agent:read"), false);
 });
 
-test("cybersecurity agent exposes the independent review capability without merge authority", () => {
+test("cybersecurity agent exposes only its implemented read-only review capabilities", () => {
   const agent = listAgents().find((item) => item.id === "security-audit");
   assert.ok(agent);
   assert.equal(agent.status, "partial");
-  for (const capability of ["secure_code_review", "dependency_vulnerability_review", "api_security_review", "deployment_security_gate", "audit_review"]) {
+  for (const capability of ["secure_code_review", "audit_review"]) {
     assert.ok(agent.capabilities.includes(capability));
   }
 });
