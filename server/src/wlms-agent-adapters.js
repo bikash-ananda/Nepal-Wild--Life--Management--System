@@ -7,6 +7,26 @@ import { inspectMasterSpeciesCatalogue, searchMasterSpecies } from "./master-dat
 import { createDurableApproval } from "./dba-approval-store.js";
 import { listAgents } from "./agents.js";
 
+const SAFE_SUMMARY_FIELDS = ["status", "severity", "priority", "species_name", "common_name", "scientific_name", "observation_type", "reported_at", "created_at", "updated_at", "last_seen_at", "last_reading_at", "battery_level", "signal_strength", "temperature", "humidity", "soil_moisture", "device_type", "name", "site_id", "site_name", "review_status", "response_status"];
+function safeRecord(row) {
+  const data = row.data && typeof row.data === "object" && !Array.isArray(row.data) ? row.data : {};
+  const result = { id: String(row.id), entity: String(row.entity), createdAt: row.created_at };
+  for (const key of SAFE_SUMMARY_FIELDS) {
+    const value = data[key];
+    if (value !== undefined && value !== null && ["string", "number", "boolean"].includes(typeof value)) result[key] = typeof value === "string" ? value.slice(0, 240) : value;
+  }
+  return result;
+}
+async function readScopedRecords(pool, entityNames, task, limit = 50) {
+  const siteId = task.site_id ? String(task.site_id) : null;
+  const result = await pool.query(
+    "SELECT entity,id,data,created_at FROM app_records WHERE entity = ANY($1::text[]) AND ($2::text IS NULL OR data->>'site_id' = $2) ORDER BY created_at DESC LIMIT $3",
+    [entityNames, siteId, Math.min(100, Math.max(1, limit))]
+  );
+  return result.rows.map(safeRecord);
+}
+
+
 function speciesTerm(message) {
   return String(message || "").replace(/.*?(?:master data|master species|species search|taxonomy search|प्रजाति खोज|प्रजातिको विवरण|वैज्ञानिक नाम|मास्टर डाटा)\s*/i, "").trim();
 }
@@ -37,6 +57,42 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
       const query = String(task.payload?.query || task.payload?.term || "").trim();
       if (!query) return { status: "needs_search_term", message: "Provide a species name in Nepali or English, or its scientific name." };
       return searchMasterSpecies(pool, query, { limit: 20 });
+    },
+    "conflict-analysis": async ({ task }) => {
+      if (!["conflict_summary", "risk_triage"].includes(task.requested_capability)) return { status: "unsupported_capability" };
+      const records = await readScopedRecords(pool, ["HwcCase", "Incident", "WildlifeObservation"], task, 50);
+      const open = records.filter((item) => !["closed", "resolved", "verified_closed"].includes(String(item.status || "").toLowerCase()));
+      return { mode: "read_only", siteId: task.site_id || null, totalRecords: records.length, openOrUnresolved: open.length, cases: open.slice(0, 25), limitations: ["This is a bounded summary of stored records, not a predictive risk score.", "No response, deterrent, or notification action is triggered."] };
+    },
+    "emergency-response": async ({ task }) => {
+      if (!["sos_triage", "response_coordination"].includes(task.requested_capability)) return { status: "unsupported_capability" };
+      const records = await readScopedRecords(pool, ["Incident", "HwcCase", "ResponseAction"], task, 50);
+      const urgent = records.filter((item) => ["critical", "high", "urgent", "emergency", "open", "pending"].includes(String(item.priority || item.severity || item.status || "").toLowerCase()));
+      return { mode: "triage_draft_only", siteId: task.site_id || null, urgentCount: urgent.length, cases: urgent.slice(0, 20), dispatchSent: false, limitations: ["No call, SMS, WhatsApp, SOS dispatch, or responder assignment is performed by this adapter.", "A human operator must verify the incident and initiate response."] };
+    },
+    "sensor-iot": async ({ task }) => {
+      if (!["device_health", "telemetry_summary"].includes(task.requested_capability)) return { status: "unsupported_capability" };
+      const records = await readScopedRecords(pool, ["Sensor", "Device", "EdgeDevice", "Camera"], task, 100);
+      return { mode: "inventory_and_recorded_metadata_only", siteId: task.site_id || null, count: records.length, devices: records, liveTelemetryConnected: false, actuationEnabled: false, limitations: ["Only stored device inventory/metadata is read; live ESP32 telemetry ingestion is not established by this adapter.", "No relay, siren, light, or other physical device is controlled."] };
+    },
+    "mesh-network": async ({ task }) => {
+      if (!["mesh_status", "sync_queue"].includes(task.requested_capability)) return { status: "unsupported_capability" };
+      return { status: "mesh_transport_not_integrated", mode: "honest_unavailable", queueAvailable: false, serverSyncAvailable: false, limitation: "The Android peer-to-peer transport and durable encrypted sync queue must be implemented and tested on physical devices before status can be reported." };
+    },
+    "report-analytics": async ({ task }) => {
+      if (!["report_draft", "trend_summary"].includes(task.requested_capability)) return { status: "unsupported_capability" };
+      const records = await readScopedRecords(pool, ["WildlifeObservation", "HwcCase", "Incident", "ResearchStudy", "Alert"], task, 100);
+      const counts = records.reduce((acc, item) => { acc[item.entity] = (acc[item.entity] || 0) + 1; return acc; }, {});
+      return { mode: "bounded_recent_record_summary", siteId: task.site_id || null, sampledRecords: records.length, countsByEntity: counts, records: records.slice(0, 30), limitations: ["Counts reflect only the most recent bounded sample, not full historical totals.", "No sensitive contact details or media content are included."] };
+    },
+    "communications": async ({ task }) => {
+      if (task.requested_capability === "message_draft") {
+        const text = String(task.payload?.message || task.payload?.draft || "").trim().slice(0, 1200);
+        if (!text) return { status: "needs_message", message: "Provide the text or alert details to prepare a draft." };
+        return { status: "draft_ready", channel: String(task.payload?.channel || "unspecified").slice(0, 30), message: text, sent: false, approvalRequired: true };
+      }
+      if (task.requested_capability === "delivery_status") return { status: "provider_not_connected", sent: false, limitation: "No live phone-call or WhatsApp provider delivery is enabled." };
+      return { status: "unsupported_capability" };
     },
     "security-audit": async ({ task }) => {
       if (!["secure_code_review", "audit_review"].includes(task.requested_capability)) return { status: "unsupported_capability" };
