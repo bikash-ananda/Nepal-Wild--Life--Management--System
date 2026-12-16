@@ -196,6 +196,20 @@ export const api = {
     }),
   },
 
+  agents: {
+    registry: () => request("/api/agents"),
+    tasks: (filters = {}) => request(`/api/admin/agent-tasks${queryString(filters)}`),
+    createTask: (payload) => request("/api/admin/agent-tasks", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+    executeTask: (id) => request(`/api/admin/agent-tasks/${encodeURIComponent(id)}/execute`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+    getTask: (id) => request(`/api/admin/agent-tasks/${encodeURIComponent(id)}`),
+  },
+
   whatsappAgent: {
     get: () => request("/api/admin/whatsapp-agent"),
     update: (settings) => request("/api/admin/whatsapp-agent", {
