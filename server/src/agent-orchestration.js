@@ -307,11 +307,30 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
     return { updated: updated.length, taskIds: updated };
   }
 
+  async function listTasks({ agentId = null, status = null, siteId = null, limit = 50 } = {}) {
+    if (agentId !== null && !registry.has(String(agentId))) throw Object.assign(new Error("Unknown agent filter."), { statusCode: 400 });
+    if (status !== null && !statuses.has(String(status))) throw Object.assign(new Error("Unknown task status filter."), { statusCode: 400 });
+    const boundedLimit = Math.max(1, Math.min(100, Number.isInteger(Number(limit)) ? Number(limit) : 50));
+    const result = await pool.query(
+      `SELECT id,correlation_id,parent_task_id,requested_capability,assigned_agent_id,
+              requester_type,site_id,purpose,language,status,attempt,created_at,updated_at,
+              started_at,finished_at,result,error_code
+       FROM agent_tasks
+       WHERE ($1::text IS NULL OR assigned_agent_id=$1)
+         AND ($2::text IS NULL OR status=$2)
+         AND ($3::text IS NULL OR site_id=$3)
+       ORDER BY created_at DESC
+       LIMIT $4`,
+      [agentId, status, siteId ? String(siteId) : null, boundedLimit]
+    );
+    return result.rows;
+  }
+
   async function getTask(taskId) {
     const task = await pool.query("SELECT * FROM agent_tasks WHERE id=$1",[taskId]);
     if (!task.rowCount) return null;
     const events = await pool.query("SELECT event_type,actor_type,from_status,to_status,details,created_at FROM agent_task_events WHERE task_id=$1 ORDER BY created_at,id",[taskId]);
     return {...task.rows[0],events:events.rows};
   }
-  return { createTask, transition, handoff, execute, getTask, recordHumanReviewOutcome };
+  return { createTask, transition, handoff, execute, getTask, listTasks, recordHumanReviewOutcome };
 }
