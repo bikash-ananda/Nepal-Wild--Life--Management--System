@@ -56,7 +56,7 @@ test("cybersecurity agent exposes the independent review capability without merg
   const agent = listAgents().find((item) => item.id === "security-audit");
   assert.ok(agent);
   assert.equal(agent.status, "partial");
-  for (const capability of ["secure_code_review", "dependency_vulnerability_review", "api_security_review", "deployment_security_gate"]) {
+  for (const capability of ["secure_code_review", "dependency_vulnerability_review", "api_security_review", "deployment_security_gate", "audit_review"]) {
     assert.ok(agent.capabilities.includes(capability));
   }
 });
