@@ -55,7 +55,7 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
     if (!["user","agent","system"].includes(requesterType)) throw Object.assign(new Error("Server actor context is required."), { statusCode: 401 });
     const requesterId = requesterType === "user" ? actor.id : null;
     if (requesterType === "user" && !requesterId) throw Object.assign(new Error("Authenticated user identity is required."), { statusCode: 401 });
-    let permissionContext = { actorType: requesterType, role: requesterType, siteIds: [] };
+    let permissionContext = [{ actorType: requesterType, role: requesterType, siteIds: [] }];
     let effectiveSiteId = input.siteId ? String(input.siteId) : null;
     if (requesterType === "user") {
       const identity = await pool.query("SELECT role,site_ids,status FROM app_users WHERE id=$1", [requesterId]);
@@ -72,7 +72,7 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       } else if (!["admin","researcher"].includes(role) && siteIds.length === 1) {
         effectiveSiteId = siteIds[0];
       }
-      permissionContext = { actorType: "user", role, siteIds };
+      permissionContext = [{ actorType: "user", role, siteIds }];
     }
     const idempotencyKey = String(input.idempotencyKey || "");
     if (idempotencyKey.length < 8 || idempotencyKey.length > 180) throw Object.assign(new Error("A valid idempotency key is required."), { statusCode: 400 });
