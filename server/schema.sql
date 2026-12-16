@@ -467,6 +467,75 @@ CREATE INDEX IF NOT EXISTS dba_agent_approval_decisions_approval_idx
 
 
 
+-- Approval state is changed only through this SECURITY DEFINER function.
+-- The DBA control role receives EXECUTE, never direct UPDATE on approval status.
+CREATE OR REPLACE FUNCTION public.wlms_record_dba_approval_decision(
+  p_approval_id uuid,
+  p_approver_id uuid,
+  p_decision text,
+  p_payload_sha256 text
+) RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $
+DECLARE
+  v_approval public.dba_agent_approvals%ROWTYPE;
+  v_approved_count integer;
+  v_required integer;
+  v_status text;
+BEGIN
+  IF p_decision NOT IN ('approve', 'reject') THEN
+    RAISE EXCEPTION 'Decision must be approve or reject.';
+  END IF;
+  SELECT * INTO v_approval
+  FROM public.dba_agent_approvals
+  WHERE id = p_approval_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Approval request was not found.'; END IF;
+  IF v_approval.status <> 'pending' THEN RAISE EXCEPTION 'Approval request is not pending.'; END IF;
+  IF v_approval.expires_at <= now() THEN
+    UPDATE public.dba_agent_approvals SET status='expired' WHERE id=p_approval_id;
+    INSERT INTO public.dba_agent_audit(approval_id,event_type,actor_type,actor_id,details)
+    VALUES(p_approval_id,'approval.expired','system',NULL,jsonb_build_object('reason','expired_at_decision'));
+    RETURN 'expired';
+  END IF;
+  IF v_approval.requested_by = p_approver_id THEN RAISE EXCEPTION 'Requester cannot approve their own action.'; END IF;
+  IF p_payload_sha256 IS DISTINCT FROM v_approval.action_plan_sha256 THEN
+    RAISE EXCEPTION 'Approval payload does not match the requested action.';
+  END IF;
+  INSERT INTO public.dba_agent_approval_decisions(approval_id,approver_id,decision,payload_sha256)
+  VALUES(p_approval_id,p_approver_id,p_decision,p_payload_sha256);
+  IF p_decision = 'reject' THEN
+    v_status := 'rejected';
+    UPDATE public.dba_agent_approvals
+      SET status=v_status, reviewed_by=p_approver_id, reviewed_at=now()
+      WHERE id=p_approval_id;
+  ELSE
+    SELECT count(DISTINCT approver_id)::integer INTO v_approved_count
+    FROM public.dba_agent_approval_decisions
+    WHERE approval_id=p_approval_id AND decision='approve';
+    v_required := COALESCE(
+      NULLIF(v_approval.action_plan->>'requiredApprovers','')::integer,
+      CASE WHEN v_approval.risk_level IN ('high','critical') THEN 2 ELSE 1 END
+    );
+    IF v_approved_count >= v_required THEN
+      v_status := 'approved';
+      UPDATE public.dba_agent_approvals
+        SET status=v_status, reviewed_by=p_approver_id, reviewed_at=now()
+        WHERE id=p_approval_id;
+    ELSE
+      v_status := 'pending';
+    END IF;
+  END IF;
+  INSERT INTO public.dba_agent_audit(approval_id,event_type,actor_type,actor_id,details)
+  VALUES(p_approval_id,'approval.decision','user',p_approver_id,
+    jsonb_build_object('decision',p_decision,'status',v_status,'payload_sha256',p_payload_sha256));
+  RETURN v_status;
+END;
+$;
+REVOKE ALL ON FUNCTION public.wlms_record_dba_approval_decision(uuid,uuid,text,text) FROM PUBLIC;
+
 -- Aggregate-only observer view; raw wildlife records remain ungranted.
 -- Expose only aggregate coordinate-quality metrics to the DBA observer.
 -- The view executes with its owner privileges; the observer cannot read app_records.
