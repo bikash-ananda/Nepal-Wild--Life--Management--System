@@ -146,7 +146,22 @@ export default function SoftwareEngineering() {
           <p className="mt-2 text-sm text-slate-600"><strong>Tests:</strong> {task.test_plan}</p>
           {task.approval_expires_at && <p className="mt-2 text-xs text-slate-500">Approval expires: {new Date(task.approval_expires_at).toLocaleString()}</p>}
           {task.status === "proposed" && <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4"><button disabled={busyId === task.id} onClick={() => decide(task, "approve")} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><CheckCircle2 className="h-4 w-4" /> Approve exact scope</button><button disabled={busyId === task.id} onClick={() => decide(task, "reject")} className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50"><XCircle className="h-4 w-4" /> Reject</button></div>}
-          {task.status === "approved" && <p className="mt-4 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">Approval recorded. Execution has not started.</p>}
+          {task.status === "approved" && <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-blue-50 p-3">
+            <p className="text-sm text-blue-800">Approval recorded. You may request a draft pull request; nothing will be merged or deployed.</p>
+            <button disabled={busyId === task.id || !agentStatus?.code_execution_enabled} onClick={async () => {
+              if (!window.confirm("Generate code only within the approved file scope and create a draft GitHub pull request? It will not merge or deploy.")) return;
+              setBusyId(task.id); setError(""); setNotice("");
+              try {
+                const result = await api.engineering.executeTask(task.id);
+                setNotice("Draft pull request created: " + result.pull_request);
+                await loadTasks();
+              } catch (err) { setError(err.message || "Approved implementation could not be generated."); }
+              finally { setBusyId(""); }
+            }} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><Code2 className="h-4 w-4" /> Generate draft pull request</button>
+            {!agentStatus?.code_execution_enabled && <span className="text-xs text-blue-800">Configure the AI provider and fine-grained GitHub token to enable this action.</span>}
+          </div>}
+          {task.status === "security_review" && <p className="mt-4 rounded-lg bg-violet-50 p-3 text-sm text-violet-800">Draft pull request created. CI and independent cybersecurity review are required before merge.</p>}
+          {task.status === "blocked" && <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">Execution was blocked. Review the task decision note and create a new proposal if the scope needs to change.</p>}
         </article>)}
       </div>}
     </div>
