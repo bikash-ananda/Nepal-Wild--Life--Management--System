@@ -13,7 +13,7 @@ test("software engineering agent is registered as the lead full-stack specialist
   const agent = listAgents().find((item) => item.id === "software-engineering");
   assert.ok(agent);
   assert.equal(agent.status, "partial");
-  for (const capability of ["project_architecture_audit", "fullstack_development", "test_planning", "release_and_rollback_planning"]) {
+  for (const capability of ["project_architecture_audit", "technology_market_research", "technology_evaluation", "fullstack_development", "approved_code_implementation", "security_review_coordination", "test_planning", "release_and_rollback_planning"]) {
     assert.ok(agent.capabilities.includes(capability));
   }
 });
@@ -50,4 +50,13 @@ test("high-impact permissions require explicit human approval", () => {
   assert.equal(requiresHumanApproval("device:control"), true);
   assert.equal(requiresHumanApproval("deterrent:activate"), true);
   assert.equal(requiresHumanApproval("agent:read"), false);
+});
+
+test("cybersecurity agent remains explicitly planned and covers defensive review", () => {
+  const agent = listAgents().find((item) => item.id === "security-audit");
+  assert.ok(agent);
+  assert.equal(agent.status, "planned");
+  for (const capability of ["secure_code_review", "dependency_vulnerability_review", "api_security_review", "deployment_security_gate"]) {
+    assert.ok(agent.capabilities.includes(capability));
+  }
 });
