@@ -127,8 +127,14 @@ function engineeringModelSettings() {
 async function fetchEngineeringRepositoryContext() {
   const root = "https://api.github.com/repos/bikash-ananda/Nepal-Wild--Life--Management--System";
   const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "WLMS-Engineering-Agent" };
-  const treeResponse = await fetch(root + "/git/trees/main?recursive=1", { headers, signal: AbortSignal.timeout(12000) });
-  if (!treeResponse.ok) throw new Error("WLMS GitHub repository could not be read.");
+  const commitResponse = await fetch(root + "/commits/main", { headers, signal: AbortSignal.timeout(12000) });
+  if (!commitResponse.ok) throw new Error("WLMS GitHub repository could not be read.");
+  const commit = await commitResponse.json();
+  const commitSha = String(commit.sha || "");
+  const treeSha = String(commit.commit?.tree?.sha || "");
+  if (!/^[a-f0-9]{40}$/i.test(commitSha) || !/^[a-f0-9]{40}$/i.test(treeSha)) throw new Error("WLMS main branch metadata is invalid.");
+  const treeResponse = await fetch(root + "/git/trees/" + treeSha + "?recursive=1", { headers, signal: AbortSignal.timeout(12000) });
+  if (!treeResponse.ok) throw new Error("WLMS repository tree could not be read.");
   const tree = await treeResponse.json();
   const entries = Array.isArray(tree.tree) ? tree.tree : [];
   const paths = entries.filter((item) => item.type === "blob").map((item) => item.path).filter((path) =>
@@ -150,7 +156,7 @@ async function fetchEngineeringRepositoryContext() {
     if (!response.ok) return { path, content: "[Could not retrieve this file]" };
     return { path, content: (await response.text()).slice(0, 14000) };
   }));
-  return { commit: tree.sha || "", paths, documents };
+  return { commit: commitSha, paths, documents };
 }
 
 app.get("/api/engineering/status", { preHandler: requireAuth }, async (request, reply) => {
