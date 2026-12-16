@@ -24,45 +24,226 @@ export const AGENT_REGISTRY = Object.freeze([
 ]);
 
 const ROUTES = Object.freeze([
-  { agent_id: "software-engineering", patterns: [/(?:\b(software|develop|development|developer|engineer|engineering|full.?stack|frontend|backend|api|bug|debug|code|coding|refactor|feature|module|architecture|deploy|deployment|release|test|testing|update|upgrade|github|repository|repo)\b|सफ्टवेयर|विकास|प्रोग्रामिङ|कोड|इन्जिनियर|अपडेट|त्रुटि|बग|मोड्युल|प्रणाली विकास)/i], reason: "software_engineering" },
-  { agent_id: "wildlife-recognition", patterns: [/(?:\b(photo|image|picture|camera|cctv)\b|वन्यजन्तु पहिचान|फोटो|तस्बिर|क्यामेरा)/i], reason: "wildlife_image_or_camera" },
-  { agent_id: "wildlife-knowledge", patterns: [/\b(species|animal|habitat|biodiversity|प्रजाति|बासस्थान|जैविक विविधता)\b/i], reason: "wildlife_knowledge" },
-  { agent_id: "conflict-analysis", patterns: [/\b(conflict|crop|damage|risk|raid|क्षति|बाली|जोखिम|द्वन्द्व)\b/i], reason: "human_wildlife_conflict" },
-  { agent_id: "emergency-response", patterns: [/\b(sos|emergency|urgent|rescue|आपत्कालीन|उद्धार|आपत)\b/i], reason: "emergency" },
-  { agent_id: "communications", patterns: [/\b(call|whatsapp|sms|notify|message|फोन|सूचना|सन्देश)\b/i], reason: "communications" },
-  { agent_id: "field-research", patterns: [/\b(research|study|field|observation|survey|अनुसन्धान|अध्ययन|अवलोकन)\b/i], reason: "field_research" },
-  { agent_id: "sensor-iot", patterns: [/\b(sensor|esp32|device|telemetry|relay|सेन्सर|उपकरण)\b/i], reason: "sensor_iot" },
-  { agent_id: "database-management", patterns: [/\b(database|postgres|sql|migration|डेटाबेस|डाटाबेस)\b/i], reason: "database_management" },
-  { agent_id: "mesh-network", patterns: [/\b(mesh|offline network|peer.to.peer|मेश|अफलाइन नेटवर्क)\b/i], reason: "mesh_network" },
-  { agent_id: "report-analytics", patterns: [/\b(report|analytics|statistics|dashboard|प्रतिवेदन|विश्लेषण|तथ्याङ्क)\b/i], reason: "report_analytics" },
-  { agent_id: "security-audit", patterns: [/\b(security|permission|audit|access|सुरक्षा|अनुमति|अडिट)\b/i], reason: "security_audit" },
+  { agent_id: "software-engineering", patterns: [/\b(software|develop|development|developer|engineer|engineering|full.?stack|frontend|backend|api|bug|debug|code|coding|refactor|feature|module|architecture|deploy|deployment|release|test|testing|update|upgrade|github|repository|repo)\b/i], reason: "software_engineering" },
+  { agent_id: "wildlife-recognition", patterns: [/\b(photo|image|picture|camera|cctv)\b/i], reason: "wildlife_image_or_camera" },
+  { agent_id: "wildlife-knowledge", patterns: [/\b(species|animal|habitat|biodiversity)\b/i], reason: "wildlife_knowledge" },
+  { agent_id: "conflict-analysis", patterns: [/\b(conflict|crop|damage|risk|raid)\b/i], reason: "human_wildlife_conflict" },
+  { agent_id: "emergency-response", patterns: [/\b(sos|emergency|urgent|rescue)\b/i], reason: "emergency" },
+  { agent_id: "communications", patterns: [/\b(call|whatsapp|sms|notify|message)\b/i], reason: "communications" },
+  { agent_id: "field-research", patterns: [/\b(research|study|field|observation|survey)\b/i], reason: "field_research" },
+  { agent_id: "sensor-iot", patterns: [/\b(sensor|esp32|device|telemetry|relay)\b/i], reason: "sensor_iot" },
+  { agent_id: "database-management", patterns: [/\b(database|postgres|sql|migration)\b/i], reason: "database_management" },
+  { agent_id: "mesh-network", patterns: [/\b(mesh|offline network|peer.to.peer)\b/i], reason: "mesh_network" },
+  { agent_id: "report-analytics", patterns: [/\b(report|analytics|statistics|dashboard)\b/i], reason: "report_analytics" },
+  { agent_id: "security-audit", patterns: [/\b(security|permission|audit|access)\b/i], reason: "security_audit" },
+]);
+
+// JavaScript \b is ASCII-oriented and unreliable around Devanagari text.
+const NEPALI_ROUTES = Object.freeze([
+  { agent_id: "software-engineering", pattern: /सफ्टवेयर|विकास|प्रोग्रामिङ|कोड|इन्जिनियर|अपडेट|त्रुटि|बग|मोड्युल|प्रणाली विकास/i, reason: "software_engineering" },
+  { agent_id: "wildlife-recognition", pattern: /वन्यजन्तु पहिचान|फोटो|तस्बिर|क्यामेरा/i, reason: "wildlife_image_or_camera" },
+  { agent_id: "wildlife-knowledge", pattern: /प्रजाति|बासस्थान|जैविक विविधता|जनावर/i, reason: "wildlife_knowledge" },
+  { agent_id: "conflict-analysis", pattern: /क्षति|बाली|जोखिम|द्वन्द्व/i, reason: "human_wildlife_conflict" },
+  { agent_id: "emergency-response", pattern: /आपत्कालीन|उद्धार|आपत/i, reason: "emergency" },
+  { agent_id: "communications", pattern: /फोन|सूचना|सन्देश/i, reason: "communications" },
+  { agent_id: "field-research", pattern: /अनुसन्धान|अध्ययन|अवलोकन/i, reason: "field_research" },
+  { agent_id: "sensor-iot", pattern: /सेन्सर|उपकरण/i, reason: "sensor_iot" },
+  { agent_id: "database-management", pattern: /डेटाबेस|डाटाबेस/i, reason: "database_management" },
+  { agent_id: "mesh-network", pattern: /मेश|अफलाइन नेटवर्क/i, reason: "mesh_network" },
+  { agent_id: "report-analytics", pattern: /प्रतिवेदन|विश्लेषण|तथ्याङ्क/i, reason: "report_analytics" },
+  { agent_id: "security-audit", pattern: /सुरक्षा|अनुमति|अडिट/i, reason: "security_audit" },
 ]);
 
 const APPROVAL_REQUIRED = new Set([
-  "notification:send_approved",
-  "incident:close",
-  "model:activate",
-  "database:write",
-  "device:control",
-  "deterrent:activate",
+  "notification:send_approved", "incident:close", "model:activate",
+  "database:write", "database:migrate", "device:control",
+  "deterrent:activate", "deployment:production", "public:release",
 ]);
 
+export const TASK_STATUSES = Object.freeze([
+  "queued", "assigned", "running", "waiting_human", "succeeded", "failed", "cancelled", "expired",
+]);
+const TERMINAL = new Set(["succeeded", "failed", "cancelled", "expired"]);
+const TRANSITIONS = Object.freeze({
+  queued: new Set(["assigned", "cancelled", "expired", "failed"]),
+  assigned: new Set(["running", "queued", "cancelled", "expired", "failed"]),
+  running: new Set(["waiting_human", "succeeded", "failed", "cancelled", "expired"]),
+  waiting_human: new Set(["queued", "succeeded", "failed", "cancelled", "expired"]),
+  succeeded: new Set(), failed: new Set(), cancelled: new Set(), expired: new Set(),
+});
+
+const cleanString = (value, name, max = 200) => {
+  if (typeof value !== "string" || !value.trim() || value.length > max) {
+    throw new TypeError(`${name} must be a non-empty string of at most ${max} characters`);
+  }
+  return value.trim();
+};
+function canonicalize(value) {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonicalize(value[key])]));
+  }
+  return value;
+}
+export function stableScopeHash(scope) {
+  // Deterministic scope binding only; not a cryptographic signature.
+  return JSON.stringify(canonicalize(scope));
+}
 export function listAgents() {
   return AGENT_REGISTRY.map((agent) => ({ ...agent, capabilities: [...agent.capabilities], permissions: [...agent.permissions] }));
 }
-
 export function routeAgentRequest(input) {
   const text = String(input ?? "").trim().slice(0, 2000);
-  if (!text) return { agent_id: "orchestrator", reason: "empty_request", requires_human_approval: false };
-  const match = ROUTES.find((route) => route.patterns.some((pattern) => pattern.test(text)));
+  if (!text) return { agent_id: "orchestrator", reason: "empty_request", requires_human_approval: false, execution: "not_started" };
+  const match = NEPALI_ROUTES.find((route) => route.pattern.test(text))
+    || ROUTES.find((route) => route.patterns.some((pattern) => pattern.test(text)));
+  return { agent_id: match?.agent_id || "orchestrator", reason: match?.reason || "general_or_unclassified", requires_human_approval: false, execution: "not_started" };
+}
+export function requiresHumanApproval(permission) {
+  return APPROVAL_REQUIRED.has(String(permission || ""));
+}
+export function resolveCapability(capability, agents = AGENT_REGISTRY) {
+  const requested = cleanString(capability, "requested_capability", 120);
+  const matches = agents.filter((agent) => agent.capabilities.includes(requested));
+  if (!matches.length) return { supported: false, status: "unsupported", capability: requested, agent: null };
+  if (matches.length > 1) return { supported: false, status: "ambiguous", capability: requested, agent: null };
+  const agent = matches[0];
   return {
-    agent_id: match?.agent_id || "orchestrator",
-    reason: match?.reason || "general_or_unclassified",
-    requires_human_approval: false,
-    execution: "not_started",
+    supported: true,
+    status: agent.status === "planned" || agent.status === "disabled" ? "unavailable" : "available",
+    capability: requested,
+    agent: { id: agent.id, status: agent.status, permissions: [...agent.permissions] },
   };
 }
 
-export function requiresHumanApproval(permission) {
-  return APPROVAL_REQUIRED.has(String(permission || ""));
+/**
+ * Requester identity and grants must come from authenticated server context.
+ * Client-supplied requester and permission_context fields are never trusted.
+ */
+export function createTaskEnvelope(input, authority, { now = Date.now, maxDeadlineMs = 86400000 } = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("task input must be an object");
+  if (!authority || typeof authority !== "object") throw new TypeError("trusted authority context is required");
+  const requester = authority.requester;
+  if (!requester || !["user", "agent", "system"].includes(requester.type)) throw new TypeError("trusted requester type is invalid");
+  const trustedRequester = { type: requester.type, id: cleanString(requester.id, "requester.id", 160) };
+  const permissions = Array.isArray(authority.permissions) ? authority.permissions : [];
+  if (permissions.some((p) => typeof p !== "string" || p.length > 120)) throw new TypeError("trusted permissions are invalid");
+  const requested_capability = cleanString(input.requested_capability, "requested_capability", 120);
+  const idempotency_key = cleanString(input.idempotency_key, "idempotency_key", 160);
+  if (!/^[A-Za-z0-9._:-]+$/.test(idempotency_key)) throw new TypeError("idempotency_key contains unsupported characters");
+  const deadlineMs = Date.parse(input.deadline);
+  const current = Number(now());
+  if (!Number.isFinite(deadlineMs) || deadlineMs <= current || deadlineMs > current + maxDeadlineMs) {
+    throw new RangeError("deadline must be in the future and within the allowed task window");
+  }
+  const refs = input.input_refs ?? [];
+  if (!Array.isArray(refs) || refs.length > 20) throw new TypeError("input_refs must contain at most 20 references");
+  const input_refs = refs.map((ref) => {
+    if (!ref || typeof ref !== "object") throw new TypeError("each input reference must be an object");
+    return { type: cleanString(ref.type, "input_ref.type", 60), id: cleanString(ref.id, "input_ref.id", 200) };
+  });
+  if (!input.scope || typeof input.scope !== "object" || Array.isArray(input.scope)) throw new TypeError("scope must be an object");
+  if (Object.keys(input.scope).some((key) => !["site_id", "purpose"].includes(key))) throw new TypeError("scope contains unsupported fields");
+  const scope = {
+    ...(input.scope.site_id ? { site_id: cleanString(input.scope.site_id, "scope.site_id", 160) } : {}),
+    purpose: cleanString(input.scope.purpose, "scope.purpose", 120),
+  };
+  const parent_task_id = input.parent_task_id == null ? null : cleanString(input.parent_task_id, "parent_task_id", 80);
+  if (parent_task_id && !/^[0-9a-f-]{36}$/i.test(parent_task_id)) throw new TypeError("parent_task_id must be a UUID");
+  const language = input.language === "ne" ? "ne" : "en";
+  const timestamp = new Date(current).toISOString();
+  return {
+    task_id: randomUUID(),
+    correlation_id: input.correlation_id ? cleanString(input.correlation_id, "correlation_id", 80) : randomUUID(),
+    parent_task_id, requested_capability, requester: trustedRequester, input_refs, scope,
+    permission_context: { grants: [...new Set(permissions)] }, language, idempotency_key,
+    deadline: new Date(deadlineMs).toISOString(), status: "queued", attempt: 0,
+    created_at: timestamp, updated_at: timestamp,
+  };
+}
+
+export function authorizeHandoff(task, { agents = AGENT_REGISTRY, capabilityPolicies = {}, approval = null, now = Date.now } = {}) {
+  if (!task || typeof task !== "object" || !task.task_id) return { allowed: false, reason: "invalid_task" };
+  const capability = resolveCapability(task.requested_capability, agents);
+  if (!capability.supported) return { allowed: false, reason: capability.status, capability: task.requested_capability };
+  if (capability.status !== "available") return { allowed: false, reason: "agent_unavailable", agent_id: capability.agent.id };
+  const policy = capabilityPolicies[task.requested_capability];
+  if (!policy || !Array.isArray(policy.required_permissions)) return { allowed: false, reason: "policy_not_configured", agent_id: capability.agent.id };
+  const declared = new Set(capability.agent.permissions);
+  const grants = new Set(task.permission_context?.grants || []);
+  for (const permission of policy.required_permissions) {
+    if (!declared.has(permission)) return { allowed: false, reason: "agent_permission_not_declared", permission };
+    if (!grants.has(permission)) return { allowed: false, reason: "permission_denied", permission };
+  }
+  const needsApproval = policy.human_approval === true || policy.required_permissions.some(requiresHumanApproval);
+  if (needsApproval) {
+    if (!approval || approval.task_id !== task.task_id ||
+        approval.capability !== task.requested_capability ||
+        approval.scope_hash !== stableScopeHash(task.scope) ||
+        !Number.isFinite(Date.parse(approval.expires_at)) ||
+        Date.parse(approval.expires_at) <= Number(now())) {
+      return { allowed: false, reason: "human_approval_required", agent_id: capability.agent.id };
+    }
+  }
+  return {
+    allowed: true, status: "authorized_not_executed", task_id: task.task_id,
+    agent_id: capability.agent.id, capability: task.requested_capability,
+    required_permissions: [...policy.required_permissions], execution: "not_started",
+  };
+}
+
+export function transitionTask(task, nextStatus, { now = Date.now, note = null } = {}) {
+  if (!task || !TASK_STATUSES.includes(task.status)) throw new TypeError("task has an invalid current status");
+  if (!TASK_STATUSES.includes(nextStatus)) throw new TypeError("unknown task status");
+  if (!TRANSITIONS[task.status].has(nextStatus)) throw new Error(`invalid task transition: ${task.status} -> ${nextStatus}`);
+  const updated_at = new Date(Number(now())).toISOString();
+  const updated = { ...task, status: nextStatus, updated_at };
+  if (note !== null) updated.status_note = cleanString(note, "note", 500);
+  if (TERMINAL.has(nextStatus)) updated.completed_at = updated_at;
+  return updated;
+}
+
+export function createHandoffResult({ task_id, agent_id, status, result_ref = null, claims = [], evidence_refs = [], next_capability = null, error = null }) {
+  if (!task_id || !agent_id) throw new TypeError("task_id and agent_id are required");
+  if (!["succeeded", "waiting_human", "blocked", "failed"].includes(status)) throw new TypeError("invalid handoff status");
+  if (!Array.isArray(claims) || !Array.isArray(evidence_refs)) throw new TypeError("claims and evidence_refs must be arrays");
+  const safeClaims = claims.map((claim) => {
+    if (!claim || typeof claim !== "object") throw new TypeError("claim must be an object");
+    const confidence = Number(claim.confidence);
+    if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) throw new RangeError("claim confidence must be between 0 and 1");
+    return { value: cleanString(String(claim.value ?? ""), "claim.value", 240), confidence, verification: "unverified" };
+  });
+  return {
+    task_id, agent_id, status,
+    result_ref: result_ref == null ? null : cleanString(result_ref, "result_ref", 240),
+    claims: safeClaims,
+    evidence_refs: evidence_refs.map((ref) => cleanString(ref, "evidence_ref", 240)),
+    next_capability: next_capability == null ? null : cleanString(next_capability, "next_capability", 120),
+    error: error == null ? null : cleanString(error, "error", 500),
+  };
+}
+
+/**
+ * Process-local idempotency helper for tests/single-process use only.
+ * Multi-instance production use requires a durable shared ledger.
+ */
+export class IdempotencyLedger {
+  #entries = new Map();
+  reserve(task) {
+    const key = `${task.requester.id}:${task.idempotency_key}`;
+    const fingerprint = JSON.stringify(canonicalize({
+      requested_capability: task.requested_capability, parent_task_id: task.parent_task_id,
+      input_refs: task.input_refs, scope: task.scope, language: task.language,
+    }));
+    const existing = this.#entries.get(key);
+    if (existing) {
+      if (existing.fingerprint !== fingerprint) throw new Error("idempotency key was already used for a different task payload");
+      return { created: false, task: existing.task };
+    }
+    this.#entries.set(key, { fingerprint, task });
+    return { created: true, task };
+  }
+  get(requesterId, idempotencyKey) {
+    return this.#entries.get(`${requesterId}:${idempotencyKey}`)?.task ?? null;
+  }
 }
