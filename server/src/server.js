@@ -43,7 +43,7 @@ const app = Fastify({
   bodyLimit: 2 * 1024 * 1024,
 });
 app.decorate("pg", pool);
-const agentTasks = createAgentTaskService(pool, { audit: (event) => addAudit(event.actor?.id || null, event.action, "AgentTask", event.taskId || null, event) });
+const agentTasks = createAgentTaskService(pool, { audit: (event) => addAudit(event.actor?.type === "user" ? event.actor.id : null, event.action, "AgentTask", event.taskId || null, event) });
 const origins = (process.env.APP_ORIGIN || "http://localhost:5173")
   .split(",").map((origin) => origin.trim()).filter(Boolean);
 if (!production) origins.push("http://127.0.0.1:5173", "http://localhost:4173");
@@ -85,6 +85,7 @@ app.get("/api/health", async (_request, reply) => {
 
 
 app.post("/api/admin/agent-tasks",{preHandler:requireAuth},async(request,reply)=>{
+  if(!checkOrigin(request,reply))return;
   if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
   try{
     const task=await agentTasks.createTask({assignedAgentId:request.body?.assigned_agent_id,capability:request.body?.capability,inputRefs:request.body?.input_refs||[],payload:request.body?.payload||{},siteId:request.body?.site_id||null,purpose:request.body?.purpose||"admin_task",language:request.body?.language,idempotencyKey:request.body?.idempotency_key,deadline:request.body?.deadline,correlationId:request.body?.correlation_id},{type:"user",id:request.user.id});
@@ -97,6 +98,7 @@ app.get("/api/admin/agent-tasks/:id",{preHandler:requireAuth},async(request,repl
   return task?{task}:reply.code(404).send({error:"Task not found."});
 });
 app.post("/api/admin/agent-tasks/:id/handoffs",{preHandler:requireAuth},async(request,reply)=>{
+  if(!checkOrigin(request,reply))return;
   if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
   try{
     const parent=await agentTasks.getTask(request.params.id);
@@ -106,6 +108,7 @@ app.post("/api/admin/agent-tasks/:id/handoffs",{preHandler:requireAuth},async(re
   }catch(error){return reply.code(error.statusCode||400).send({error:error.message||"Agent handoff failed."});}
 });
 app.post("/api/admin/agent-tasks/:id/execute",{preHandler:requireAuth},async(request,reply)=>{
+  if(!checkOrigin(request,reply))return;
   if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
   try{return{task:await agentTasks.execute(request.params.id)};}
   catch(error){return reply.code(error.statusCode||409).send({error:error.message||"Task execution failed."});}
