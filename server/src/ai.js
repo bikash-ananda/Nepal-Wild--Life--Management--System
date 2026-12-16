@@ -138,7 +138,7 @@ export function registerAiRoutes(app, pool, requireAuth, checkOrigin) {
     }
 
     const dataUrl = String(request.body?.frame || "");
-    const match = /^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+    const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
     if (!match) return reply.code(400).send({ error: "A JPEG, PNG, or WebP camera frame is required." });
     const estimatedBytes = Math.floor(match[2].length * 3 / 4);
     const maxFrameBytes = Math.min(settings.maxImageBytes, 1024 * 1024);
