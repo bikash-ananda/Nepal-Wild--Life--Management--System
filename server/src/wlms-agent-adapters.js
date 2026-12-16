@@ -24,7 +24,7 @@ function cleanResearchStudy(row) {
   };
 }
 
-export function createWlmsAgentAdapters(pool, observerPool = null, controlPool = null) {
+export function createWlmsAgentAdapters(pool, observerPool = null, controlPool = null, { securityAuditAdapter = null } = {}) {
   return {
     orchestrator: async ({ task }) => {
       if (task.requested_capability === "project_roadmap") return buildProjectRoadmap();
@@ -37,6 +37,11 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
       const query = String(task.payload?.query || task.payload?.term || "").trim();
       if (!query) return { status: "needs_search_term", message: "Provide a species name in Nepali or English, or its scientific name." };
       return searchMasterSpecies(pool, query, { limit: 20 });
+    },
+    "security-audit": async ({ task }) => {
+      if (!["secure_code_review", "audit_review"].includes(task.requested_capability)) return { status: "unsupported_capability" };
+      if (!securityAuditAdapter) return { status: "security_agent_unavailable", message: "The read-only security review adapter is not configured." };
+      return securityAuditAdapter({ task });
     },
     "field-research": async ({ task }) => {
       if (task.requested_capability !== "research_summary") return { status: "unsupported_capability" };

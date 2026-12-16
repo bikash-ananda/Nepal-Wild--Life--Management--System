@@ -23,6 +23,7 @@ import { listAgents, routeAgentRequest } from "./agents.js";
 import { createAgentTaskService } from "./agent-orchestration.js";
 import { createObserverPool, createDbaControlPool } from "./dba-observer.js";
 import { createWlmsAgentAdapters } from "./wlms-agent-adapters.js";
+import { createSecurityAuditAgent } from "./security-audit-agent.js";
 import { decideDurableApproval, listDurableApprovals } from "./dba-approval-store.js";
 
 const production = process.env.NODE_ENV === "production";
@@ -48,7 +49,8 @@ const app = Fastify({
 app.decorate("pg", pool);
 const dbaObserverPool = createObserverPool();
 const dbaControlPool = createDbaControlPool();
-const agentTasks = createAgentTaskService(pool, { adapters: createWlmsAgentAdapters(pool, dbaObserverPool, dbaControlPool), audit: (event) => addAudit(event.actor?.type === "user" ? event.actor.id : null, event.action, "AgentTask", event.taskId || null, event) });
+const securityAuditAdapter = createSecurityAuditAgent();
+const agentTasks = createAgentTaskService(pool, { adapters: createWlmsAgentAdapters(pool, dbaObserverPool, dbaControlPool, { securityAuditAdapter }), audit: (event) => addAudit(event.actor?.type === "user" ? event.actor.id : null, event.action, "AgentTask", event.taskId || null, event) });
 const origins = (process.env.APP_ORIGIN || "http://localhost:5173")
   .split(",").map((origin) => origin.trim()).filter(Boolean);
 if (!production) origins.push("http://127.0.0.1:5173", "http://localhost:4173");

@@ -2,7 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createWlmsAgentAdapters } from "./wlms-agent-adapters.js";
 
-test("DBA roadmap intent delegates to Project Director through shared Orchestrator", async () => {
+test("Security Audit Agent is exposed through the shared Orchestrator adapter", async () => {
+  let received;
+  const adapters = createWlmsAgentAdapters({}, null, null, { securityAuditAdapter: async (input) => { received = input; return { status: "review_completed" }; } });
+  const task = { requested_capability: "secure_code_review", payload: { pull_request_number: 28 } };
+  const result = await adapters["security-audit"]({ task });
+  assert.equal(result.status, "review_completed");
+  assert.equal(received.task, task);\n});\n\ntest("Security Audit Agent fails closed when its adapter is not configured", async () => {
+  const adapters = createWlmsAgentAdapters({});
+  const result = await adapters["security-audit"]({ task: { requested_capability: "secure_code_review", payload: { pull_request_number: 28 } } });
+  assert.equal(result.status, "security_agent_unavailable");\n});\n\ntest("DBA roadmap intent delegates to Project Director through shared Orchestrator", async () => {
   const adapters = createWlmsAgentAdapters({});
   const result = await adapters["database-management"]({
     task: { requested_capability: "dba_intent_dispatch", payload: { message: "show project roadmap" }, language: "en", input_refs: [] },
