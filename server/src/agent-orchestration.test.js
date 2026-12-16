@@ -41,6 +41,20 @@ test("wildlife recognition claims remain unverified after adapter execution",asy
  assert.equal(result.status,"succeeded");
  assert.equal(result.result.claims[0].verification,"unverified");
 });
+test("unavailable mesh and communications adapters are blocked, not marked successful",async()=>{
+ const cases=[
+  {agent:"mesh-network",capability:"mesh_status",status:"mesh_transport_not_integrated"},
+  {agent:"communications",capability:"delivery_status",status:"provider_not_connected"},
+ ];
+ for(const item of cases){
+  const service=createAgentTaskService(fakePool(),{adapters:{[item.agent]:async()=>({status:item.status,sent:false})}});
+  const task=await service.createTask({assignedAgentId:item.agent,capability:item.capability,deadline:deadline(),idempotencyKey:`unavailable-${item.agent}`,payload:{}},user);
+  const result=await service.execute(task.id);
+  assert.equal(result.status,"blocked");
+  assert.equal(result.error_code,item.status);
+  assert.equal(result.result.status,item.status);
+ }
+});
 test("all registered agents have unique IDs and explicit capabilities",()=>{
  const ids=AGENT_REGISTRY.map(x=>x.id);
  assert.equal(new Set(ids).size,ids.length);
