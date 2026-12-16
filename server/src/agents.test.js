@@ -52,10 +52,10 @@ test("high-impact permissions require explicit human approval", () => {
   assert.equal(requiresHumanApproval("agent:read"), false);
 });
 
-test("cybersecurity agent remains explicitly planned and covers defensive review", () => {
+test("cybersecurity agent exposes the independent review capability without merge authority", () => {
   const agent = listAgents().find((item) => item.id === "security-audit");
   assert.ok(agent);
-  assert.equal(agent.status, "planned");
+  assert.equal(agent.status, "partial");
   for (const capability of ["secure_code_review", "dependency_vulnerability_review", "api_security_review", "deployment_security_gate"]) {
     assert.ok(agent.capabilities.includes(capability));
   }
