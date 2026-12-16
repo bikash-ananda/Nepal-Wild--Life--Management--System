@@ -144,17 +144,24 @@ export function createTaskEnvelope(input, authority, { now = Date.now, maxDeadli
   });
   if (!input.scope || typeof input.scope !== "object" || Array.isArray(input.scope)) throw new TypeError("scope must be an object");
   if (Object.keys(input.scope).some((key) => !["site_id", "purpose"].includes(key))) throw new TypeError("scope contains unsupported fields");
+  const site_id = input.scope.site_id ? cleanString(input.scope.site_id, "scope.site_id", 160) : null;
+  const allowedSites = new Set([
+    ...(Array.isArray(authority.allowed_site_ids) ? authority.allowed_site_ids : []),
+    ...(authority.site_id ? [authority.site_id] : []),
+  ]);
+  if (site_id && !allowedSites.has(site_id)) throw new Error("site scope is not authorized by server context");
   const scope = {
-    ...(input.scope.site_id ? { site_id: cleanString(input.scope.site_id, "scope.site_id", 160) } : {}),
+    ...(site_id ? { site_id } : {}),
     purpose: cleanString(input.scope.purpose, "scope.purpose", 120),
   };
-  const parent_task_id = input.parent_task_id == null ? null : cleanString(input.parent_task_id, "parent_task_id", 80);
-  if (parent_task_id && !/^[0-9a-f-]{36}$/i.test(parent_task_id)) throw new TypeError("parent_task_id must be a UUID");
+  const parent_task_id = authority.parent_task_id == null ? null : cleanString(authority.parent_task_id, "authority.parent_task_id", 80);
+  if (parent_task_id && !/^[0-9a-f-]{36}$/i.test(parent_task_id)) throw new TypeError("trusted parent_task_id must be a UUID");
+  const correlation_id = authority.correlation_id ? cleanString(authority.correlation_id, "authority.correlation_id", 80) : randomUUID();
   const language = input.language === "ne" ? "ne" : "en";
   const timestamp = new Date(current).toISOString();
   return {
     task_id: randomUUID(),
-    correlation_id: input.correlation_id ? cleanString(input.correlation_id, "correlation_id", 80) : randomUUID(),
+    correlation_id,
     parent_task_id, requested_capability, requester: trustedRequester, input_refs, scope,
     permission_context: { grants: [...new Set(permissions)] }, language, idempotency_key,
     deadline: new Date(deadlineMs).toISOString(), status: "queued", attempt: 0,
@@ -233,7 +240,7 @@ export class IdempotencyLedger {
     const key = `${task.requester.id}:${task.idempotency_key}`;
     const fingerprint = JSON.stringify(canonicalize({
       requested_capability: task.requested_capability, parent_task_id: task.parent_task_id,
-      input_refs: task.input_refs, scope: task.scope, language: task.language,
+      input_refs: task.input_refs, scope: task.scope, language: task.language, deadline: task.deadline,
     }));
     const existing = this.#entries.get(key);
     if (existing) {
