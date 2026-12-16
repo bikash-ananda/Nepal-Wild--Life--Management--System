@@ -20,9 +20,9 @@ Last reviewed: 2026-12-16
 | Google SpeciesNet | Camera-trap detector + species classifier ensemble; classifier covers 2,000+ labels and was trained on 65M+ geographically diverse camera-trap images. | Official code and automatic/direct weight download: https://github.com/google/cameratrapai | **Primary species-classification candidate.** Run on detector crops first; confirm exact model/weight terms and Nepal species label coverage. Do not interpret a high score as locally validated accuracy. |
 | Microsoft MegaDetector V6 | Detects animal, person, and vehicle regions; it does **not** identify animal species. | https://github.com/microsoft/MegaDetector ; PyTorch-Wildlife install and weights: https://pytorch-wildlife.readthedocs.io/ | **Use as animal-region gate / image filter.** Prefer a variant with a license compatible with WLMS; model variants have different licenses. |
 | DeepFaune Classifier | Species classifier for 34 classes, geographically focused on Europe. | Listed in MegaDetector model ecosystem; evaluate the model card and weight license before use. | **Not a Nepal default.** Only test if a target taxon is covered and local validation supports it. |
-| AddaxAI fine-tuned SpeciesNet variants | Regional fine-tunes (including Central India) are listed by SpeciesNet maintainers. | Links and status are listed in https://github.com/google/cameratrapai | **High-priority candidate to evaluate for Nepal-adjacent taxa**, but verify exact class list, release artifact, weight license, and provenance before adoption. |
+| Terai region (Nepal), `TERRAI-NEP-v1` | Regional 10-class Keras species classifier for Terai tiger-conservation camera-trap work. | Model card and weights: https://huggingface.co/Addax-Data-Science/TERRAI-NEP-v1 ; load example uses `keras.saving.load_model("hf://Addax-Data-Science/TERRAI-NEP-v1")`. Model-zoo record lists MIT. | **First regional model to inspect.** Its 10 labels must be extracted from the actual model package and compared with WLMS target taxa. Terai geography is not automatically representative of Pokhara mid-hills. |
 
-Official SpeciesNet documentation describes its classifier as trained on 65M+ camera-trap images and the ensemble as combining MegaDetector with a species classifier. MegaDetector documentation explicitly says it detects animals/people/vehicles rather than species. These are different stages, not interchangeable models.
+Official SpeciesNet documentation describes its classifier as trained on 65M+ camera-trap images and the ensemble as combining MegaDetector with a species classifier. MegaDetector documentation explicitly says it detects animals/people/vehicles rather than species. These are different stages, not interchangeable models. AddaxAI's model zoo lists `IND-ADS-v1` (Central India, 40 classes, 1.1M training images), but its Hugging Face model card declares CC BY-NC 4.0; treat it as **non-commercial only unless the rights holder grants additional permission**. Do not ship it in WLMS production by default. Sources: https://docs.addaxai.com/docs/reference/model-zoo/ and https://huggingface.co/Addax-Data-Science/IND-ADS-v1.
 
 ## Public dataset catalogue
 
@@ -39,12 +39,14 @@ Official SpeciesNet documentation describes its classifier as trained on 65M+ ca
 
 ## Recommended WLMS adoption order
 
-### Phase A — reuse pretrained inference (no project training)
-- Keep the existing private SPARROW/MegaDetector animal gate.
-- Evaluate the already documented SpeciesNet adapter against the official SpeciesNet package and current weight release.
-- Register exact model ID, version, source, license, checksum, input/output schema, and runtime requirements.
-- Run a small, approved sample set in an isolated test environment; measure CPU/RAM, latency, per-species precision/recall, and unknown/abstain behavior.
-- Keep low-confidence, unsupported, or conflicting predictions in human review.
+### Phase A — obtain and evaluate ready-to-use weights (no WLMS training)
+- Keep the existing private SPARROW/MegaDetector animal-region detector as the first-stage gate.
+- Evaluate Google SpeciesNet as the global baseline and `TERRAI-NEP-v1` as a Nepal-region comparison. Do not assume the regional model covers the target taxa until its packaged class map is extracted.
+- The current API calls only SPARROW `/v1/detect`; the existing SpeciesNet JSON adapter is a Python mapping seam, not a deployed classifier endpoint. A Keras model such as `TERRAI-NEP-v1` cannot be selected by changing `WILDLIFE_AI_DETECTOR_MODEL`; it needs a separate classifier runner/API and a versioned model manifest.
+- Before any model download, record artifact URL/revision, exact license, attribution, file size, SHA-256, framework/runtime and preprocessing configuration. Fetch only selected model weights into an isolated model cache; never Git-commit them or copy public datasets to PostgreSQL.
+- Extract the model's authoritative class-index-to-label mapping. Compare it against: rhesus macaque, other macaques, langur, leopard, wild boar, elephant, and other WLMS priority taxa. Record exact supported/unsupported/ambiguous matches; do not infer support from broad labels.
+- Run one-image smoke tests, then an approved human-labelled camera-separated test set. Measure CPU/RAM, latency, per-class precision/recall, confusion, and unknown/abstain behavior.
+- Keep low-confidence, unsupported, and conflicting predictions in the existing human-review workflow.
 
 ### Phase B — use public datasets as references, not server payloads
 - Add CamTrapAsia and GBIF taxonomy/occurrence references to the species catalogue with provenance.
@@ -61,6 +63,10 @@ Do not schedule a new WLMS training run by default. First test pretrained models
 - `docs/AI_PIPELINE_ZERO_COST.md` documents the existing SPARROW/MegaDetector gate and SpeciesNet candidate.
 - `ai_pipeline/wildlife_ai/speciesnet_adapter.py` is the existing adapter seam (confirm its current code and tests before deployment).
 - The model-independent consensus package is not itself an inference server and does not download model weights.
+- `server/src/ai.js` currently calls the configured SPARROW `/v1/detect` endpoint and reports `general_animal_detection`; it does not yet call a species-classification endpoint.
+- `TERRAI-NEP-v1` is listed as a 10-class Keras classifier with a documented `hf://` load path and MIT in the SPARROW model-zoo rights catalogue. Its actual class-index mapping still must be extracted and checked before it can answer WLMS target-species questions.
+- `IND-ADS-v1` is listed as a 40-class Central India fine-tuned SpeciesNet model, but its published CC BY-NC 4.0 license blocks default production adoption unless WLMS's use is confirmed to comply or separate permission is obtained.
+- No candidate model weights have yet been downloaded, smoke-tested, or connected to the live WLMS API. This document records research and the safe next steps; it does not claim deployment.
 - Model weights are excluded from Git by design. Do not add binary weights or bulk dataset archives to this repository.
 
 ## Source references
