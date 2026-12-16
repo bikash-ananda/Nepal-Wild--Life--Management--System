@@ -45,6 +45,8 @@ test("unavailable mesh and communications adapters are blocked, not marked succe
  const cases=[
   {agent:"mesh-network",capability:"mesh_status",status:"mesh_transport_not_integrated"},
   {agent:"communications",capability:"delivery_status",status:"provider_not_connected"},
+  {agent:"software-engineering",capability:"bug_analysis",status:"provider_not_connected"},
+  {agent:"wildlife-recognition",capability:"detection_review",status:"model_inference_not_configured"},
  ];
  for(const item of cases){
   const service=createAgentTaskService(fakePool(),{adapters:{[item.agent]:async()=>({status:item.status,sent:false})}});
