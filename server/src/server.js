@@ -113,6 +113,129 @@ app.post("/api/agents/route", { preHandler: requireAuth }, async (request, reply
   return { ...routing, message: "Routing preview only. No agent, external tool, notification, or device action was executed." };
 });
 
+// Software Engineering Agent: durable proposals and explicit human approval.
+// This stage records scoped authorization only; it deliberately has no code executor.
+const engineeringAdmin = (request, reply) => {
+  if (request.user.role !== "admin") {
+    reply.code(403).send({ error: "Administrator access required." });
+    return false;
+  }
+  return true;
+};
+
+app.get("/api/engineering/tasks", { preHandler: requireAuth }, async (request, reply) => {
+  if (!engineeringAdmin(request, reply)) return;
+  const result = await pool.query(
+    `SELECT id, title, objective, scope_files, implementation_plan, risk_assessment,
+            test_plan, base_commit, status, created_by, approved_by, approved_at,
+            approval_expires_at, decision_note, created_at, updated_at
+       FROM engineering_tasks
+      ORDER BY created_at DESC
+      LIMIT 100`
+  );
+  return { tasks: result.rows };
+});
+
+app.post("/api/engineering/tasks", { preHandler: requireAuth }, async (request, reply) => {
+  if (!engineeringAdmin(request, reply)) return;
+  if (!checkOrigin(request, reply)) return;
+  const body = request.body || {};
+  const title = String(body.title || "").trim();
+  const objective = String(body.objective || "").trim();
+  const plan = String(body.implementation_plan || "").trim();
+  const risks = String(body.risk_assessment || "").trim();
+  const testPlan = String(body.test_plan || "").trim();
+  const files = Array.isArray(body.scope_files) ? [...new Set(body.scope_files.map((item) => String(item).trim()))] : [];
+  const baseCommit = String(body.base_commit || "").trim();
+  if (title.length < 3 || title.length > 160 || objective.length < 10 || objective.length > 5000 ||
+      plan.length < 10 || plan.length > 12000 || testPlan.length < 5 || testPlan.length > 5000 ||
+      risks.length > 5000 || files.length < 1 || files.length > 30 ||
+      files.some((file) => !file || file.length > 240 || file.startsWith("/") || file.split("/").includes("..") ||
+        /(^|\/)(\.env|secrets?|node_modules)(\/|$)/i.test(file)) ||
+      (baseCommit && !/^[a-f0-9]{40}$/i.test(baseCommit))) {
+    return reply.code(400).send({ error: "Provide a valid proposal, 1–30 safe repository paths, a test plan, and an optional 40-character base commit." });
+  }
+  const result = await pool.query(
+    `INSERT INTO engineering_tasks
+      (title, objective, scope_files, implementation_plan, risk_assessment, test_plan, base_commit, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     RETURNING id, title, objective, scope_files, implementation_plan, risk_assessment,
+               test_plan, base_commit, status, created_at`,
+    [title, objective, files, plan, risks, testPlan, baseCommit, request.user.id]
+  );
+  const task = result.rows[0];
+  await addAudit(request.user.id, "engineering.task.proposed", "EngineeringTask", task.id, {
+    scope_files: files, base_commit: baseCommit, status: "proposed",
+  });
+  return reply.code(201).send({ task, execution: "not_started" });
+});
+
+app.post("/api/engineering/tasks/:id/approve", { preHandler: requireAuth }, async (request, reply) => {
+  if (!engineeringAdmin(request, reply)) return;
+  if (!checkOrigin(request, reply)) return;
+  const client = await pool.connect();
+  let task;
+  try {
+    await client.query("BEGIN");
+    const found = await client.query(
+      "SELECT id, status, scope_files, title, objective, implementation_plan, risk_assessment, test_plan, base_commit FROM engineering_tasks WHERE id = $1 FOR UPDATE",
+      [request.params.id]
+    );
+    if (!found.rowCount) {
+      await client.query("ROLLBACK");
+      return reply.code(404).send({ error: "Engineering task not found." });
+    }
+    if (found.rows[0].status !== "proposed") {
+      await client.query("ROLLBACK");
+      return reply.code(409).send({ error: "Only a proposed task can be approved." });
+    }
+    const current = found.rows[0];
+    const scopePayload = JSON.stringify({
+      title: current.title, objective: current.objective, scope_files: current.scope_files,
+      implementation_plan: current.implementation_plan, risk_assessment: current.risk_assessment,
+      test_plan: current.test_plan, base_commit: current.base_commit,
+    });
+    const updated = await client.query(
+      `UPDATE engineering_tasks
+          SET status = 'approved', approved_by = $2, approved_at = now(),
+              approval_expires_at = now() + interval '72 hours',
+              approval_scope_hash = encode(digest($3, 'sha256'), 'hex'),
+              updated_at = now()
+        WHERE id = $1
+        RETURNING id, title, scope_files, base_commit, status, approved_at, approval_expires_at`,
+      [request.params.id, request.user.id, scopePayload]
+    );
+    task = updated.rows[0];
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+  await addAudit(request.user.id, "engineering.task.approved", "EngineeringTask", task.id, {
+    scope_files: task.scope_files, approval_expires_at: task.approval_expires_at,
+    execution: "not_started",
+  });
+  return { task, execution: "not_started", message: "Approval recorded for this exact scope for 72 hours. No code has been changed or deployed." };
+});
+
+app.post("/api/engineering/tasks/:id/reject", { preHandler: requireAuth }, async (request, reply) => {
+  if (!engineeringAdmin(request, reply)) return;
+  if (!checkOrigin(request, reply)) return;
+  const note = String(request.body?.note || "").trim().slice(0, 2000);
+  const result = await pool.query(
+    `UPDATE engineering_tasks
+        SET status = 'rejected', decision_note = $2, updated_at = now()
+      WHERE id = $1 AND status = 'proposed'
+      RETURNING id, status, decision_note`,
+    [request.params.id, note]
+  );
+  if (!result.rowCount) return reply.code(409).send({ error: "Task not found or no longer awaiting a decision." });
+  await addAudit(request.user.id, "engineering.task.rejected", "EngineeringTask", request.params.id, { note });
+  return { task: result.rows[0] };
+});
+
 app.post("/api/integrations/send-email", { preHandler: requireAuth, config: { rateLimit: { max: 10, timeWindow: "1 hour" } } }, async (request, reply) => {
   if (!checkOrigin(request, reply)) return;
   if (!["admin", "researcher"].includes(request.user.role)) return reply.code(403).send({ error: "Researcher access is required." });
