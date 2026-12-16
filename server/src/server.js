@@ -385,12 +385,17 @@ app.post("/api/engineering/tasks/:id/execute", { preHandler: requireAuth, config
     }
     const changes = generated.files;
     const seen = new Set();
+    let totalBytes = 0;
+    const secretPattern = /(-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9]{24,})/;
+    if (changes.length > 8) throw new Error("Generated change set exceeds the file-count safety limit.");
     for (const item of changes) {
       const path = String(item?.path || "");
       if (!allowed.has(path) || seen.has(path) || typeof item.content !== "string" || item.content.length > 30000 ||
-          path.startsWith("/") || path.split("/").includes("..") || protectedPath(path)) {
+          path.startsWith("/") || path.split("/").includes("..") || protectedPath(path) || secretPattern.test(item.content)) {
         throw new Error("Generated changes exceeded the approved file scope or safety limits.");
       }
+      totalBytes += Buffer.byteLength(item.content, "utf8");
+      if (totalBytes > 150000) throw new Error("Generated change set exceeds the total size safety limit.");
       seen.add(path);
     }
 
