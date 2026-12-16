@@ -69,3 +69,8 @@ test("human verification completes only the linked waiting task and records outb
  assert.equal(completed.result.verification,"human_verified");
  assert.equal(completed.result.notificationOutbox.queued,2);
 });
+
+test("multi-site users must choose one assigned site instead of creating a global task",async()=>{
+ const service=createAgentTaskService(fakePool({role:"field_officer",siteIds:["site-a","site-b"]}));
+ await assert.rejects(()=>service.createTask({assignedAgentId:"database-management",capability:"dba_intent_dispatch",deadline:deadline(),idempotencyKey:"multi-site-123",payload:{message:"database health"}},user),/Choose one of the authenticated user's assigned sites/);
+});
