@@ -126,13 +126,10 @@ export function registerAiRoutes(app, pool, requireAuth, checkOrigin) {
   // Ephemeral camera-frame detection: frames are never written to media storage or app_records.
   app.post("/api/ai/live-detect", {
     preHandler: requireAuth,
-    config: { rateLimit: { max: 8, timeWindow: "1 minute" } },
+    config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
   }, async (request, reply) => {
     if (!checkOrigin(request, reply)) return;
-    if (!reviewerRoles.has(request.user.role)) {
-      return reply.code(403).send({ error: "Researcher or reviewer access is required for live AI detection." });
-    }
-    const settings = config();
+    // Authentication is required; the transient detector is available to all signed-in field users.\n    const settings = config();
     if (!settings.enabled || !settings.serviceUrl || !safeModelId(settings.detectorModel)) {
       return reply.code(503).send({ error: "Live AI detection is not configured on this server." });
     }
