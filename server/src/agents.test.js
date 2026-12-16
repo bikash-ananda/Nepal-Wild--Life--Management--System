@@ -7,7 +7,7 @@ import {
 } from "./agents.js";
 
 const NOW = Date.parse("2026-12-16T02:00:00.000Z");
-const authority = { requester: { type: "user", id: "user-42" }, permissions: ["media:read", "ai:analyze", "incident:read", "review:create"] };
+const authority = { requester: { type: "user", id: "user-42" }, permissions: ["media:read", "ai:analyze", "incident:read", "review:create", "notification:draft"] };
 function taskInput(overrides = {}) {
   return {
     requested_capability: "image_analysis",
