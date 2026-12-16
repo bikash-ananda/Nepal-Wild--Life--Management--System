@@ -24,18 +24,18 @@ export const AGENT_REGISTRY = Object.freeze([
 ]);
 
 const ROUTES = Object.freeze([
-  { agent_id: "software-engineering", patterns: [/\\b(software|develop|development|developer|engineer|engineering|full.?stack|frontend|backend|api|bug|debug|code|coding|refactor|feature|module|architecture|deploy|deployment|release|test|testing|update|upgrade|github|repository|repo|सफ्टवेयर|विकास|प्रोग्रामिङ|कोड|इन्जिनियर|अपडेट|त्रुटि|बग|मोड्युल|प्रणाली विकास)\\b/i], reason: "software_engineering" },
-  { agent_id: "wildlife-recognition", patterns: [/\\b(photo|image|picture|camera|cctv|वन्यजन्तु पहिचान|फोटो|तस्बिर|क्यामेरा)\\b/i], reason: "wildlife_image_or_camera" },
-  { agent_id: "wildlife-knowledge", patterns: [/\\b(species|animal|habitat|biodiversity|प्रजाति|बासस्थान|जैविक विविधता)\\b/i], reason: "wildlife_knowledge" },
-  { agent_id: "conflict-analysis", patterns: [/\\b(conflict|crop|damage|risk|raid|क्षति|बाली|जोखिम|द्वन्द्व)\\b/i], reason: "human_wildlife_conflict" },
-  { agent_id: "emergency-response", patterns: [/\\b(sos|emergency|urgent|rescue|आपत्कालीन|उद्धार|आपत)\\b/i], reason: "emergency" },
-  { agent_id: "communications", patterns: [/\\b(call|whatsapp|sms|notify|message|फोन|सूचना|सन्देश)\\b/i], reason: "communications" },
-  { agent_id: "field-research", patterns: [/\\b(research|study|field|observation|survey|अनुसन्धान|अध्ययन|अवलोकन)\\b/i], reason: "field_research" },
-  { agent_id: "sensor-iot", patterns: [/\\b(sensor|esp32|device|telemetry|relay|सेन्सर|उपकरण)\\b/i], reason: "sensor_iot" },
-  { agent_id: "database-management", patterns: [/\\b(database|postgres|sql|migration|डेटाबेस|डाटाबेस)\\b/i], reason: "database_management" },
-  { agent_id: "mesh-network", patterns: [/\\b(mesh|offline network|peer.to.peer|मेश|अफलाइन नेटवर्क)\\b/i], reason: "mesh_network" },
-  { agent_id: "report-analytics", patterns: [/\\b(report|analytics|statistics|dashboard|प्रतिवेदन|विश्लेषण|तथ्याङ्क)\\b/i], reason: "report_analytics" },
-  { agent_id: "security-audit", patterns: [/\\b(security|permission|audit|access|सुरक्षा|अनुमति|अडिट)\\b/i], reason: "security_audit" },
+  { agent_id: "software-engineering", patterns: [/\b(software|develop|development|developer|engineer|engineering|full.?stack|frontend|backend|api|bug|debug|code|coding|refactor|feature|module|architecture|deploy|deployment|release|test|testing|update|upgrade|github|repository|repo|सफ्टवेयर|विकास|प्रोग्रामिङ|कोड|इन्जिनियर|अपडेट|त्रुटि|बग|मोड्युल|प्रणाली विकास)\b/i], reason: "software_engineering" },
+  { agent_id: "wildlife-recognition", patterns: [/\b(photo|image|picture|camera|cctv|वन्यजन्तु पहिचान|फोटो|तस्बिर|क्यामेरा)\b/i], reason: "wildlife_image_or_camera" },
+  { agent_id: "wildlife-knowledge", patterns: [/\b(species|animal|habitat|biodiversity|प्रजाति|बासस्थान|जैविक विविधता)\b/i], reason: "wildlife_knowledge" },
+  { agent_id: "conflict-analysis", patterns: [/\b(conflict|crop|damage|risk|raid|क्षति|बाली|जोखिम|द्वन्द्व)\b/i], reason: "human_wildlife_conflict" },
+  { agent_id: "emergency-response", patterns: [/\b(sos|emergency|urgent|rescue|आपत्कालीन|उद्धार|आपत)\b/i], reason: "emergency" },
+  { agent_id: "communications", patterns: [/\b(call|whatsapp|sms|notify|message|फोन|सूचना|सन्देश)\b/i], reason: "communications" },
+  { agent_id: "field-research", patterns: [/\b(research|study|field|observation|survey|अनुसन्धान|अध्ययन|अवलोकन)\b/i], reason: "field_research" },
+  { agent_id: "sensor-iot", patterns: [/\b(sensor|esp32|device|telemetry|relay|सेन्सर|उपकरण)\b/i], reason: "sensor_iot" },
+  { agent_id: "database-management", patterns: [/\b(database|postgres|sql|migration|डेटाबेस|डाटाबेस)\b/i], reason: "database_management" },
+  { agent_id: "mesh-network", patterns: [/\b(mesh|offline network|peer.to.peer|मेश|अफलाइन नेटवर्क)\b/i], reason: "mesh_network" },
+  { agent_id: "report-analytics", patterns: [/\b(report|analytics|statistics|dashboard|प्रतिवेदन|विश्लेषण|तथ्याङ्क)\b/i], reason: "report_analytics" },
+  { agent_id: "security-audit", patterns: [/\b(security|permission|audit|access|सुरक्षा|अनुमति|अडिट)\b/i], reason: "security_audit" },
 ]);
 
 const APPROVAL_REQUIRED = new Set([
