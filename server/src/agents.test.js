@@ -212,7 +212,7 @@ test("idempotency keys are isolated by requester", () => {
   const ledger = new IdempotencyLedger();
   ledger.reserve(makeTask());
   const other = createTaskEnvelope(taskInput(), {
-    requester: { type: "user", id: "user-99" }, permissions: authority.permissions,
+    requester: { type: "user", id: "user-99" }, permissions: authority.permissions, allowed_site_ids: ["farm-7"],
   }, { now: () => NOW });
   assert.equal(ledger.reserve(other).created, true);
 });
