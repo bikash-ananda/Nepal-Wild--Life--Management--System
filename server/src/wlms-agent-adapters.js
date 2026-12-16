@@ -11,7 +11,7 @@ function speciesTerm(message) {
   return String(message || "").replace(/.*?(?:master data|master species|species search|taxonomy search|प्रजाति खोज|प्रजातिको विवरण|वैज्ञानिक नाम|मास्टर डाटा)\s*/i, "").trim();
 }
 
-export function createWlmsAgentAdapters(pool, observerPool = null) {
+export function createWlmsAgentAdapters(pool, observerPool = null, controlPool = null) {
   return {
     orchestrator: async ({ task }) => {
       if (task.requested_capability === "project_roadmap") return buildProjectRoadmap();
@@ -20,7 +20,8 @@ export function createWlmsAgentAdapters(pool, observerPool = null) {
     },
     "database-management": async ({ task }) => {
       if (task.requested_capability === "dba_approval_request") {
-        const approval = await createDurableApproval(pool, {
+        if (!controlPool) throw Object.assign(new Error("Dedicated DBA approval-control credentials are not configured."), { code: "dba_control_unconfigured" });
+        const approval = await createDurableApproval(controlPool, {
           operation: task.payload?.operation,
           target: task.payload?.target,
           parameters: task.payload?.parameters || {},
