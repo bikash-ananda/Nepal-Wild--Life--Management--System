@@ -9,6 +9,27 @@ test("agent registry has unique IDs and a single active orchestrator", () => {
   assert.equal(agents.filter((agent) => agent.id === "orchestrator" && agent.status === "active").length, 1);
 });
 
+test("software engineering agent is registered as the lead full-stack specialist", () => {
+  const agent = listAgents().find((item) => item.id === "software-engineering");
+  assert.ok(agent);
+  assert.equal(agent.status, "partial");
+  for (const capability of ["project_architecture_audit", "fullstack_development", "test_planning", "release_and_rollback_planning"]) {
+    assert.ok(agent.capabilities.includes(capability));
+  }
+});
+
+test("software development requests route to the engineering agent", () => {
+  for (const message of [
+    "We need full stack software development",
+    "Please fix this backend API bug",
+    "Plan a frontend module and test it",
+    "हाम्रो सफ्टवेयर अपडेट र विकास गर",
+    "GitHub repository को architecture audit गर",
+  ]) {
+    assert.equal(routeAgentRequest(message).agent_id, "software-engineering", message);
+  }
+});
+
 test("router assigns wildlife image requests to recognition agent", () => {
   assert.equal(routeAgentRequest("Please analyze this camera photo").agent_id, "wildlife-recognition");
   assert.equal(routeAgentRequest("यो तस्बिरमा कुन जनावर छ?").agent_id, "wildlife-recognition");
