@@ -478,7 +478,7 @@ CREATE OR REPLACE FUNCTION public.wlms_record_dba_approval_decision(
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $
+AS $wlms$
 DECLARE
   v_approval public.dba_agent_approvals%ROWTYPE;
   v_approved_count integer;
@@ -533,7 +533,7 @@ BEGIN
     jsonb_build_object('decision',p_decision,'status',v_status,'payload_sha256',p_payload_sha256));
   RETURN v_status;
 END;
-$;
+$wlms$;
 REVOKE ALL ON FUNCTION public.wlms_record_dba_approval_decision(uuid,uuid,text,text) FROM PUBLIC;
 
 -- Aggregate-only observer view; raw wildlife records remain ungranted.
