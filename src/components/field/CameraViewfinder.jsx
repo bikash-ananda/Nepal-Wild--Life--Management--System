@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Camera, RefreshCw, CameraOff, Loader2 } from "lucide-react";
-import { cn } from "@/lib/utils";\nimport { api } from "@/api/apiClient";
+import { cn } from "@/lib/utils";
+import { api } from "@/api/apiClient";
 
 // Mobile camera viewfinder using the browser MediaDevices API.
 // Captures a frame to a compressed JPEG dataURL and calls onCapture(dataUrl).
@@ -12,7 +13,9 @@ export default function CameraViewfinder({ onCapture, disabled, liveAiEnabled = 
   const [ready, setReady] = useState(false);
   const [starting, setStarting] = useState(true);
   const [capturing, setCapturing] = useState(false);
-  const [error, setError] = useState(null);\n  const [liveDetections, setLiveDetections] = useState([]);\n  const liveRequestRef = useRef(false);
+  const [error, setError] = useState(null);
+  const [liveDetections, setLiveDetections] = useState([]);
+  const liveRequestRef = useRef(false);
 
   const stop = () => {
     if (streamRef.current) {
