@@ -43,7 +43,7 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
   async function event(client, taskId, eventType, actor, fromStatus, toStatus, details = {}) {
     await client.query(
       "INSERT INTO agent_task_events(task_id,event_type,actor_type,actor_id,from_status,to_status,details) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)",
-      [taskId,eventType,actor.type,actor.id || null,fromStatus,toStatus,JSON.stringify(details)]
+      [taskId,eventType,actor.type,actor.type === "user" ? actor.id : null,fromStatus,toStatus,JSON.stringify(details)]
     );
   }
 
