@@ -23,15 +23,14 @@ REVOKE ALL ON TABLE public.audit_events FROM wlms_dba_observer_ro;
 REVOKE ALL ON TABLE public.dba_agent_coordinate_quality FROM PUBLIC;
 GRANT SELECT ON TABLE public.dba_agent_coordinate_quality TO wlms_dba_observer_ro;
 
-REVOKE ALL ON TABLE public.dba_agent_approvals, public.dba_agent_approval_decisions FROM PUBLIC;
-GRANT SELECT ON TABLE public.dba_agent_approvals TO wlms_dba_control_rw;
-GRANT INSERT (id, action_type, action_plan, action_plan_sha256, requested_by, status, risk_level, expires_at)
+REVOKE ALL ON TABLE public.dba_agent_approvals, public.dba_agent_approval_decisions, public.dba_agent_audit FROM PUBLIC;
+REVOKE ALL ON TABLE public.dba_agent_approvals, public.dba_agent_approval_decisions, public.dba_agent_audit FROM wlms_dba_control_rw;
+GRANT SELECT ON TABLE public.dba_agent_approvals, public.dba_agent_approval_decisions TO wlms_dba_control_rw;
+-- New requests can only be inserted as pending (status/review fields use schema defaults).
+GRANT INSERT (id, action_type, action_plan, action_plan_sha256, requested_by, risk_level, expires_at)
   ON TABLE public.dba_agent_approvals TO wlms_dba_control_rw;
-GRANT UPDATE (status, reviewed_by, reviewed_at) ON TABLE public.dba_agent_approvals TO wlms_dba_control_rw;
-GRANT SELECT ON TABLE public.dba_agent_approval_decisions TO wlms_dba_control_rw;
-GRANT INSERT (approval_id, approver_id, decision, payload_sha256)
-  ON TABLE public.dba_agent_approval_decisions TO wlms_dba_control_rw;
-GRANT USAGE, SELECT ON SEQUENCE public.dba_agent_approval_decisions_id_seq TO wlms_dba_control_rw;
+-- Decisions and state transitions are handled atomically by the guarded function.
+GRANT EXECUTE ON FUNCTION public.wlms_record_dba_approval_decision(uuid,uuid,text,text) TO wlms_dba_control_rw;
 
 -- Example (run separately with a securely generated password, not a checked-in secret):
 -- CREATE ROLE wlms_dba_observer_login LOGIN INHERIT PASSWORD '<generated-secret>';
