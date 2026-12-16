@@ -149,6 +149,9 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
   }
 
   async function execute(taskId) {
+    const current = await getTask(taskId);
+    if (!current) throw Object.assign(new Error("Task not found."), { statusCode: 404 });
+    if (current.status === "queued") await transition(taskId,"assigned",{type:"executor",id:null});
     const claimed = await transition(taskId,"running",{type:"executor",id:null});
     const adapter = adapters[claimed.assigned_agent_id];
     if (typeof adapter !== "function") return transition(taskId,"blocked",{type:"executor",id:null},{errorCode:"adapter_unavailable"});
