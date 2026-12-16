@@ -58,6 +58,49 @@ jobs:
           CREATE ROLE wlms_control_test LOGIN PASSWORD 'control-ci-only';
           GRANT wlms_dba_control_rw TO wlms_control_test;
           SQL
+      - name: Seed isolated approval test identities
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO app_users(id,email,password_hash,full_name,role,status)
+          VALUES
+            ('00000000-0000-4000-8000-000000000001','requester@test.invalid','test-hash','Requester','admin','active'),
+            ('00000000-0000-4000-8000-000000000002','reviewer-a@test.invalid','test-hash','Reviewer A','admin','active'),
+            ('00000000-0000-4000-8000-000000000003','reviewer-b@test.invalid','test-hash','Reviewer B','admin','active');
+          SQL
+      - name: Verify duplicate capture, HWC submission and system task keys are rejected
+        run: psql -v ON_ERROR_STOP=1 -f server/sql/staging-integrity-smoke.sql
+      - name: Exercise approval workflow through control login
+        run: PGPASSWORD=control-ci-only psql -h "$PGHOST" -U wlms_control_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -f server/sql/dba-approval-function-smoke.sql
+      - name: Verify approval threshold and audit evidence
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF (SELECT status FROM dba_agent_approvals WHERE id='30000000-0000-4000-8000-000000000001') <> 'approved' THEN
+              RAISE EXCEPTION 'two-person approval did not reach approved state';
+            END IF;
+            IF (SELECT count(*) FROM dba_agent_approval_decisions WHERE approval_id='30000000-0000-4000-8000-000000000001') <> 2 THEN
+              RAISE EXCEPTION 'expected exactly two approval decisions';
+            END IF;
+            IF (SELECT count(*) FROM dba_agent_audit WHERE approval_id='30000000-0000-4000-8000-000000000001' AND event_type='approval.decision') <> 2 THEN
+              RAISE EXCEPTION 'approval audit events missing';
+            END IF;
+          END $;
+          SQL
+      - name: Verify requester self-approval is denied
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "INSERT INTO dba_agent_approvals(id,action_type,action_plan,action_plan_sha256,requested_by,risk_level,expires_at) VALUES ('30000000-0000-4000-8000-000000000002','dba.migration.apply','{}',repeat('c',64),'00000000-0000-4000-8000-000000000002','low',now()+interval '15 minutes')"
+          if PGPASSWORD=control-ci-only psql -h "$PGHOST" -U wlms_control_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "SELECT wlms_record_dba_approval_decision('30000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002','approve',repeat('c',64))"; then
+            echo "FAIL: requester approved own action"
+            exit 1
+          fi
+      - name: Verify payload tampering is denied
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "INSERT INTO dba_agent_approvals(id,action_type,action_plan,action_plan_sha256,requested_by,risk_level,expires_at) VALUES ('30000000-0000-4000-8000-000000000003','dba.migration.apply','{}',repeat('d',64),'00000000-0000-4000-8000-000000000001','low',now()+interval '15 minutes')"
+          if PGPASSWORD=control-ci-only psql -h "$PGHOST" -U wlms_control_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "SELECT wlms_record_dba_approval_decision('30000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000002','approve',repeat('e',64))"; then
+            echo "FAIL: changed approval payload was accepted"
+            exit 1
+          fi
       - name: Verify observer can read aggregate view and cannot read or mutate raw data
         run: |
           PGPASSWORD=observer-ci-only psql -h "$PGHOST" -U wlms_observer_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM public.dba_agent_coordinate_quality"
