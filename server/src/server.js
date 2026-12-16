@@ -150,7 +150,7 @@ async function fetchEngineeringRepositoryContext() {
   ];
   const selected = important.filter((path) => paths.includes(path));
   const documents = await Promise.all(selected.map(async (path) => {
-    const response = await fetch("https://raw.githubusercontent.com/bikash-ananda/Nepal-Wild--Life--Management--System/main/" + path.split("/").map(encodeURIComponent).join("/"), {
+    const response = await fetch("https://raw.githubusercontent.com/bikash-ananda/Nepal-Wild--Life--Management--System/" + commitSha + "/" + path.split("/").map(encodeURIComponent).join("/"), {
       headers: { "User-Agent": "WLMS-Engineering-Agent" }, signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) return { path, content: "[Could not retrieve this file]" };
@@ -349,9 +349,9 @@ app.post("/api/engineering/tasks/:id/execute", { preHandler: requireAuth, config
       return reply.code(409).send({ error: "WLMS main has changed since approval. No branch or code changes were created." });
     }
     const allowed = new Set(task.scope_files);
-    if (!allowed.size || allowed.size > 20 || task.scope_files.some((path) =>
-      !context.paths.includes(path) || path.startsWith("/") || path.split("/").includes("..") ||
-      /(^|\/)(\.env|secrets?|node_modules|data|models)(\/|$)/i.test(path)
+    const protectedPath = (path) => /^(\.github\/workflows\/|docker-compose\.yml$|Caddyfile$|server\/schema\.sql$|server\/src\/db\.js$)/i.test(path) || /(^|\/)(\.env|secrets?|node_modules|data|models)(\/|$)/i.test(path);
+    if (!allowed.size || allowed.size > 8 || task.scope_files.some((path) =>
+      !context.paths.includes(path) || path.startsWith("/") || path.split("/").includes("..") || protectedPath(path)
     )) {
       await failTask("The approved file scope contains missing or protected paths.");
       return reply.code(400).send({ error: "The approved scope contains missing or protected repository paths." });
@@ -387,9 +387,8 @@ app.post("/api/engineering/tasks/:id/execute", { preHandler: requireAuth, config
     const seen = new Set();
     for (const item of changes) {
       const path = String(item?.path || "");
-      if (!allowed.has(path) || seen.has(path) || typeof item.content !== "string" || item.content.length > 50000 ||
-          path.startsWith("/") || path.split("/").includes("..") ||
-          /(^|\/)(\.env|secrets?|node_modules|data|models)(\/|$)/i.test(path)) {
+      if (!allowed.has(path) || seen.has(path) || typeof item.content !== "string" || item.content.length > 30000 ||
+          path.startsWith("/") || path.split("/").includes("..") || protectedPath(path)) {
         throw new Error("Generated changes exceeded the approved file scope or safety limits.");
       }
       seen.add(path);
