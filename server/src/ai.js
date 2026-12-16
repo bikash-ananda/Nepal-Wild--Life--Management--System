@@ -59,15 +59,19 @@ export async function getAiStatus() {
       ? catalog.map((model) => String(model.model_id || model.id || "")).filter(Boolean).slice(0, 200)
       : [];
     const available = modelIds.includes(settings.detectorModel);
+    const engineReady = health?.status === "ok" || health?.ready === true || health?.healthy === true;
+    const ready = available && engineReady;
     return {
       ...base,
-      state: available ? "ready" : "model_missing",
+      state: ready ? "ready" : available ? "engine_unavailable" : "model_missing",
       model_available: available,
       model_ids: modelIds,
-      engine_ready: health?.status === "ok" || health?.ready === true || health?.healthy === true,
-      message: available
+      engine_ready: engineReady,
+      message: ready
         ? "The configured animal detector is available. Its output still needs human review."
-        : "The inference service is running, but the configured model is not present in its model catalog.",
+        : available
+          ? "The configured model is listed, but the inference engine is not healthy."
+          : "The inference service is running, but the configured model is not present in its model catalog.",
     };
   } catch {
     return { ...base, state: "unavailable", message: "The private inference service could not be reached." };
