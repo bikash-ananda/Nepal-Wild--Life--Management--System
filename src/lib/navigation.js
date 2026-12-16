@@ -2,7 +2,7 @@ import {
   LayoutDashboard, MapPin, Camera, Activity, Target, BookOpen,
   Zap, FileBarChart, Map, Shield, Brain, Workflow,
   Cpu, Settings, Phone, Globe, BarChart3, FileSpreadsheet, Scale,
-  Users, Cable, Bell, Leaf, LineChart, ShieldAlert, Swords, Eye, Footprints, Fingerprint, History, Gamepad2, Trophy, ListOrdered, Route, BellRing, MessageCircle, Code2
+  Users, Cable, Bell, Leaf, LineChart, ShieldAlert, Swords, Eye, Footprints, Fingerprint, History, Gamepad2, Trophy, ListOrdered, Route, BellRing, MessageCircle, Code2, Bot
 } from "lucide-react";
 
 const ALL_ROLES = [
@@ -86,6 +86,7 @@ export const navGroups = [
       { label: "Farmer Alert Registrations", path: "/alert-subscribers", icon: BellRing, roles: ["admin"] },
       { label: "WhatsApp AI Agent", path: "/whatsapp-agent", icon: MessageCircle, roles: ["admin"] },
       { label: "Software Engineering Agent", path: "/software-engineering", icon: Code2, roles: ["admin"] },
+      { label: "Agent Operations", path: "/agent-operations", icon: Bot, roles: ["admin"] },
       { label: "Research Manager", path: "/research-manager", icon: BookOpen, roles: ADMIN_ROLES },
       { label: "Team", path: "/team", icon: Users, roles: ALL_ROLES },
       { label: "API & Integrations", path: "/api-integrations", icon: Cable, roles: ADMIN_ROLES },
