@@ -137,3 +137,14 @@ Google SpeciesNet is Apache-2.0 in its official repository and is therefore a su
 
 **Current recommendation:** start with the already available Nepal Terai ONNX model only for matching lowland/Terai camera-trap use, and SpeciesNet as the single global baseline for Pokhara monkey/macaque/langur and wider wildlife. No SpSeg deployment under its current non-commercial license. No model weight has been downloaded or deployed by this documentation update.
 
+
+### Google SpeciesNet evaluation scaffold
+
+WLMS now has an isolated evaluation setup at `ai_pipeline/speciesnet/`:
+- `requirements.txt` pins `speciesnet==4.0.3` to the JSON output structure currently handled by `wildlife_ai.speciesnet_adapter`.
+- `README.md` documents a small-batch smoke test using the official 4.0.3a crop classifier and Nepal ISO country code `NPL`.
+- The upstream end-to-end command also runs MegaDetector. It is for isolated baseline evaluation only; do not run it behind the live WLMS API because SPARROW already performs animal detection.
+- Production design is to pass SPARROW boxes to the documented SpeciesNet classifier-only stage and then apply the ensemble/geofencing stage. The conversion from SPARROW output to SpeciesNet's exact detector JSON schema still needs fixture tests.
+- This is an evaluation scaffold only: no model weights downloaded, no inference executed, no live API or production deployment changed.
+
+Official upstream usage and component separation: https://github.com/google/cameratrapai ; versioned package instructions: https://pypi.org/project/speciesnet/4.0.3/.
