@@ -101,3 +101,50 @@ test("Field Research Agent only summarizes published research and returns bounde
   assert.equal(result.studies[0].abstract, "Published study");
   assert.equal(Object.hasOwn(result.studies[0], "internal_notes"), false);
 });
+
+
+test("Conflict Analysis Agent returns bounded site-scoped summaries without side effects", async () => {
+  let args;
+  const pool = { async query(sql, values) { args = values; return { rows: [
+    { entity: "HwcCase", id: "case-1", data: { status: "open", severity: "high", phone: "must-not-leak" }, created_at: "2026-12-01T00:00:00Z" },
+  ] }; } };
+  const adapters = createWlmsAgentAdapters(pool);
+  const result = await adapters["conflict-analysis"]({ task: { requested_capability: "risk_triage", site_id: "site-1" } });
+  assert.equal(args[1], "site-1");
+  assert.equal(result.openOrUnresolved, 1);
+  assert.equal(result.cases[0].severity, "high");
+  assert.equal(Object.hasOwn(result.cases[0], "phone"), false);
+});
+test("Emergency Response Agent produces triage drafts but never dispatches", async () => {
+  const pool = { async query() { return { rows: [{ entity: "Incident", id: "incident-1", data: { status: "open", priority: "urgent" }, created_at: "2026-12-01T00:00:00Z" }] }; } };
+  const result = await createWlmsAgentAdapters(pool)["emergency-response"]({ task: { requested_capability: "sos_triage" } });
+  assert.equal(result.status, undefined);
+  assert.equal(result.dispatchSent, false);
+  assert.equal(result.urgentCount, 1);
+});
+test("Sensor Agent reports stored inventory only and never claims live telemetry or actuation", async () => {
+  const pool = { async query() { return { rows: [{ entity: "Sensor", id: "sensor-1", data: { name: "Farm sensor", temperature: 27.1 }, created_at: "2026-12-01T00:00:00Z" }] }; } };
+  const result = await createWlmsAgentAdapters(pool)["sensor-iot"]({ task: { requested_capability: "telemetry_summary", site_id: "site-1" } });
+  assert.equal(result.liveTelemetryConnected, false);
+  assert.equal(result.actuationEnabled, false);
+  assert.equal(result.devices[0].temperature, 27.1);
+});
+test("Mesh Agent fails honestly while Android transport is not integrated", async () => {
+  const result = await createWlmsAgentAdapters({})["mesh-network"]({ task: { requested_capability: "mesh_status" } });
+  assert.equal(result.status, "mesh_transport_not_integrated");
+  assert.equal(result.serverSyncAvailable, false);
+});
+test("Report Agent returns bounded counts without leaking private fields", async () => {
+  const pool = { async query() { return { rows: [{ entity: "WildlifeObservation", id: "obs-1", data: { species_name: "unverified", private_note: "secret" }, created_at: "2026-12-01T00:00:00Z" }] }; } };
+  const result = await createWlmsAgentAdapters(pool)["report-analytics"]({ task: { requested_capability: "trend_summary" } });
+  assert.equal(result.countsByEntity.WildlifeObservation, 1);
+  assert.equal(Object.hasOwn(result.records[0], "private_note"), false);
+});
+test("Communications Agent drafts but does not send messages without provider integration", async () => {
+  const adapter = createWlmsAgentAdapters({})["communications"];
+  const draft = await adapter({ task: { requested_capability: "message_draft", payload: { message: "Wildlife alert" } } });
+  const delivery = await adapter({ task: { requested_capability: "delivery_status" } });
+  assert.equal(draft.status, "draft_ready");
+  assert.equal(draft.sent, false);
+  assert.equal(delivery.status, "provider_not_connected");
+});
