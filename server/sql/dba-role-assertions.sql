@@ -19,8 +19,17 @@ BEGIN
      OR has_table_privilege('wlms_dba_control_rw','public.app_records','DELETE') THEN
     RAISE EXCEPTION 'control has application data privileges';
   END IF;
-  IF has_column_privilege('wlms_dba_control_rw','public.dba_agent_approvals','status','UPDATE') THEN
-    RAISE EXCEPTION 'control can forge approval status directly';
+  IF has_column_privilege('wlms_dba_control_rw','public.dba_agent_approvals','status','UPDATE')
+     OR has_column_privilege('wlms_dba_control_rw','public.dba_agent_approvals','status','INSERT')
+     OR has_column_privilege('wlms_dba_control_rw','public.dba_agent_approvals','reviewed_by','UPDATE')
+     OR has_column_privilege('wlms_dba_control_rw','public.dba_agent_approvals','reviewed_at','UPDATE') THEN
+    RAISE EXCEPTION 'control can forge approval state directly';
+  END IF;
+  IF has_table_privilege('wlms_dba_control_rw','public.dba_agent_approval_decisions','INSERT') THEN
+    RAISE EXCEPTION 'control can bypass guarded approval decision function';
+  END IF;
+  IF NOT has_function_privilege('wlms_dba_control_rw','public.wlms_record_dba_approval_decision(uuid,uuid,text,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'control cannot execute guarded approval decision function';
   END IF;
   IF has_table_privilege('wlms_dba_control_rw','public.dba_agent_approval_decisions','DELETE')
      OR has_table_privilege('wlms_dba_control_rw','public.dba_agent_approval_decisions','UPDATE') THEN
