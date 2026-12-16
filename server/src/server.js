@@ -113,6 +113,143 @@ app.post("/api/agents/route", { preHandler: requireAuth }, async (request, reply
   return { ...routing, message: "Routing preview only. No agent, external tool, notification, or device action was executed." };
 });
 
+function engineeringModelSettings() {
+  const rawUrl = String(process.env.ENGINEERING_LLM_URL || "").trim();
+  const model = String(process.env.ENGINEERING_LLM_MODEL || "").trim();
+  let url = null;
+  try {
+    const parsed = new URL(rawUrl.includes("/chat/completions") ? rawUrl : rawUrl.replace(/\/+$/, "") + "/v1/chat/completions");
+    if (["https:", "http:"].includes(parsed.protocol) && !parsed.username && !parsed.password) url = parsed;
+  } catch { /* Provider configuration is optional. */ }
+  return { url, model, apiKey: String(process.env.ENGINEERING_LLM_API_KEY || ""), ready: Boolean(url && model && process.env.ENGINEERING_LLM_API_KEY) };
+}
+
+async function fetchEngineeringRepositoryContext() {
+  const root = "https://api.github.com/repos/bikash-ananda/Nepal-Wild--Life--Management--System";
+  const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "WLMS-Engineering-Agent" };
+  const treeResponse = await fetch(root + "/git/trees/main?recursive=1", { headers, signal: AbortSignal.timeout(12000) });
+  if (!treeResponse.ok) throw new Error("WLMS GitHub repository could not be read.");
+  const tree = await treeResponse.json();
+  const entries = Array.isArray(tree.tree) ? tree.tree : [];
+  const paths = entries.filter((item) => item.type === "blob").map((item) => item.path).filter((path) =>
+    !/(^|\\/)(\\.env|secrets?|node_modules|data|models|dist|coverage)(\\/|$)/i.test(path) &&
+    !/(\\.lock$|\\.png$|\\.jpg$|\\.jpeg$|\\.webp$|\\.mp4$|\\.pt$|\\.onnx$|\\.h5$)/i.test(path)
+  ).slice(0, 600);
+  const important = [
+    "README.md", "AGENTS.md", "server/src/server.js", "server/src/agents.js",
+    "server/src/records.js", "server/src/db.js", "server/src/auth.js",
+    "server/src/ai.js", "server/schema.sql", "src/App.jsx",
+    "src/lib/navigation.js", "src/api/apiClient.js", "docker-compose.yml",
+    ".github/workflows/wlms-ci.yml",
+  ];
+  const selected = important.filter((path) => paths.includes(path));
+  const documents = await Promise.all(selected.map(async (path) => {
+    const response = await fetch("https://raw.githubusercontent.com/bikash-ananda/Nepal-Wild--Life--Management--System/main/" + path.split("/").map(encodeURIComponent).join("/"), {
+      headers: { "User-Agent": "WLMS-Engineering-Agent" }, signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) return { path, content: "[Could not retrieve this file]" };
+    return { path, content: (await response.text()).slice(0, 14000) };
+  }));
+  return { commit: tree.sha || "", paths, documents };
+}
+
+app.get("/api/engineering/status", { preHandler: requireAuth }, async (request, reply) => {
+  if (!engineeringAdmin(request, reply)) return;
+  const model = engineeringModelSettings();
+  return {
+    agent: "software-engineering",
+    mode: model.ready ? "ai_planning_enabled" : "approval_dashboard_only",
+    model_configured: model.ready,
+    repository_read: true,
+    github_write_configured: Boolean(process.env.WLMS_GITHUB_TOKEN),
+    code_execution_enabled: false,
+    security_gate: "planned",
+    repository: "bikash-ananda/Nepal-Wild--Life--Management--System",
+  };
+});
+
+app.post("/api/engineering/analyze", { preHandler: requireAuth }, async (request, reply) => {
+  if (!engineeringAdmin(request, reply)) return;
+  if (!checkOrigin(request, reply)) return;
+  const objective = String(request.body?.request || "").trim();
+  if (objective.length < 10 || objective.length > 3000) {
+    return reply.code(400).send({ error: "Describe the requested WLMS change in 10–3000 characters." });
+  }
+  const settings = engineeringModelSettings();
+  if (!settings.ready) return reply.code(503).send({ error: "Engineering AI planning is not configured. Set ENGINEERING_LLM_URL, ENGINEERING_LLM_MODEL and ENGINEERING_LLM_API_KEY on the server." });
+  let context;
+  try { context = await fetchEngineeringRepositoryContext(); }
+  catch (error) {
+    request.log.warn({ err: error }, "Engineering repository context unavailable");
+    return reply.code(503).send({ error: "The agent could not read the public WLMS repository. Try again later." });
+  }
+  const prompt = {
+    request: objective,
+    repository: "bikash-ananda/Nepal-Wild--Life--Management--System",
+    main_commit: context.commit,
+    repository_paths: context.paths,
+    source_documents: context.documents,
+    constraints: [
+      "Reuse existing files and modules; do not create duplicate subsystems.",
+      "Do not include secrets, credentials, personal data, or model weights.",
+      "Keep AI predictions unverified until human review.",
+      "Do not enable autonomous physical deterrents or notifications.",
+      "List only existing repository-relative files in scope, maximum 20.",
+      "Do not propose production deployment or destructive database operations as part of code changes.",
+      "Return a JSON object with title, objective, scope_files, implementation_plan, risk_assessment, test_plan.",
+    ],
+  };
+  try {
+    const response = await fetch(settings.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + settings.apiKey },
+      body: JSON.stringify({
+        model: settings.model, temperature: 0.15, max_tokens: 2600,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: "You are the WLMS Chief Software Engineering Agent. Analyze the existing repository before proposing changes. Be conservative, evidence-based, bilingual-aware, and security-first. Return valid JSON only." },
+          { role: "user", content: JSON.stringify(prompt) },
+        ],
+      }),
+      signal: AbortSignal.timeout(45000),
+    });
+    if (!response.ok) {
+      request.log.warn({ status: response.status }, "Engineering LLM provider request failed");
+      return reply.code(502).send({ error: "The configured engineering AI provider did not complete the analysis." });
+    }
+    const result = await response.json();
+    const raw = result?.choices?.[0]?.message?.content;
+    const plan = typeof raw === "string" ? JSON.parse(raw) : raw;
+    const title = String(plan?.title || "").trim().slice(0, 160);
+    const planObjective = String(plan?.objective || objective).trim().slice(0, 5000);
+    const implementation = String(plan?.implementation_plan || "").trim().slice(0, 12000);
+    const risks = String(plan?.risk_assessment || "").trim().slice(0, 5000);
+    const testPlan = String(plan?.test_plan || "").trim().slice(0, 5000);
+    const available = new Set(context.paths);
+    const scopeFiles = Array.isArray(plan?.scope_files)
+      ? [...new Set(plan.scope_files.map((path) => String(path).trim()).filter((path) =>
+        available.has(path) && !path.startsWith("/") && !path.split("/").includes("..") &&
+        !/(^|\\/)(\\.env|secrets?|node_modules)(\\/|$)/i.test(path)
+      ))].slice(0, 20)
+      : [];
+    if (title.length < 3 || planObjective.length < 10 || implementation.length < 10 || testPlan.length < 5 || !scopeFiles.length) {
+      return reply.code(502).send({ error: "The engineering AI returned an incomplete or unsafe proposal. No task was saved." });
+    }
+    const saved = await pool.query(
+      "INSERT INTO engineering_tasks (title, objective, scope_files, implementation_plan, risk_assessment, test_plan, base_commit, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,title,objective,scope_files,implementation_plan,risk_assessment,test_plan,base_commit,status,created_at",
+      [title, planObjective, scopeFiles, implementation, risks, testPlan, context.commit, request.user.id]
+    );
+    const task = saved.rows[0];
+    await addAudit(request.user.id, "engineering.task.ai_proposed", "EngineeringTask", task.id, {
+      repository_commit: context.commit, scope_files: scopeFiles, provider_model: settings.model,
+    });
+    return reply.code(201).send({ task, execution: "not_started", repository_files_reviewed: context.documents.map((item) => item.path) });
+  } catch (error) {
+    request.log.warn({ err: error }, "Engineering AI proposal generation failed");
+    return reply.code(502).send({ error: "The engineering AI could not produce a valid proposal. No code was changed." });
+  }
+});
+
 // Software Engineering Agent: durable proposals and explicit human approval.
 // This stage records scoped authorization only; it deliberately has no code executor.
 const engineeringAdmin = (request, reply) => {
