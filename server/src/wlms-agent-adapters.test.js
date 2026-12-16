@@ -28,3 +28,17 @@ test("DBA intent is bounded and unsupported requests do not execute SQL", async 
   });
   assert.equal(result.status, "needs_clarification");
 });
+
+test("DBA approval requests fail closed without a dedicated control pool", async () => {
+  const adapters = createWlmsAgentAdapters({});
+  await assert.rejects(
+    () => adapters["database-management"]({
+      task: {
+        requested_capability: "dba_approval_request",
+        requester_id: "00000000-0000-4000-8000-000000000001",
+        payload: { operation: "dba.migration.apply", target: "staging", parameters: {} },
+      },
+    }),
+    /Dedicated DBA approval-control credentials are not configured/,
+  );
+});
