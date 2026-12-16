@@ -8,10 +8,16 @@ test("Security Audit Agent is exposed through the shared Orchestrator adapter", 
   const task = { requested_capability: "secure_code_review", payload: { pull_request_number: 28 } };
   const result = await adapters["security-audit"]({ task });
   assert.equal(result.status, "review_completed");
-  assert.equal(received.task, task);\n});\n\ntest("Security Audit Agent fails closed when its adapter is not configured", async () => {
+  assert.equal(received.task, task);
+});
+
+test("Security Audit Agent fails closed when its adapter is not configured", async () => {
   const adapters = createWlmsAgentAdapters({});
   const result = await adapters["security-audit"]({ task: { requested_capability: "secure_code_review", payload: { pull_request_number: 28 } } });
-  assert.equal(result.status, "security_agent_unavailable");\n});\n\ntest("DBA roadmap intent delegates to Project Director through shared Orchestrator", async () => {
+  assert.equal(result.status, "security_agent_unavailable");
+});
+
+test("DBA roadmap intent delegates to Project Director through shared Orchestrator", async () => {
   const adapters = createWlmsAgentAdapters({});
   const result = await adapters["database-management"]({
     task: { requested_capability: "dba_intent_dispatch", payload: { message: "show project roadmap" }, language: "en", input_refs: [] },
