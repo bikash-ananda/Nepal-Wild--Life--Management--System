@@ -169,7 +169,7 @@ app.get("/api/engineering/status", { preHandler: requireAuth }, async (request, 
     mode: model.ready ? "ai_planning_enabled" : "approval_dashboard_only",
     model_configured: model.ready,
     repository_read: true,
-    security_review_configured: securityReviewModelSettings().ready && Boolean(process.env.WLMS_GITHUB_TOKEN),
+    security_review_configured: securityReviewModelSettings().ready && Boolean(process.env.WLMS_GITHUB_REVIEW_TOKEN),
     github_write_configured: Boolean(process.env.WLMS_GITHUB_TOKEN),
     code_execution_enabled: Boolean(model.ready && process.env.WLMS_GITHUB_TOKEN),
     security_gate: "planned",
@@ -473,7 +473,7 @@ app.post("/api/engineering/tasks/:id/security-review", { preHandler: requireAuth
   if (!engineeringAdmin(request, reply)) return;
   if (!checkOrigin(request, reply)) return;
   const reviewer = securityReviewModelSettings();
-  const githubToken = String(process.env.WLMS_GITHUB_TOKEN || "");
+  const githubToken = String(process.env.WLMS_GITHUB_REVIEW_TOKEN || "");
   if (!reviewer.ready || !githubToken) {
     return reply.code(503).send({ error: "Configure a separate cybersecurity-review AI provider and the GitHub read token before requesting an independent review." });
   }
