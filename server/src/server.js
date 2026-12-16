@@ -138,7 +138,7 @@ async function fetchEngineeringRepositoryContext() {
   const tree = await treeResponse.json();
   const entries = Array.isArray(tree.tree) ? tree.tree : [];
   const paths = entries.filter((item) => item.type === "blob").map((item) => item.path).filter((path) =>
-    !/(^|\\/)(\\.env|secrets?|node_modules|data|models|dist|coverage)(\\/|$)/i.test(path) &&
+    !/(^|\/)(\\.env|secrets?|node_modules|data|models|dist|coverage)(\/|$)/i.test(path) &&
     !/(\\.lock$|\\.png$|\\.jpg$|\\.jpeg$|\\.webp$|\\.mp4$|\\.pt$|\\.onnx$|\\.h5$)/i.test(path)
   ).slice(0, 600);
   const important = [
@@ -235,7 +235,7 @@ app.post("/api/engineering/analyze", { preHandler: requireAuth }, async (request
     const scopeFiles = Array.isArray(plan?.scope_files)
       ? [...new Set(plan.scope_files.map((path) => String(path).trim()).filter((path) =>
         available.has(path) && !path.startsWith("/") && !path.split("/").includes("..") &&
-        !/(^|\\/)(\\.env|secrets?|node_modules)(\\/|$)/i.test(path)
+        !/(^|\/)(\\.env|secrets?|node_modules)(\/|$)/i.test(path)
       ))].slice(0, 20)
       : [];
     if (title.length < 3 || planObjective.length < 10 || implementation.length < 10 || testPlan.length < 5 || !scopeFiles.length) {
