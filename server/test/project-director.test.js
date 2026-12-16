@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {buildProjectRoadmap,projectMilestones} from "../src/project-director.js";
+test("roadmap contains ten ordered delivery milestones",()=>{const r=buildProjectRoadmap();assert.equal(r.milestones.length,10);assert.equal(r.milestones[0].id,"foundation");assert.equal(r.nextMilestone.id,"foundation");assert.equal(r.summary.verified,0);});
+test("model supplied complete status cannot bypass gates and evidence",()=>{const r=buildProjectRoadmap({milestones:{foundation:{status:"complete"}}});assert.equal(r.milestones[0].completionEligible,false);assert.equal(r.milestones[0].status,"not_started");});
+test("milestone requires every gate and traceable evidence",()=>{const m=projectMilestones[0],gates=Object.fromEntries(m.gates.map(g=>[g,true]));const r=buildProjectRoadmap({gates,evidence:[{milestoneId:m.id,ref:"ci://run/123"}],milestones:{foundation:{status:"verified"}}});assert.equal(r.milestones[0].completionEligible,true);assert.equal(r.summary.verified,1);assert.equal(r.nextMilestone.id,"field-workflow");});
+test("unknown statuses and invalid evidence are not accepted",()=>{const r=buildProjectRoadmap({milestones:{foundation:{status:"done"}},evidence:[{milestoneId:"foundation",ref:123}]});assert.equal(r.milestones[0].status,"not_started");assert.equal(r.milestones[0].completionEligible,false);});
