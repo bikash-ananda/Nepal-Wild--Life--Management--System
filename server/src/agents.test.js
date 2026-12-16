@@ -95,7 +95,8 @@ test("Nepali and mixed-language routing handles Devanagari text", () => {
 test("capability discovery is exact and marks planned agents unavailable", () => {
   assert.equal(resolveCapability("image_analysis").agent.id, "wildlife-recognition");
   assert.equal(resolveCapability("not_a_capability").status, "unsupported");
-  assert.equal(resolveCapability("conflict_summary").status, "unavailable");
+  assert.equal(resolveCapability("conflict_summary").status, "available");
+  assert.equal(resolveCapability("mesh_status").status, "unavailable");
 });
 
 test("task envelope trusts server identity and grants, not client-supplied values", () => {
@@ -154,10 +155,10 @@ test("handoff requires a configured policy and every declared permission grant",
   }), { allowed: false, reason: "permission_denied", permission: "ai:analyze" });
 });
 
-test("planned specialists cannot receive handoffs", () => {
-  const task = makeTask({ requested_capability: "conflict_summary", idempotency_key: "conflict-1" });
+test("specialists without an implemented adapter capability cannot receive handoffs", () => {
+  const task = makeTask({ requested_capability: "mesh_status", idempotency_key: "mesh-1" });
   assert.equal(authorizeHandoff(task, {
-    capabilityPolicies: { conflict_summary: { required_permissions: ["incident:read"] } },
+    capabilityPolicies: { mesh_status: { required_permissions: ["mesh:read"] } },
   }).reason, "agent_unavailable");
 });
 
