@@ -99,6 +99,21 @@ app.post("/api/admin/agent-tasks",{preHandler:requireAuth},async(request,reply)=
     return reply.code(201).send({task});
   }catch(error){return reply.code(error.statusCode||400).send({error:error.message||"Task could not be created."});}
 });
+app.get("/api/admin/agent-tasks",{preHandler:requireAuth},async(request,reply)=>{
+  if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
+  try{
+    const rawLimit=request.query?.limit;
+    const limit=rawLimit===undefined?50:Number(rawLimit);
+    if(!Number.isInteger(limit)||limit<1||limit>100)return reply.code(400).send({error:"Limit must be an integer from 1 to 100."});
+    const tasks=await agentTasks.listTasks({
+      agentId:request.query?.agent_id||null,
+      status:request.query?.status||null,
+      siteId:request.query?.site_id||null,
+      limit,
+    });
+    return {tasks};
+  }catch(error){return reply.code(error.statusCode||400).send({error:error.message||"Agent tasks could not be listed."});}
+});
 app.get("/api/admin/agent-tasks/:id",{preHandler:requireAuth},async(request,reply)=>{
   if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
   const task=await agentTasks.getTask(request.params.id);
