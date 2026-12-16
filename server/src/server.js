@@ -200,7 +200,7 @@ app.post("/api/engineering/analyze", { preHandler: requireAuth }, async (request
       "Do not include secrets, credentials, personal data, or model weights.",
       "Keep AI predictions unverified until human review.",
       "Do not enable autonomous physical deterrents or notifications.",
-      "List only existing repository-relative files in scope, maximum 20.",
+      "List only existing repository-relative files in scope, maximum 8. Exclude protected deployment, database, and secret files.",
       "Do not propose production deployment or destructive database operations as part of code changes.",
       "Return a JSON object with title, objective, scope_files, implementation_plan, risk_assessment, test_plan.",
     ],
@@ -487,11 +487,23 @@ app.post("/api/engineering/tasks", { preHandler: requireAuth }, async (request, 
   const baseCommit = String(body.base_commit || "").trim();
   if (title.length < 3 || title.length > 160 || objective.length < 10 || objective.length > 5000 ||
       plan.length < 10 || plan.length > 12000 || testPlan.length < 5 || testPlan.length > 5000 ||
-      risks.length > 5000 || files.length < 1 || files.length > 30 ||
+      risks.length > 5000 || files.length < 1 || files.length > 8 ||
       files.some((file) => !file || file.length > 240 || file.startsWith("/") || file.split("/").includes("..") ||
         /(^|\/)(\.env|secrets?|node_modules)(\/|$)/i.test(file)) ||
       (baseCommit && !/^[a-f0-9]{40}$/i.test(baseCommit))) {
     return reply.code(400).send({ error: "Provide a valid proposal, 1–30 safe repository paths, a test plan, and an optional 40-character base commit." });
+  }
+  let repositoryContext;
+  try { repositoryContext = await fetchEngineeringRepositoryContext(); }
+  catch {
+    return reply.code(503).send({ error: "WLMS main branch could not be read to pin this proposal to a commit." });
+  }
+  if (baseCommit && baseCommit !== repositoryContext.commit) {
+    return reply.code(409).send({ error: "The supplied base commit is not the current WLMS main commit. Refresh the proposal." });
+  }
+  const protectedProposalPath = (file) => /^(\\.github\\/workflows\\/|docker-compose\\.yml$|Caddyfile$|server\\/schema\\.sql$|server\\/src\\/db\\.js$)/i.test(file) || /(^|\\/)(\\.env|secrets?|node_modules|data|models)(\\/|$)/i.test(file);
+  if (files.some((file) => !repositoryContext.paths.includes(file) || protectedProposalPath(file))) {
+    return reply.code(400).send({ error: "Every scoped path must exist in WLMS main and must not be a protected deployment, secret, or database file." });
   }
   const result = await pool.query(
     `INSERT INTO engineering_tasks
@@ -499,7 +511,7 @@ app.post("/api/engineering/tasks", { preHandler: requireAuth }, async (request, 
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      RETURNING id, title, objective, scope_files, implementation_plan, risk_assessment,
                test_plan, base_commit, status, created_at`,
-    [title, objective, files, plan, risks, testPlan, baseCommit, request.user.id]
+    [title, objective, files, plan, risks, testPlan, repositoryContext.commit, request.user.id]
   );
   const task = result.rows[0];
   await addAudit(request.user.id, "engineering.task.proposed", "EngineeringTask", task.id, {
