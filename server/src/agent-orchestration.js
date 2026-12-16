@@ -60,7 +60,7 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
     const payload = input.payload && typeof input.payload === "object" && !Array.isArray(input.payload) ? input.payload : {};
     const payloadHash = digest({ capability: input.capability, assignedAgentId: agent.id, refs, payload, siteId: input.siteId || null, purpose: input.purpose || "" });
     const id = randomUUID();
-    const correlationId = input.correlationId || id;
+    const correlationId = /^[0-9a-f-]{36}$/i.test(String(input.correlationId || "")) ? String(input.correlationId) : id;
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
