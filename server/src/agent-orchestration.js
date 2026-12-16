@@ -214,6 +214,21 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
         new Promise((_,reject)=>setTimeout(()=>reject(Object.assign(new Error("Agent adapter timeout."),{code:"timeout"})),5000)),
       ]);
       const result = output && typeof output === "object" ? output : {value:output};
+      // An adapter may return a structured, honest "not available" result.
+      // Persist it as blocked rather than reporting a successful task completion.
+      const unavailableStatuses = new Set([
+        "adapter_unavailable",
+        "mesh_transport_not_integrated",
+        "provider_not_connected",
+        "security_agent_unavailable",
+        "unsupported_capability",
+      ]);
+      if (unavailableStatuses.has(String(result.status || ""))) {
+        return transition(taskId, "blocked", { type: "executor", id: null }, {
+          result,
+          errorCode: String(result.status).slice(0, 80),
+        });
+      }
       if (claimed.assigned_agent_id === "wildlife-recognition" && Array.isArray(result.claims)) {
         result.claims = result.claims.map((claim)=>({...claim,verification:"unverified"}));
       }
