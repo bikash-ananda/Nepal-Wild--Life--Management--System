@@ -69,8 +69,10 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
         } else if (!siteIds.includes(effectiveSiteId)) {
           throw Object.assign(new Error("Task site is outside the authenticated user's assigned sites."), { statusCode: 403 });
         }
-      } else if (!["admin","researcher"].includes(role) && siteIds.length === 1) {
-        effectiveSiteId = siteIds[0];
+      } else if (!["admin","researcher"].includes(role)) {
+        if (siteIds.length === 1) effectiveSiteId = siteIds[0];
+        else if (siteIds.length > 1) throw Object.assign(new Error("Choose one of the authenticated user's assigned sites for this task."), { statusCode: 400 });
+        else throw Object.assign(new Error("This account has no assigned site for task execution."), { statusCode: 403 });
       }
       permissionContext = [{ actorType: "user", role, siteIds }];
     }
