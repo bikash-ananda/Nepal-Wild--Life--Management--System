@@ -24,8 +24,8 @@ export const AGENT_REGISTRY = Object.freeze([
 ]);
 
 const ROUTES = Object.freeze([
-  { agent_id: "software-engineering", patterns: [/\b(software|develop|development|developer|engineer|engineering|full.?stack|frontend|backend|api|bug|debug|code|coding|refactor|feature|module|architecture|deploy|deployment|release|test|testing|update|upgrade|github|repository|repo|सफ्टवेयर|विकास|प्रोग्रामिङ|कोड|इन्जिनियर|अपडेट|त्रुटि|बग|मोड्युल|प्रणाली विकास)\b/i], reason: "software_engineering" },
-  { agent_id: "wildlife-recognition", patterns: [/\b(photo|image|picture|camera|cctv|वन्यजन्तु पहिचान|फोटो|तस्बिर|क्यामेरा)\b/i], reason: "wildlife_image_or_camera" },
+  { agent_id: "software-engineering", patterns: [/(?:\b(software|develop|development|developer|engineer|engineering|full.?stack|frontend|backend|api|bug|debug|code|coding|refactor|feature|module|architecture|deploy|deployment|release|test|testing|update|upgrade|github|repository|repo)\b|सफ्टवेयर|विकास|प्रोग्रामिङ|कोड|इन्जिनियर|अपडेट|त्रुटि|बग|मोड्युल|प्रणाली विकास)/i], reason: "software_engineering" },
+  { agent_id: "wildlife-recognition", patterns: [/(?:\b(photo|image|picture|camera|cctv)\b|वन्यजन्तु पहिचान|फोटो|तस्बिर|क्यामेरा)/i], reason: "wildlife_image_or_camera" },
   { agent_id: "wildlife-knowledge", patterns: [/\b(species|animal|habitat|biodiversity|प्रजाति|बासस्थान|जैविक विविधता)\b/i], reason: "wildlife_knowledge" },
   { agent_id: "conflict-analysis", patterns: [/\b(conflict|crop|damage|risk|raid|क्षति|बाली|जोखिम|द्वन्द्व)\b/i], reason: "human_wildlife_conflict" },
   { agent_id: "emergency-response", patterns: [/\b(sos|emergency|urgent|rescue|आपत्कालीन|उद्धार|आपत)\b/i], reason: "emergency" },
