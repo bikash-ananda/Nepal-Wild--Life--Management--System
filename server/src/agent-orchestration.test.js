@@ -55,6 +55,12 @@ test("unavailable mesh and communications adapters are blocked, not marked succe
   assert.equal(result.result.status,item.status);
  }
 });
+test("agent task monitoring validates filters and returns bounded results",async()=>{
+ const service=createAgentTaskService(fakePool());
+ assert.deepEqual(await service.listTasks({limit:25}),[]);
+ await assert.rejects(()=>service.listTasks({agentId:"not-an-agent"}),/Unknown agent filter/);
+ await assert.rejects(()=>service.listTasks({status:"not-a-status"}),/Unknown task status filter/);
+});
 test("all registered agents have unique IDs and explicit capabilities",()=>{
  const ids=AGENT_REGISTRY.map(x=>x.id);
  assert.equal(new Set(ids).size,ids.length);
