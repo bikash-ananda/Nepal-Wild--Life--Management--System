@@ -60,6 +60,28 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
       }
       return { status: "unsupported_capability" };
     },
+    "software-engineering": async ({ task }) => {
+      const supported = new Set(["project_architecture_audit","software_requirements_analysis","technology_market_research","technology_evaluation","system_gap_analysis","fullstack_development","frontend_backend_api_design","database_schema_review","bug_analysis","code_change_proposal","task_proposal_persistence","scope_bound_human_approval","repository_aware_ai_planning","approved_github_pull_request_execution","approved_code_implementation","test_planning","security_review_coordination","release_and_rollback_planning","technical_documentation"]);
+      if (!supported.has(task.requested_capability)) return { status: "unsupported_capability" };
+      return {
+        status: "provider_not_connected",
+        execution: "not_started",
+        codeChangesApplied: false,
+        message: "The Software Engineering Agent contract is registered, but no WLMS reasoning provider or approved repository executor is configured on this server.",
+        safeNextStep: "Configure an approved model provider and read-only repository context; require human approval before any code write, merge, or deployment.",
+      };
+    },
+    "wildlife-recognition": async ({ task }) => {
+      if (!["image_analysis","detection_review"].includes(task.requested_capability)) return { status: "unsupported_capability" };
+      return {
+        status: "model_inference_not_configured",
+        execution: "not_started",
+        verification: "unverified",
+        model: null,
+        message: "The existing camera path supports general animal detection, but this task adapter is not connected to a SpeciesNet species-classification inference worker.",
+        safeNextStep: "Connect the tested SpeciesNet inference service and preserve human verification before accepting a species label.",
+      };
+    },
     "wildlife-knowledge": async ({ task }) => {
       const capability = task.requested_capability;
       if (capability !== "species_lookup" && capability !== "knowledge_retrieval") return { status: "unsupported_capability" };
