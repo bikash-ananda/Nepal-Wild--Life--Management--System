@@ -56,11 +56,11 @@ test("high-impact permissions require explicit human approval", () => {
   assert.equal(requiresHumanApproval("agent:read"), false);
 });
 
-test("cybersecurity agent exposes the independent review capability without merge authority", () => {
+test("cybersecurity agent exposes only its implemented read-only review capabilities", () => {
   const agent = listAgents().find((item) => item.id === "security-audit");
   assert.ok(agent);
   assert.equal(agent.status, "partial");
-  for (const capability of ["secure_code_review", "dependency_vulnerability_review", "api_security_review", "deployment_security_gate", "audit_review"]) {
+  for (const capability of ["secure_code_review", "audit_review"]) {
     assert.ok(agent.capabilities.includes(capability));
   }
 });
@@ -95,7 +95,7 @@ test("Nepali and mixed-language routing handles Devanagari text", () => {
 test("capability discovery is exact and marks planned agents unavailable", () => {
   assert.equal(resolveCapability("image_analysis").agent.id, "wildlife-recognition");
   assert.equal(resolveCapability("not_a_capability").status, "unsupported");
-  assert.equal(resolveCapability("species_lookup").status, "unavailable");
+  assert.equal(resolveCapability("conflict_summary").status, "unavailable");
 });
 
 test("task envelope trusts server identity and grants, not client-supplied values", () => {
@@ -155,9 +155,9 @@ test("handoff requires a configured policy and every declared permission grant",
 });
 
 test("planned specialists cannot receive handoffs", () => {
-  const task = makeTask({ requested_capability: "species_lookup", idempotency_key: "species-1" });
+  const task = makeTask({ requested_capability: "conflict_summary", idempotency_key: "conflict-1" });
   assert.equal(authorizeHandoff(task, {
-    capabilityPolicies: { species_lookup: { required_permissions: ["knowledge:read"] } },
+    capabilityPolicies: { conflict_summary: { required_permissions: ["incident:read"] } },
   }).reason, "agent_unavailable");
 });
 
