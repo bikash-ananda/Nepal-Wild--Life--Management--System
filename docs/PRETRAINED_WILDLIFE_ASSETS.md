@@ -24,6 +24,10 @@ Last reviewed: 2026-12-16
 
 Official SpeciesNet documentation describes its classifier as trained on 65M+ camera-trap images and the ensemble as combining MegaDetector with a species classifier. MegaDetector documentation explicitly says it detects animals/people/vehicles rather than species. These are different stages, not interchangeable models. AddaxAI's model zoo lists `IND-ADS-v1` (Central India, 40 classes, 1.1M training images), but its Hugging Face model card declares CC BY-NC 4.0; treat it as **non-commercial only unless the rights holder grants additional permission**. Do not ship it in WLMS production by default. Sources: https://docs.addaxai.com/docs/reference/model-zoo/ and https://huggingface.co/Addax-Data-Science/IND-ADS-v1.
 
+### SpeciesNet target-taxon coverage check
+
+The official Google camera-trap repository's published classifier label files include `rhesus monkey` (`Macaca mulatta`) and `northern plains gray langur` (`Semnopithecus entellus`) entries, as well as other macaque labels. This is a positive label-coverage result for WLMS primate targets, not proof of local accuracy or guaranteed predictions on every image. Pin the exact SpeciesNet weights and matching taxonomy/label release together; do not mix labels from a newer taxonomy with older weights. Official source: https://github.com/google/cameratrapai/tree/main/data/model_package.
+
 ### Verified TeraiNet class map (from the upstream training configuration)
 
 The numeric mapping is fixed in the upstream `config.yaml` and `training.yaml`:
@@ -60,7 +64,7 @@ The numeric mapping is fixed in the upstream `config.yaml` and `training.yaml`:
 
 ### Phase A — obtain and evaluate ready-to-use weights (no WLMS training)
 - Keep the existing private SPARROW/MegaDetector animal-region detector as the first-stage gate.
-- Evaluate Google SpeciesNet as the global baseline and `TERRAI-NEP-v1` as a Nepal-region comparison. The upstream TeraiNet label map is now checked: it covers leopard, wild boar and elephant at broad class level, but has no monkey/macaque/langur class. It must not be used to identify monkeys.
+- Evaluate Google SpeciesNet as the global baseline for primates: the upstream label files contain `rhesus monkey` and `northern plains gray langur`. Treat this only as class availability, then test image predictions on WLMS samples. Evaluate `TERRAI-NEP-v1` as a Nepal-region model for leopard, wild boar and elephant; it has no monkey/macaque/langur class and must not be used to identify monkeys.
 - The current API calls only SPARROW `/v1/detect`; the existing SpeciesNet JSON adapter is a Python mapping seam, not a deployed classifier endpoint. A Keras model such as `TERRAI-NEP-v1` cannot be selected by changing `WILDLIFE_AI_DETECTOR_MODEL`; it needs a separate classifier runner/API and a versioned model manifest.
 - Before any model download, record artifact URL/revision, exact license, attribution, file size, SHA-256, framework/runtime and preprocessing configuration. Fetch only selected model weights into an isolated model cache; never Git-commit them or copy public datasets to PostgreSQL.
 - Extract the model's authoritative class-index-to-label mapping. Compare it against: rhesus macaque, other macaques, langur, leopard, wild boar, elephant, and other WLMS priority taxa. Record exact supported/unsupported/ambiguous matches; do not infer support from broad labels.
@@ -83,6 +87,7 @@ Do not schedule a new WLMS training run by default. First test pretrained models
 - `ai_pipeline/wildlife_ai/speciesnet_adapter.py` is the existing adapter seam (confirm its current code and tests before deployment).
 - The model-independent consensus package is not itself an inference server and does not download model weights.
 - `server/src/ai.js` currently calls the configured SPARROW `/v1/detect` endpoint and reports `general_animal_detection`; it does not yet call a species-classification endpoint.
+- Google SpeciesNet's official label files include rhesus monkey and northern plains gray langur; exact weights and matching labels must be version-pinned and validated on WLMS photos.
 - `TERRAI-NEP-v1` is a 10-class Keras/EfficientNetV2M classifier with a documented `hf://` load path and MIT license. Its upstream class map is verified: leopard, wild boar and elephant are included (with broad/substitute labels as documented), but monkeys/macaques/langurs are absent.
 - `IND-ADS-v1` is listed as a 40-class Central India fine-tuned SpeciesNet model, but its published CC BY-NC 4.0 license blocks default production adoption unless WLMS's use is confirmed to comply or separate permission is obtained.
 - No candidate model weights have yet been downloaded, smoke-tested, or connected to the live WLMS API. This document records research and the safe next steps; it does not claim deployment.
