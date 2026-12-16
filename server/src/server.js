@@ -125,6 +125,7 @@ const engineeringAdmin = (request, reply) => {
 
 app.get("/api/engineering/tasks", { preHandler: requireAuth }, async (request, reply) => {
   if (!engineeringAdmin(request, reply)) return;
+  await pool.query("UPDATE engineering_tasks SET status = 'expired', updated_at = now() WHERE status = 'approved' AND approval_expires_at <= now()");
   const result = await pool.query(
     `SELECT id, title, objective, scope_files, implementation_plan, risk_assessment,
             test_plan, base_commit, status, created_by, approved_by, approved_at,
