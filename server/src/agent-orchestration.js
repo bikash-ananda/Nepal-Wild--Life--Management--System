@@ -164,11 +164,72 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       if (claimed.assigned_agent_id === "wildlife-recognition" && Array.isArray(result.claims)) {
         result.claims = result.claims.map((claim)=>({...claim,verification:"unverified"}));
       }
+      if (result.handoff && typeof result.handoff === "object") {
+        const request = result.handoff;
+        const child = await handoff(taskId, {
+          assignedAgentId: request.assignedAgentId,
+          capability: request.capability,
+          inputRefs: request.inputRefs || claimed.input_refs || [],
+          payload: request.payload || {},
+          idempotencyKey: `handoff-${taskId}-${request.assignedAgentId}-${request.capability}`,
+          deadline: claimed.deadline,
+        }, { type: "agent", id: claimed.assigned_agent_id });
+        const childResult = await execute(child.id);
+        const parentResult = {
+          handoff: { childTaskId: child.id, agentId: child.assigned_agent_id, capability: child.requested_capability },
+          delegatedResult: childResult.result || null,
+          delegatedStatus: childResult.status,
+        };
+        return transition(taskId, childResult.status === "succeeded" ? "succeeded" : "blocked",
+          { type: "executor", id: null }, { result: parentResult, errorCode: childResult.status === "succeeded" ? null : "delegated_task_not_succeeded" });
+      }
       if (result.requiresHumanReview) return transition(taskId,"waiting_human",{type:"executor",id:null},{result});
       return transition(taskId,"succeeded",{type:"executor",id:null},{result});
     } catch(error) {
       return transition(taskId,"failed",{type:"executor",id:null},{errorCode:String(error.code || "adapter_failed").slice(0,80)});
     }
+  }
+
+  async function recordHumanReviewOutcome({ sampleId, reviewerId, verifiedLabel, outbox = null }) {
+    if (typeof sampleId !== "string" || !sampleId || typeof reviewerId !== "string" || !reviewerId) return { updated: 0 };
+    const client = await pool.connect();
+    const updated = [];
+    try {
+      await client.query("BEGIN");
+      const found = await client.query(
+        `SELECT id,site_id,status FROM agent_tasks
+         WHERE status='waiting_human'
+           AND input_refs @> $1::jsonb
+         FOR UPDATE`,
+        [JSON.stringify([{ type: "verification_sample", id: sampleId }])]
+      );
+      for (const task of found.rows) {
+        const result = {
+          verification: "human_verified",
+          verificationSampleId: sampleId,
+          verifiedLabel: String(verifiedLabel || "").slice(0, 120),
+          reviewerId,
+          notificationOutbox: outbox ? {
+            configured: Boolean(outbox.configured),
+            queued: Number(outbox.queued || 0),
+            eligible: Number(outbox.eligible || 0),
+          } : null,
+        };
+        await client.query(
+          "UPDATE agent_tasks SET status='succeeded',result=$2::jsonb,updated_at=now(),finished_at=now() WHERE id=$1",
+          [task.id, JSON.stringify(result)]
+        );
+        await event(client, task.id, "human_review.completed", { type: "user", id: reviewerId }, "waiting_human", "succeeded", result);
+        if (outbox) await event(client, task.id, "notification.outbox_recorded", { type: "system", id: null }, "succeeded", "succeeded", result.notificationOutbox);
+        updated.push(task.id);
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally { client.release(); }
+    for (const taskId of updated) await audit({ action: "agent.task.human_review_completed", taskId, actor: { type: "user", id: reviewerId }, sampleId, verifiedLabel });
+    return { updated: updated.length, taskIds: updated };
   }
 
   async function getTask(taskId) {
@@ -177,5 +238,5 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
     const events = await pool.query("SELECT event_type,actor_type,from_status,to_status,details,created_at FROM agent_task_events WHERE task_id=$1 ORDER BY created_at,id",[taskId]);
     return {...task.rows[0],events:events.rows};
   }
-  return { createTask, transition, handoff, execute, getTask };
+  return { createTask, transition, handoff, execute, getTask, recordHumanReviewOutcome };
 }
