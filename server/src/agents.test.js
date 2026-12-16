@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   listAgents, routeAgentRequest, requiresHumanApproval, resolveCapability,
   createTaskEnvelope, authorizeHandoff, transitionTask, createHandoffResult,
-  IdempotencyLedger, stableScopeHash,
+  IdempotencyLedger, stableScopeHash, createAgentExecutor,
 } from "./agents.js";
 
 test("agent registry has unique IDs and a single active orchestrator", () => {
@@ -216,3 +216,161 @@ test("idempotency keys are isolated by requester", () => {
   }, { now: () => NOW });
   assert.equal(ledger.reserve(other).created, true);
 });
+
+const MOCK_AGENTS = [
+  { id: "field-observation", status: "active", capabilities: ["observation_intake"], permissions: ["observation:read"] },
+  { id: "wildlife-recognition", status: "active", capabilities: ["image_analysis"], permissions: ["media:read", "ai:analyze"] },
+  { id: "human-verification", status: "active", capabilities: ["human_review"], permissions: ["verification:review"] },
+  { id: "conflict-analysis", status: "active", capabilities: ["risk_triage"], permissions: ["incident:read"] },
+  { id: "communications", status: "active", capabilities: ["message_draft"], permissions: ["notification:draft"] },
+];
+const MOCK_POLICIES = {
+  observation_intake: { required_permissions: ["observation:read"] },
+  image_analysis: { required_permissions: ["media:read", "ai:analyze"] },
+  human_review: { required_permissions: ["verification:review"], human_approval: true },
+  risk_triage: { required_permissions: ["incident:read"] },
+  message_draft: { required_permissions: ["notification:draft"] },
+};
+function mockTask(capability, key, parent = null, refs = []) {
+  const permissions = [
+    "observation:read", "media:read", "ai:analyze", "verification:review",
+    "incident:read", "notification:draft",
+  ];
+  return createTaskEnvelope({
+    requested_capability: capability,
+    input_refs: refs,
+    scope: { site_id: "farm-7", purpose: "integration_test" },
+    language: "ne", idempotency_key: key,
+    deadline: new Date(NOW + 60_000).toISOString(),
+  }, {
+    requester: { type: parent ? "agent" : "user", id: parent ? "wlms-orchestrator" : "user-42" },
+    permissions, allowed_site_ids: ["farm-7"],
+    parent_task_id: parent?.task_id ?? null,
+    correlation_id: parent?.correlation_id,
+  }, { now: () => NOW });
+}
+
+test("bounded adapter executor retries safely and returns a structured result", async () => {
+  let calls = 0;
+  const executor = createAgentExecutor({
+    agents: MOCK_AGENTS, capabilityPolicies: MOCK_POLICIES,
+    adapters: {
+      observation_intake: async () => {
+        calls += 1;
+        if (calls === 1) throw new Error("temporary_adapter_error");
+        return { status: "succeeded", result_ref: "observation-1", evidence_refs: ["media-1"] };
+      },
+    },
+    now: () => NOW, maxRetries: 1,
+  });
+  const outcome = await executor.execute(mockTask("observation_intake", "retry-test"), { timeoutMs: 1000 });
+  assert.equal(calls, 2);
+  assert.equal(outcome.task.status, "succeeded");
+  assert.equal(outcome.result.result_ref, "observation-1");
+});
+
+test("adapter timeout fails closed and aborts the adapter signal", async () => {
+  let signalAborted = false;
+  const executor = createAgentExecutor({
+    agents: MOCK_AGENTS, capabilityPolicies: MOCK_POLICIES,
+    adapters: {
+      observation_intake: async (_task, { signal }) => new Promise((resolve) => {
+        signal.addEventListener("abort", () => { signalAborted = true; }, { once: true });
+        setTimeout(() => resolve({ status: "succeeded", result_ref: "too-late" }), 250);
+      }),
+    },
+    now: () => NOW, maxRetries: 0,
+  });
+  const outcome = await executor.execute(mockTask("observation_intake", "timeout-test"), { timeoutMs: 100, retries: 0 });
+  assert.equal(outcome.task.status, "failed");
+  assert.equal(outcome.result.error, "adapter_timeout");
+  assert.equal(signalAborted, true);
+});
+
+test("executor denies unauthorized handoffs without calling the adapter", async () => {
+  let calls = 0;
+  const executor = createAgentExecutor({
+    agents: MOCK_AGENTS, capabilityPolicies: MOCK_POLICIES,
+    adapters: { image_analysis: async () => { calls += 1; return { status: "succeeded" }; } },
+    now: () => NOW,
+  });
+  const task = createTaskEnvelope(taskInput(), {
+    requester: { type: "user", id: "restricted-user" },
+    permissions: ["media:read"], allowed_site_ids: ["farm-7"],
+  }, { now: () => NOW });
+  const outcome = await executor.execute(task);
+  assert.equal(outcome.result.status, "blocked");
+  assert.equal(outcome.task.status, "failed");
+  assert.equal(calls, 0);
+});
+
+test("mock end-to-end workflow: observation to wildlife AI to human review to conflict to notification draft", async () => {
+  const audit = [];
+  const executor = createAgentExecutor({
+    agents: MOCK_AGENTS, capabilityPolicies: MOCK_POLICIES, now: () => NOW,
+    audit: (event) => audit.push(event),
+    adapters: {
+      observation_intake: async () => ({
+        status: "succeeded", result_ref: "observation-structured-1", evidence_refs: ["media-200"],
+      }),
+      image_analysis: async () => ({
+        status: "waiting_human", result_ref: "prediction-1",
+        claims: [{ value: "macaque_candidate", confidence: 0.88 }],
+        evidence_refs: ["media-200"], next_capability: "human_review",
+      }),
+      human_review: async (task) => {
+        assert.equal(task.input_refs[0].id, "prediction-1");
+        return { status: "succeeded", result_ref: "verified-observation-1", evidence_refs: ["media-200"] };
+      },
+      risk_triage: async (task) => {
+        assert.equal(task.input_refs[0].id, "verified-observation-1");
+        return { status: "succeeded", result_ref: "conflict-triage-1", next_capability: "message_draft" };
+      },
+      message_draft: async (task) => {
+        assert.equal(task.input_refs[0].id, "conflict-triage-1");
+        return { status: "succeeded", result_ref: "notification-draft-1" };
+      },
+    },
+  });
+
+  const observation = mockTask("observation_intake", "workflow-observation");
+  const intake = await executor.execute(observation);
+  assert.equal(intake.task.status, "succeeded");
+
+  const recognition = mockTask("image_analysis", "workflow-recognition", observation, [
+    { type: "observation", id: intake.result.result_ref },
+    { type: "media", id: "media-200" },
+  ]);
+  const prediction = await executor.execute(recognition);
+  assert.equal(prediction.task.status, "waiting_human");
+  assert.equal(prediction.result.claims[0].verification, "unverified");
+
+  const review = mockTask("human_review", "workflow-human-review", recognition, [
+    { type: "prediction", id: prediction.result.result_ref },
+  ]);
+  const approval = {
+    task_id: review.task_id, capability: "human_review",
+    scope_hash: stableScopeHash(review.scope),
+    expires_at: new Date(NOW + 30_000).toISOString(),
+  };
+  const verified = await executor.execute(review, { approval });
+  assert.equal(verified.task.status, "succeeded");
+  assert.equal(verified.result.result_ref, "verified-observation-1");
+
+  const conflict = mockTask("risk_triage", "workflow-conflict", review, [
+    { type: "verified_observation", id: verified.result.result_ref },
+  ]);
+  const triage = await executor.execute(conflict);
+  assert.equal(triage.task.status, "succeeded");
+
+  const notification = mockTask("message_draft", "workflow-notification", conflict, [
+    { type: "conflict_triage", id: triage.result.result_ref },
+  ]);
+  const draft = await executor.execute(notification);
+  assert.equal(draft.task.status, "succeeded");
+  assert.equal(draft.result.result_ref, "notification-draft-1");
+  assert.ok(audit.some((event) => event.event === "attempt_started"));
+  assert.ok(audit.some((event) => event.status === "waiting_human"));
+  assert.ok(audit.some((event) => event.status === "succeeded"));
+});
+
