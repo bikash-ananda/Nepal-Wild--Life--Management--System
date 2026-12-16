@@ -29,6 +29,9 @@ export default function SoftwareEngineering() {
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [agentStatus, setAgentStatus] = useState(null);
+  const [analysisRequest, setAnalysisRequest] = useState("");
+  const [analyzing, setAnalyzing] = useState(false);
 
   const loadTasks = useCallback(async () => {
     setLoading(true);
@@ -37,7 +40,7 @@ export default function SoftwareEngineering() {
     catch (err) { setError(err.message || "Could not load engineering tasks."); }
     finally { setLoading(false); }
   }, []);
-  useEffect(() => { loadTasks(); }, [loadTasks]);
+  useEffect(() => { loadTasks(); api.engineering.status().then(setAgentStatus).catch(() => {}); }, [loadTasks]);
 
   const counts = useMemo(() => ({
     proposed: tasks.filter((task) => task.status === "proposed").length,
@@ -90,6 +93,29 @@ export default function SoftwareEngineering() {
           <h2 className="font-semibold text-amber-950">Approval is not execution</h2>
           <p className="mt-1 text-sm leading-6 text-amber-900">This stage records a time-limited approval for the listed files and plan. It does not run commands, change repository files, apply database migrations or deploy to production. Code execution remains disabled until the isolated GitHub executor and independent security gate are implemented.</p>
         </div></div>
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div><h2 className="font-semibold text-slate-900">AI project analysis</h2><p className="mt-1 text-sm text-slate-600">The agent reads the WLMS main-branch structure and selected architecture files, then drafts a scoped development proposal.</p></div>
+          <span className={"rounded-full border px-3 py-1 text-xs font-semibold " + (agentStatus?.model_configured ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-800")}>{agentStatus?.model_configured ? "AI planning ready" : "AI provider not configured"}</span>
+        </div>
+        <form className="mt-4 space-y-3" onSubmit={async (event) => {
+          event.preventDefault();
+          if (analysisRequest.trim().length < 10 || analyzing) return;
+          setAnalyzing(true); setError(""); setNotice("");
+          try {
+            const result = await api.engineering.analyze(analysisRequest.trim());
+            setNotice("AI proposal created after reviewing " + (result.repository_files_reviewed?.length || 0) + " project files. Task ID: " + result.task.id);
+            setAnalysisRequest("");
+            await loadTasks();
+          } catch (err) { setError(err.message || "AI analysis could not be completed."); }
+          finally { setAnalyzing(false); }
+        }}>
+          <textarea value={analysisRequest} onChange={(event) => setAnalysisRequest(event.target.value)} minLength={10} maxLength={3000} rows={3} className={inputClass} placeholder="Describe the WLMS problem, missing feature, bug or improvement you want the engineering agent to investigate." />
+          <button type="submit" disabled={!agentStatus?.model_configured || analyzing || analysisRequest.trim().length < 10} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{analyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Code2 className="h-4 w-4" />} Analyze repository and draft proposal</button>
+          {!agentStatus?.model_configured && <p className="text-xs text-amber-800">Set ENGINEERING_LLM_URL, ENGINEERING_LLM_MODEL and ENGINEERING_LLM_API_KEY in the WLMS server environment to enable AI planning. No provider key is exposed to the browser.</p>}
+        </form>
       </section>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="text-lg font-semibold text-slate-900">Development proposals</h2><p className="text-sm text-slate-500">Only administrator accounts can view and decide proposals.</p></div>
