@@ -28,7 +28,8 @@ export default function FieldCapture() {
   const [sites, setSites] = useState([]);
   const [siteId, setSiteId] = useState("");
   const [photoConsent, setPhotoConsent] = useState(null);
-  const [audioNote, setAudioNote] = useState(null);\n  const [liveAiReady, setLiveAiReady] = useState(false);
+  const [audioNote, setAudioNote] = useState(null);
+  const [liveAiReady, setLiveAiReady] = useState(false);
 
   useEffect(() => {
     api.entities.Site.list().then((availableSites) => {
