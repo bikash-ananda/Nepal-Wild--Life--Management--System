@@ -19,6 +19,7 @@ import { registerPublicRoutes } from "./public.js";
 import { registerAlertSubscriptionRoutes } from "./alert-subscriptions.js";
 import { registerWhatsAppAgentRoutes } from "./whatsapp-agent.js";
 import { registerResearchRoutes } from "./research.js";
+import { listAgents, routeAgentRequest } from "./agents.js";
 
 const production = process.env.NODE_ENV === "production";
 const jwtSecret = process.env.JWT_SECRET || (!production ? "local-development-secret-change-before-deploy" : "");
@@ -94,6 +95,23 @@ registerPublicRoutes(app, pool, requireAuth, checkOrigin);
 registerAlertSubscriptionRoutes(app, pool, requireAuth, checkOrigin);
 registerWhatsAppAgentRoutes(app, pool, requireAuth, checkOrigin);
 registerResearchRoutes(app, pool);
+
+// Phase 1: authenticated, read-only agent registry and deterministic routing preview.
+app.get("/api/agents", { preHandler: requireAuth }, async () => ({ agents: listAgents() }));
+app.post("/api/agents/route", { preHandler: requireAuth }, async (request, reply) => {
+  if (!checkOrigin(request, reply)) return;
+  const prompt = String(request.body?.message || "").trim();
+  if (!prompt || prompt.length > 2000) {
+    return reply.code(400).send({ error: "A message between 1 and 2000 characters is required." });
+  }
+  const routing = routeAgentRequest(prompt);
+  await addAudit(request.user.id, "ai.agent.route_preview", "Agent", routing.agent_id, {
+    reason: routing.reason,
+    message_length: prompt.length,
+    execution: "not_started",
+  });
+  return { ...routing, message: "Routing preview only. No agent, external tool, notification, or device action was executed." };
+});
 
 app.post("/api/integrations/send-email", { preHandler: requireAuth, config: { rateLimit: { max: 10, timeWindow: "1 hour" } } }, async (request, reply) => {
   if (!checkOrigin(request, reply)) return;
