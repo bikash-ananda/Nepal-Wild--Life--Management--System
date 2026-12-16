@@ -123,6 +123,66 @@ function coordinate(value, minimum, maximum) {
 export function registerAiRoutes(app, pool, requireAuth, checkOrigin) {
   app.get("/api/ai/status", { preHandler: requireAuth }, async () => getAiStatus());
 
+  // Ephemeral camera-frame detection: frames are never written to media storage or app_records.
+  app.post("/api/ai/live-detect", {
+    preHandler: requireAuth,
+    config: { rateLimit: { max: 8, timeWindow: "1 minute" } },
+  }, async (request, reply) => {
+    if (!checkOrigin(request, reply)) return;
+    if (!reviewerRoles.has(request.user.role)) {
+      return reply.code(403).send({ error: "Researcher or reviewer access is required for live AI detection." });
+    }
+    const settings = config();
+    if (!settings.enabled || !settings.serviceUrl || !safeModelId(settings.detectorModel)) {
+      return reply.code(503).send({ error: "Live AI detection is not configured on this server." });
+    }
+
+    const dataUrl = String(request.body?.frame || "");
+    const match = /^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+    if (!match) return reply.code(400).send({ error: "A JPEG, PNG, or WebP camera frame is required." });
+    const estimatedBytes = Math.floor(match[2].length * 3 / 4);
+    const maxFrameBytes = Math.min(settings.maxImageBytes, 1024 * 1024);
+    if (!estimatedBytes || estimatedBytes > maxFrameBytes) {
+      return reply.code(413).send({ error: "Live camera frames must be 1 MB or smaller." });
+    }
+    const image = Buffer.from(match[2], "base64");
+    if (!image.length || image.length > maxFrameBytes) {
+      return reply.code(413).send({ error: "Live camera frame exceeds the size limit." });
+    }
+
+    const form = new FormData();
+    form.append("image", new Blob([image], { type: match[1] }), "live-frame");
+    const endpoint = new URL("/v1/detect", settings.serviceUrl);
+    endpoint.searchParams.set("model", settings.detectorModel);
+    endpoint.searchParams.set("threshold", "0.25");
+    endpoint.searchParams.set("max_detections", "20");
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(Math.min(settings.timeoutMs, 8000)),
+      });
+      if (!response.ok) {
+        request.log.warn({ status: response.status, model: settings.detectorModel }, "Live wildlife detection failed");
+        return reply.code(503).send({ error: "The live AI detector is temporarily unavailable." });
+      }
+      const result = await response.json();
+      const detections = cleanDetections(result.detections);
+      return {
+        detections,
+        animal_candidate_count: detections.filter((item) => item.label.toLowerCase() === "animal").length,
+        model_id: settings.detectorModel,
+        capability: "general_animal_detection",
+        verification: "unverified",
+        persisted: false,
+        processing_time_ms: Number(result.processing_time_ms) || null,
+      };
+    } catch (error) {
+      request.log.warn({ err: error }, "Live wildlife inference service unavailable");
+      return reply.code(503).send({ error: "The live AI detector could not be reached." });
+    }
+  });
+
   app.post("/api/ai/analyze", { preHandler: requireAuth }, async (request, reply) => {
     if (!checkOrigin(request, reply)) return;
     if (!reviewerRoles.has(request.user.role)) {
