@@ -21,6 +21,9 @@ import { registerWhatsAppAgentRoutes } from "./whatsapp-agent.js";
 import { registerResearchRoutes } from "./research.js";
 import { listAgents, routeAgentRequest } from "./agents.js";
 import { createAgentTaskService } from "./agent-orchestration.js";
+import { createObserverPool, createDbaControlPool } from "./dba-observer.js";
+import { createWlmsAgentAdapters } from "./wlms-agent-adapters.js";
+import { decideDurableApproval, listDurableApprovals } from "./dba-approval-store.js";
 
 const production = process.env.NODE_ENV === "production";
 const jwtSecret = process.env.JWT_SECRET || (!production ? "local-development-secret-change-before-deploy" : "");
@@ -43,7 +46,9 @@ const app = Fastify({
   bodyLimit: 2 * 1024 * 1024,
 });
 app.decorate("pg", pool);
-const agentTasks = createAgentTaskService(pool, { audit: (event) => addAudit(event.actor?.type === "user" ? event.actor.id : null, event.action, "AgentTask", event.taskId || null, event) });
+const dbaObserverPool = createObserverPool();
+const dbaControlPool = createDbaControlPool();
+const agentTasks = createAgentTaskService(pool, { adapters: createWlmsAgentAdapters(pool, dbaObserverPool, dbaControlPool), audit: (event) => addAudit(event.actor?.type === "user" ? event.actor.id : null, event.action, "AgentTask", event.taskId || null, event) });
 const origins = (process.env.APP_ORIGIN || "http://localhost:5173")
   .split(",").map((origin) => origin.trim()).filter(Boolean);
 if (!production) origins.push("http://127.0.0.1:5173", "http://localhost:4173");
@@ -114,6 +119,24 @@ app.post("/api/admin/agent-tasks/:id/execute",{preHandler:requireAuth},async(req
   catch(error){return reply.code(error.statusCode||409).send({error:error.message||"Task execution failed."});}
 });
 
+
+app.get("/api/admin/database/approvals",{preHandler:requireAuth},async(request,reply)=>{
+  if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
+  if(!dbaControlPool)return reply.code(503).send({error:"Dedicated DBA approval-control credentials are not configured."});
+  try{return{approvals:await listDurableApprovals(dbaControlPool,{limit:Number(request.query?.limit)||50})};}
+  catch(error){request.log.error({err:error},"DBA approval listing failed");return reply.code(503).send({error:"Approval records are temporarily unavailable."});}
+});
+app.post("/api/admin/database/approvals/:id/decision",{preHandler:requireAuth},async(request,reply)=>{
+  if(!checkOrigin(request,reply))return;
+  if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
+  if(!dbaControlPool)return reply.code(503).send({error:"Dedicated DBA approval-control credentials are not configured."});
+  try{
+    const approval=await decideDurableApproval(dbaControlPool,{approvalId:request.params.id,approverId:request.user.id,decision:request.body?.decision,payloadHash:request.body?.payloadHash});
+    await addAudit(request.user.id,"dba.approval.decision","Database",approval.id,{decision:request.body?.decision,status:approval.status});
+    return{approval,executionEnabled:false};
+  }catch(error){return reply.code(400).send({error:error.message||"Approval decision is invalid."});}
+});
+
 await migrate();
 await pool.query("UPDATE notification_deliveries SET status = 'queued' WHERE status = 'sending'");
 await seedAdmin(app, pool);
@@ -121,7 +144,7 @@ registerAuthRoutes(app, pool);
 registerRecordRoutes(app, pool, requireAuth, checkOrigin);
 registerMediaRoutes(app, pool, requireAuth, checkOrigin);
 registerNotificationRoutes(app, pool, requireAuth, checkOrigin);
-registerFunctionRoutes(app, pool, requireAuth, checkOrigin);
+registerFunctionRoutes(app, pool, requireAuth, checkOrigin, { onHumanReview: (event) => agentTasks.recordHumanReviewOutcome(event) });
 registerCameraRoutes(app, pool, requireAuth, checkOrigin);
 registerAiRoutes(app, pool, requireAuth, checkOrigin);
 registerPublicRoutes(app, pool, requireAuth, checkOrigin);
@@ -749,6 +772,8 @@ const shutdown = async (signal) => {
   await stopCameraEngine();
   await app.close();
   await pool.end();
+  if (dbaObserverPool) await dbaObserverPool.end();
+  if (dbaControlPool) await dbaControlPool.end();
   process.exit(0);
 };
 process.once("SIGINT", shutdown);
