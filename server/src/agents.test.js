@@ -13,7 +13,7 @@ test("software engineering agent is registered as the lead full-stack specialist
   const agent = listAgents().find((item) => item.id === "software-engineering");
   assert.ok(agent);
   assert.equal(agent.status, "partial");
-  for (const capability of ["project_architecture_audit", "technology_market_research", "technology_evaluation", "fullstack_development", "approved_code_implementation", "task_proposal_persistence", "scope_bound_human_approval", "security_review_coordination", "test_planning", "release_and_rollback_planning"]) {
+  for (const capability of ["project_architecture_audit", "technology_market_research", "technology_evaluation", "fullstack_development", "approved_code_implementation", "task_proposal_persistence", "scope_bound_human_approval", "repository_aware_ai_planning", "approved_github_pull_request_execution", "security_review_coordination", "test_planning", "release_and_rollback_planning"]) {
     assert.ok(agent.capabilities.includes(capability));
   }
 });
