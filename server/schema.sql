@@ -313,3 +313,67 @@ CREATE INDEX IF NOT EXISTS engineering_tasks_status_created_idx
 ALTER TABLE engineering_tasks DROP CONSTRAINT IF EXISTS engineering_tasks_scope_files_check;
 ALTER TABLE engineering_tasks ADD CONSTRAINT engineering_tasks_scope_files_check
   CHECK (cardinality(scope_files) BETWEEN 1 AND 8);
+
+
+-- WLMS shared durable agent orchestration (additive, idempotent).
+-- The current main startup schema loader executes schema.sql. This block is
+-- intentionally additive and contains no grants for external side effects.
+CREATE TABLE IF NOT EXISTS agent_tasks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  correlation_id uuid NOT NULL,
+  parent_task_id uuid REFERENCES agent_tasks(id) ON DELETE RESTRICT,
+  requested_capability text NOT NULL CHECK (char_length(requested_capability) BETWEEN 3 AND 120),
+  assigned_agent_id text NOT NULL CHECK (char_length(assigned_agent_id) BETWEEN 2 AND 80),
+  requester_type text NOT NULL CHECK (requester_type IN ('user','agent','system')),
+  requester_id uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  site_id text,
+  purpose text NOT NULL DEFAULT '',
+  language text NOT NULL DEFAULT 'ne' CHECK (language IN ('ne','en')),
+  input_refs jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(input_refs) = 'array'),
+  permission_context jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(permission_context) = 'array'),
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(payload) = 'object'),
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','assigned','running','waiting_human','succeeded','failed','blocked','cancelled','expired')),
+  result jsonb,
+  error_code text,
+  idempotency_key text NOT NULL CHECK (char_length(idempotency_key) BETWEEN 8 AND 180),
+  payload_sha256 text NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64}$'),
+  deadline timestamptz NOT NULL,
+  approval jsonb,
+  attempts smallint NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 3),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  started_at timestamptz,
+  finished_at timestamptz,
+  UNIQUE (requester_type, requester_id, idempotency_key),
+  CHECK (parent_task_id IS NULL OR parent_task_id <> id)
+);
+CREATE INDEX IF NOT EXISTS agent_tasks_status_created_idx ON agent_tasks(status, created_at);
+CREATE INDEX IF NOT EXISTS agent_tasks_correlation_idx ON agent_tasks(correlation_id, created_at);
+CREATE INDEX IF NOT EXISTS agent_tasks_parent_idx ON agent_tasks(parent_task_id);
+CREATE INDEX IF NOT EXISTS agent_tasks_agent_status_idx ON agent_tasks(assigned_agent_id, status, created_at);
+
+CREATE TABLE IF NOT EXISTS agent_task_events (
+  id bigserial PRIMARY KEY,
+  task_id uuid NOT NULL REFERENCES agent_tasks(id) ON DELETE RESTRICT,
+  event_type text NOT NULL CHECK (char_length(event_type) BETWEEN 3 AND 100),
+  actor_type text NOT NULL CHECK (actor_type IN ('user','agent','system','executor')),
+  actor_id uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  from_status text,
+  to_status text,
+  details jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(details) = 'object'),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS agent_task_events_task_created_idx ON agent_task_events(task_id, created_at);
+
+CREATE TABLE IF NOT EXISTS agent_task_handoffs (
+  id bigserial PRIMARY KEY,
+  parent_task_id uuid NOT NULL REFERENCES agent_tasks(id) ON DELETE RESTRICT,
+  child_task_id uuid NOT NULL UNIQUE REFERENCES agent_tasks(id) ON DELETE RESTRICT,
+  from_agent_id text NOT NULL,
+  to_agent_id text NOT NULL,
+  capability text NOT NULL,
+  approval_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (parent_task_id <> child_task_id)
+);
+CREATE INDEX IF NOT EXISTS agent_task_handoffs_parent_idx ON agent_task_handoffs(parent_task_id, created_at);
