@@ -74,7 +74,7 @@ jobs:
       - name: Verify approval threshold and audit evidence
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $assert$
           BEGIN
             IF (SELECT status FROM dba_agent_approvals WHERE id='30000000-0000-4000-8000-000000000001') <> 'approved' THEN
               RAISE EXCEPTION 'two-person approval did not reach approved state';
@@ -85,7 +85,7 @@ jobs:
             IF (SELECT count(*) FROM dba_agent_audit WHERE approval_id='30000000-0000-4000-8000-000000000001' AND event_type='approval.decision') <> 2 THEN
               RAISE EXCEPTION 'approval audit events missing';
             END IF;
-          END $;
+          END $assert$;
           SQL
       - name: Verify requester self-approval is denied
         run: |
