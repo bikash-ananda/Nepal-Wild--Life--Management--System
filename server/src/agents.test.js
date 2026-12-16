@@ -66,7 +66,7 @@ test("cybersecurity agent exposes the independent review capability without merg
 });
 
 const NOW = Date.parse("2026-12-16T02:00:00.000Z");
-const authority = { requester: { type: "user", id: "user-42" }, permissions: ["media:read", "ai:analyze", "incident:read", "review:create", "notification:draft"] };
+const authority = { requester: { type: "user", id: "user-42" }, permissions: ["media:read", "ai:analyze", "incident:read", "review:create", "notification:draft"], allowed_site_ids: ["farm-7"] };
 function taskInput(overrides = {}) {
   return {
     requested_capability: "image_analysis",
@@ -118,11 +118,25 @@ test("task envelope rejects invalid deadlines, authority, refs and scope", () =>
   assert.throws(() => createTaskEnvelope(taskInput({ scope: { purpose: "test", unexpected: true } }), authority, { now: () => NOW }), /unsupported fields/);
 });
 
-test("parent and child tasks retain correlation IDs", () => {
+test("client cannot select an unauthorized site scope", () => {
+  assert.throws(() => createTaskEnvelope(taskInput({
+    scope: { site_id: "another-farm", purpose: "case_triage" },
+  }), authority, { now: () => NOW }), /site scope is not authorized/);
+});
+
+test("parent and correlation IDs are taken only from trusted server context", () => {
   const parent = makeTask();
   const child = createTaskEnvelope(taskInput({
-    idempotency_key: "child-1", parent_task_id: parent.task_id, correlation_id: parent.correlation_id,
-  }), { requester: { type: "agent", id: "field-observation" }, permissions: ["media:read", "ai:analyze"] }, { now: () => NOW });
+    idempotency_key: "child-1",
+    parent_task_id: "11111111-1111-4111-8111-111111111111",
+    correlation_id: "client-forged-correlation",
+  }), {
+    requester: { type: "agent", id: "field-observation" },
+    permissions: ["media:read", "ai:analyze"],
+    allowed_site_ids: ["farm-7"],
+    parent_task_id: parent.task_id,
+    correlation_id: parent.correlation_id,
+  }, { now: () => NOW });
   assert.equal(child.parent_task_id, parent.task_id);
   assert.equal(child.correlation_id, parent.correlation_id);
 });
