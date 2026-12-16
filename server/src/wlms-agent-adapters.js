@@ -5,7 +5,7 @@ import { runDataQualityChecks } from "./dba-data-quality.js";
 import { inspectDataLifecycle } from "./dba-data-lifecycle.js";
 import { inspectMasterSpeciesCatalogue, searchMasterSpecies } from "./master-data.js";
 import { createDurableApproval } from "./dba-approval-store.js";
-import { listAgents } from "./agents.js";
+import { listAgents, routeAgentRequest } from "./agents.js";
 
 const SAFE_SUMMARY_FIELDS = ["status", "severity", "priority", "species_name", "common_name", "scientific_name", "observation_type", "reported_at", "created_at", "updated_at", "last_seen_at", "last_reading_at", "battery_level", "signal_strength", "temperature", "humidity", "soil_moisture", "device_type", "name", "site_id", "site_name", "review_status", "response_status"];
 function safeRecord(row) {
@@ -49,6 +49,15 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
     orchestrator: async ({ task }) => {
       if (task.requested_capability === "project_roadmap") return buildProjectRoadmap();
       if (task.requested_capability === "agent_status") return { agents: listAgents() };
+      if (task.requested_capability === "task_routing") {
+        const message = String(task.payload?.message || "").trim().slice(0, 2000);
+        if (!message) return { status: "needs_message", execution: "not_started" };
+        return {
+          ...routeAgentRequest(message),
+          execution: "not_started",
+          note: "Deterministic routing preview only; a separate authorized task must be created and executed.",
+        };
+      }
       return { status: "unsupported_capability" };
     },
     "wildlife-knowledge": async ({ task }) => {
