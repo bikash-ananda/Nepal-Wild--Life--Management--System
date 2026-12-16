@@ -16,7 +16,7 @@ function fakePool({ role = "admin", siteIds = [], lineageDepth = 1, targetSeen =
       if(sql.includes("FROM agent_tasks t")&&sql.includes("VerificationSample")){const sampleId=args[0];const rows=[...state.values()].filter(x=>x.status==="waiting_human"&&x.assigned_agent_id==="wildlife-recognition"&&x.requested_capability==="detection_review"&&JSON.stringify(x.input_refs||[]).includes(sampleId)&&JSON.stringify(x.input_refs||[]).includes("observation-123"));return{rowCount:rows.length,rows};}
       if(sql.includes("SELECT * FROM agent_tasks WHERE id=")){const row=state.get(args[0]);return{rowCount:row?1:0,rows:row?[row]:[]};}
       if(sql.includes("UPDATE agent_tasks SET status='succeeded'")){const row=state.get(args[0]);row.status="succeeded";row.result=JSON.parse(args[1]);return{rowCount:1,rows:[row]};}
-      if(sql.includes("UPDATE agent_tasks")){const row=state.get(args[0]);row.status=args[1];row.result=args[2]?JSON.parse(args[2]):row.result;return{rowCount:1,rows:[row]};}
+      if(sql.includes("UPDATE agent_tasks")){const row=state.get(args[0]);row.status=args[1];row.result=args[2]?JSON.parse(args[2]):row.result;row.error_code=args[3]||null;return{rowCount:1,rows:[row]};}
       if(sql.includes("SELECT event_type"))return{rowCount:0,rows:[]};
       return{rowCount:1,rows:[]};
     },
