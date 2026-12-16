@@ -334,6 +334,7 @@ export const api = {
     listTasks: () => request("/api/engineering/tasks").then((response) => response.tasks || []),
     createTask: (payload) => request("/api/engineering/tasks", { method: "POST", body: JSON.stringify(payload) }),
     approveTask: (id) => request("/api/engineering/tasks/" + encodeURIComponent(id) + "/approve", { method: "POST", body: JSON.stringify({}) }),
+    executeTask: (id) => request("/api/engineering/tasks/" + encodeURIComponent(id) + "/execute", { method: "POST", body: JSON.stringify({}) }),
     rejectTask: (id, note = "") => request("/api/engineering/tasks/" + encodeURIComponent(id) + "/reject", { method: "POST", body: JSON.stringify({ note }) }),
   },
 
