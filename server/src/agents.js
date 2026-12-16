@@ -1,0 +1,66 @@
+/**
+ * WLMS Agent Foundation (Phase 1).
+ *
+ * This registry is intentionally deterministic: it describes specialist
+ * capabilities and routes requests, but never executes tools or makes
+ * operational decisions. Provider-backed reasoning is added behind these
+ * contracts in later phases.
+ */
+
+export const AGENT_REGISTRY = Object.freeze([
+  { id: "orchestrator", name: "WLMS AI Orchestrator", phase: 1, status: "active", description: "Coordinates specialist agents and applies routing and approval policy.", capabilities: ["task_routing", "agent_status"], permissions: ["agent:read"] },
+  { id: "wildlife-recognition", name: "Wildlife Recognition Agent", phase: 2, status: "planned", description: "Analyzes authorized images and model detections; all outputs remain unverified.", capabilities: ["image_analysis", "detection_review"], permissions: ["media:read", "ai:analyze"] },
+  { id: "wildlife-knowledge", name: "Wildlife Knowledge Agent", phase: 2, status: "planned", description: "Retrieves approved species and biodiversity references with provenance.", capabilities: ["species_lookup", "knowledge_retrieval"], permissions: ["knowledge:read"] },
+  { id: "conflict-analysis", name: "Human-Wildlife Conflict Agent", phase: 2, status: "planned", description: "Summarizes incident context and proposes review priorities, not autonomous interventions.", capabilities: ["conflict_summary", "risk_triage"], permissions: ["incident:read", "review:create"] },
+  { id: "emergency-response", name: "Emergency Response Agent", phase: 3, status: "planned", description: "Coordinates SOS and human response workflows with delivery acknowledgements.", capabilities: ["sos_triage", "response_coordination"], permissions: ["incident:read", "notification:request"] },
+  { id: "communications", name: "AI Call & Communication Agent", phase: 3, status: "planned", description: "Prepares and coordinates approved farmer notifications across configured channels.", capabilities: ["message_draft", "delivery_status"], permissions: ["notification:draft", "notification:send_approved"] },
+  { id: "field-research", name: "Field Research Agent", phase: 3, status: "planned", description: "Supports field observations, study protocols, and research summaries.", capabilities: ["observation_assist", "research_summary"], permissions: ["research:read", "research:draft"] },
+  { id: "sensor-iot", name: "Sensor & IoT Agent", phase: 3, status: "planned", description: "Monitors enrolled sensor and device telemetry; actuation is not enabled.", capabilities: ["device_health", "telemetry_summary"], permissions: ["device:read"] },
+  { id: "database-management", name: "Database Management Agent", phase: 4, status: "existing", description: "Uses the existing database observer and approved operational controls.", capabilities: ["database_health", "data_quality", "migration_status"], permissions: ["database:observe"] },
+  { id: "mesh-network", name: "Mesh Network Agent", phase: 4, status: "planned", description: "Monitors offline message queues and synchronization status.", capabilities: ["mesh_status", "sync_queue"], permissions: ["mesh:read"] },
+  { id: "report-analytics", name: "Report & Analytics Agent", phase: 4, status: "planned", description: "Produces permission-scoped operational and research reports.", capabilities: ["report_draft", "trend_summary"], permissions: ["report:read", "report:draft"] },
+  { id: "security-audit", name: "Security & Audit Agent", phase: 4, status: "planned", description: "Reviews access, policy events, and audit signals without granting permissions.", capabilities: ["audit_review", "access_review"], permissions: ["audit:read"] },
+]);
+
+const ROUTES = Object.freeze([
+  { agent_id: "wildlife-recognition", patterns: [/\b(photo|image|picture|camera|cctv|वन्यजन्तु पहिचान|फोटो|तस्बिर|क्यामेरा)\b/i], reason: "wildlife_image_or_camera" },
+  { agent_id: "wildlife-knowledge", patterns: [/\b(species|animal|habitat|biodiversity|प्रजाति|बासस्थान|जैविक विविधता)\b/i], reason: "wildlife_knowledge" },
+  { agent_id: "conflict-analysis", patterns: [/\b(conflict|crop|damage|risk|raid|क्षति|बाली|जोखिम|द्वन्द्व)\b/i], reason: "human_wildlife_conflict" },
+  { agent_id: "emergency-response", patterns: [/\b(sos|emergency|urgent|rescue|आपत्कालीन|उद्धार|आपत)\b/i], reason: "emergency" },
+  { agent_id: "communications", patterns: [/\b(call|whatsapp|sms|notify|message|फोन|सूचना|सन्देश)\b/i], reason: "communications" },
+  { agent_id: "field-research", patterns: [/\b(research|study|field|observation|survey|अनुसन्धान|अध्ययन|अवलोकन)\b/i], reason: "field_research" },
+  { agent_id: "sensor-iot", patterns: [/\b(sensor|esp32|device|telemetry|relay|सेन्सर|उपकरण)\b/i], reason: "sensor_iot" },
+  { agent_id: "database-management", patterns: [/\b(database|postgres|sql|migration|डेटाबेस|डाटाबेस)\b/i], reason: "database_management" },
+  { agent_id: "mesh-network", patterns: [/\b(mesh|offline network|peer.to.peer|मेश|अफलाइन नेटवर्क)\b/i], reason: "mesh_network" },
+  { agent_id: "report-analytics", patterns: [/\b(report|analytics|statistics|dashboard|प्रतिवेदन|विश्लेषण|तथ्याङ्क)\b/i], reason: "report_analytics" },
+  { agent_id: "security-audit", patterns: [/\b(security|permission|audit|access|सुरक्षा|अनुमति|अडिट)\b/i], reason: "security_audit" },
+]);
+
+const APPROVAL_REQUIRED = new Set([
+  "notification:send_approved",
+  "incident:close",
+  "model:activate",
+  "database:write",
+  "device:control",
+  "deterrent:activate",
+]);
+
+export function listAgents() {
+  return AGENT_REGISTRY.map((agent) => ({ ...agent, capabilities: [...agent.capabilities], permissions: [...agent.permissions] }));
+}
+
+export function routeAgentRequest(input) {
+  const text = String(input ?? "").trim().slice(0, 2000);
+  if (!text) return { agent_id: "orchestrator", reason: "empty_request", requires_human_approval: false };
+  const match = ROUTES.find((route) => route.patterns.some((pattern) => pattern.test(text)));
+  return {
+    agent_id: match?.agent_id || "orchestrator",
+    reason: match?.reason || "general_or_unclassified",
+    requires_human_approval: false,
+    execution: "not_started",
+  };
+}
+
+export function requiresHumanApproval(permission) {
+  return APPROVAL_REQUIRED.has(String(permission || ""));
+}
