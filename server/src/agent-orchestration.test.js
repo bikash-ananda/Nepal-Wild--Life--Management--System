@@ -53,14 +53,15 @@ test("client cannot assign a task to a site outside the server-derived account s
 });
 test("DBA agent cannot delegate outside its server-authorized handoff allowlist",async()=>{
  const service=createAgentTaskService(fakePool());
- const parent=await service.createTask({assignedAgentId:"database-management",capability:"dba_intent_dispatch",deadline:deadline(),idempotencyKey:"dba-parent-123",payload:{message:"database health"}},user);
+ const due=deadline();
+ const parent=await service.createTask({assignedAgentId:"database-management",capability:"dba_intent_dispatch",deadline:due,idempotencyKey:"dba-parent-123",payload:{message:"database health"}},user);
  await service.transition(parent.id,"assigned",{type:"executor",id:null});
  await service.transition(parent.id,"running",{type:"executor",id:null});
- await assert.rejects(()=>service.handoff(parent.id,{assignedAgentId:"wildlife-recognition",capability:"image_analysis",deadline:deadline(),idempotencyKey:"bad-handoff-123",payload:{}},{type:"agent",id:"database-management"}),/not authorized/);
+ await assert.rejects(()=>service.handoff(parent.id,{assignedAgentId:"wildlife-recognition",capability:"image_analysis",deadline:due,idempotencyKey:"bad-handoff-123",payload:{}},{type:"agent",id:"database-management"}),/not authorized/);
 });
 test("human verification completes only the linked waiting task and records outbox metadata",async()=>{
  const service=createAgentTaskService(fakePool(),{adapters:{"wildlife-recognition":async()=>({requiresHumanReview:true,claims:[{value:"macaque",verification:"verified"}]})}});
- const task=await service.createTask({assignedAgentId:"wildlife-recognition",capability:"image_analysis",inputRefs:[{type:"verification_sample",id:"sample-123"}],deadline:deadline(),idempotencyKey:"review-task-123",payload:{}},user);
+ const task=await service.createTask({assignedAgentId:"wildlife-recognition",capability:"detection_review",inputRefs:[{type:"verification_sample",id:"sample-123"},{type:"observation",id:"observation-123"}],deadline:deadline(),idempotencyKey:"review-task-123",payload:{}},user);
  const waiting=await service.execute(task.id);
  assert.equal(waiting.status,"waiting_human");
  const sync=await service.recordHumanReviewOutcome({sampleId:"sample-123",reviewerId:user.id,verifiedLabel:"Rhesus macaque",outbox:{configured:true,queued:2,eligible:2}});
@@ -90,22 +91,25 @@ test("DBA roadmap work is persisted as a child task executed by Project Director
 
 test("handoff cannot introduce a reference outside the parent's authorized reference set",async()=>{
  const service=createAgentTaskService(fakePool());
- const parent=await service.createTask({assignedAgentId:"orchestrator",capability:"task_routing",inputRefs:[{type:"observation",id:"obs-authorized"}],deadline:deadline(),idempotencyKey:"parent-ref-123",payload:{}},user);
+ const due=deadline();
+ const parent=await service.createTask({assignedAgentId:"orchestrator",capability:"task_routing",inputRefs:[{type:"observation",id:"obs-authorized"}],deadline:due,idempotencyKey:"parent-ref-123",payload:{}},user);
  await service.transition(parent.id,"assigned",{type:"executor",id:null});
  await service.transition(parent.id,"running",{type:"executor",id:null});
- await assert.rejects(()=>service.handoff(parent.id,{assignedAgentId:"database-management",capability:"dba_intent_dispatch",inputRefs:[{type:"observation",id:"obs-other"}],deadline:deadline(),idempotencyKey:"child-ref-123",payload:{}},{type:"agent",id:"orchestrator"}),/subset of the parent task/);
+ await assert.rejects(()=>service.handoff(parent.id,{assignedAgentId:"database-management",capability:"dba_intent_dispatch",inputRefs:[{type:"observation",id:"obs-other"}],deadline:due,idempotencyKey:"child-ref-123",payload:{}},{type:"agent",id:"orchestrator"}),/subset of the parent task/);
 });
 test("delegation rejects excessive depth and cycles",async()=>{
  const deep=createAgentTaskService(fakePool({lineageDepth:4}));
- const parent=await deep.createTask({assignedAgentId:"orchestrator",capability:"task_routing",deadline:deadline(),idempotencyKey:"deep-parent-123",payload:{}},user);
+ const deepDue=deadline();
+ const parent=await deep.createTask({assignedAgentId:"orchestrator",capability:"task_routing",deadline:deepDue,idempotencyKey:"deep-parent-123",payload:{}},user);
  await deep.transition(parent.id,"assigned",{type:"executor",id:null});
  await deep.transition(parent.id,"running",{type:"executor",id:null});
- await assert.rejects(()=>deep.handoff(parent.id,{assignedAgentId:"database-management",capability:"dba_intent_dispatch",deadline:deadline(),idempotencyKey:"deep-child-123",payload:{}},{type:"agent",id:"orchestrator"}),/Maximum agent delegation depth/);
+ await assert.rejects(()=>deep.handoff(parent.id,{assignedAgentId:"database-management",capability:"dba_intent_dispatch",deadline:deepDue,idempotencyKey:"deep-child-123",payload:{}},{type:"agent",id:"orchestrator"}),/Maximum agent delegation depth/);
  const cyclic=createAgentTaskService(fakePool({targetSeen:true}));
- const cycleParent=await cyclic.createTask({assignedAgentId:"orchestrator",capability:"task_routing",deadline:deadline(),idempotencyKey:"cycle-parent-123",payload:{}},user);
+ const cycleDue=deadline();
+ const cycleParent=await cyclic.createTask({assignedAgentId:"orchestrator",capability:"task_routing",deadline:cycleDue,idempotencyKey:"cycle-parent-123",payload:{}},user);
  await cyclic.transition(cycleParent.id,"assigned",{type:"executor",id:null});
  await cyclic.transition(cycleParent.id,"running",{type:"executor",id:null});
- await assert.rejects(()=>cyclic.handoff(cycleParent.id,{assignedAgentId:"database-management",capability:"dba_intent_dispatch",deadline:deadline(),idempotencyKey:"cycle-child-123",payload:{}},{type:"agent",id:"orchestrator"}),/cycle detected/);
+ await assert.rejects(()=>cyclic.handoff(cycleParent.id,{assignedAgentId:"database-management",capability:"dba_intent_dispatch",deadline:cycleDue,idempotencyKey:"cycle-child-123",payload:{}},{type:"agent",id:"orchestrator"}),/cycle detected/);
 });
 test("human review only completes detection-review tasks assigned to wildlife recognition",async()=>{
  const service=createAgentTaskService(fakePool());
