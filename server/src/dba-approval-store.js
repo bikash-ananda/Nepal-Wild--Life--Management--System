@@ -32,41 +32,26 @@ export async function createDurableApproval(pool, { operation, target, parameter
     return publicApproval(result.rows[0]);
   } finally { client.release(); }
 }
-export async function decideDurableApproval(pool, { approvalId, approverId, decision, payloadHash, now = new Date() }) {
+export async function decideDurableApproval(pool, { approvalId, approverId, decision, payloadHash }) {
   if (!["approve","reject"].includes(decision)) throw new Error("Decision must be approve or reject.");
-  const client = await pool.connect(); let tx = false;
+  const client = await pool.connect();
+  let tx = false;
+  let finalStatus = null;
   try {
     await client.query("BEGIN"); tx = true;
-    const found = await client.query("SELECT * FROM dba_agent_approvals WHERE id=$1 FOR UPDATE", [approvalId]);
-    if (!found.rowCount) throw new Error("Approval request was not found.");
-    const row = found.rows[0];
-    if (row.status !== "pending") throw new Error("Approval request is not pending.");
-    if (new Date(row.expires_at).getTime() <= now.getTime()) {
-      await client.query("UPDATE dba_agent_approvals SET status='expired' WHERE id=$1", [approvalId]);
-      await client.query("COMMIT"); tx = false;
-      throw new Error("Approval request has expired.");
-    }
-    if (row.requested_by === approverId) throw new Error("Requester cannot approve their own action.");
-    if (payloadHash !== row.action_plan_sha256) throw new Error("Approval payload does not match the requested action.");
-    await client.query(
-      "INSERT INTO dba_agent_approval_decisions (approval_id,approver_id,decision,payload_sha256) VALUES ($1,$2,$3,$4)",
-      [approvalId,approverId,decision,payloadHash]
+    const decided = await client.query(
+      "SELECT public.wlms_record_dba_approval_decision($1,$2,$3,$4) AS status",
+      [approvalId, approverId, decision, payloadHash]
     );
-    if (decision === "reject") {
-      await client.query("UPDATE dba_agent_approvals SET status='rejected',reviewed_by=$2,reviewed_at=$3 WHERE id=$1", [approvalId,approverId,now]);
-    } else {
-      const count = await client.query("SELECT count(DISTINCT approver_id)::int AS approved FROM dba_agent_approval_decisions WHERE approval_id=$1 AND decision='approve'", [approvalId]);
-      const required = Number(row.action_plan?.requiredApprovers || (["high","critical"].includes(row.risk_level) ? 2 : 1));
-      if (count.rows[0].approved >= required) {
-        await client.query("UPDATE dba_agent_approvals SET status='approved',reviewed_by=$2,reviewed_at=$3 WHERE id=$1", [approvalId,approverId,now]);
-      }
-    }
+    finalStatus = decided.rows[0]?.status;
     const updated = await client.query(
       `SELECT a.*, COALESCE(jsonb_agg(jsonb_build_object('approverId',d.approver_id,'decision',d.decision,'createdAt',d.created_at) ORDER BY d.created_at) FILTER (WHERE d.id IS NOT NULL),'[]'::jsonb) AS decisions
        FROM dba_agent_approvals a LEFT JOIN dba_agent_approval_decisions d ON d.approval_id=a.id
        WHERE a.id=$1 GROUP BY a.id`, [approvalId]
     );
+    if (!updated.rowCount) throw new Error("Approval request was not found.");
     await client.query("COMMIT"); tx = false;
+    if (finalStatus === "expired") throw new Error("Approval request has expired.");
     return publicApproval(updated.rows[0]);
   } catch (error) {
     if (tx) { try { await client.query("ROLLBACK"); } catch {} }
