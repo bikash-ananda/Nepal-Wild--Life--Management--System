@@ -347,6 +347,13 @@ export const api = {
         method: "POST",
         body: JSON.stringify(payload),
       }),
+
+    // Transient viewfinder frames are analyzed without creating media or observation records.
+    liveDetect: (frame) =>
+      request("/api/ai/live-detect", {
+        method: "POST",
+        body: JSON.stringify({ frame }),
+      }),
   },
 
   public: {
