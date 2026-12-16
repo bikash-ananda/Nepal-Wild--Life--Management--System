@@ -313,3 +313,267 @@ CREATE INDEX IF NOT EXISTS engineering_tasks_status_created_idx
 ALTER TABLE engineering_tasks DROP CONSTRAINT IF EXISTS engineering_tasks_scope_files_check;
 ALTER TABLE engineering_tasks ADD CONSTRAINT engineering_tasks_scope_files_check
   CHECK (cardinality(scope_files) BETWEEN 1 AND 8);
+
+
+-- WLMS shared durable agent orchestration (additive, idempotent).
+-- The current main startup schema loader executes schema.sql. This block is
+-- intentionally additive and contains no grants for external side effects.
+CREATE TABLE IF NOT EXISTS agent_tasks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  correlation_id uuid NOT NULL,
+  parent_task_id uuid REFERENCES agent_tasks(id) ON DELETE RESTRICT,
+  requested_capability text NOT NULL CHECK (char_length(requested_capability) BETWEEN 3 AND 120),
+  assigned_agent_id text NOT NULL CHECK (char_length(assigned_agent_id) BETWEEN 2 AND 80),
+  requester_type text NOT NULL CHECK (requester_type IN ('user','agent','system')),
+  requester_id uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  site_id text,
+  purpose text NOT NULL DEFAULT '',
+  language text NOT NULL DEFAULT 'ne' CHECK (language IN ('ne','en')),
+  input_refs jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(input_refs) = 'array'),
+  permission_context jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(permission_context) = 'array'),
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(payload) = 'object'),
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','assigned','running','waiting_human','succeeded','failed','blocked','cancelled','expired')),
+  result jsonb,
+  error_code text,
+  idempotency_key text NOT NULL CHECK (char_length(idempotency_key) BETWEEN 8 AND 180),
+  payload_sha256 text NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64}$'),
+  deadline timestamptz NOT NULL,
+  approval jsonb,
+  attempts smallint NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 3),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  started_at timestamptz,
+  finished_at timestamptz,
+  UNIQUE (requester_type, requester_id, idempotency_key),
+  CHECK (parent_task_id IS NULL OR parent_task_id <> id)
+);
+CREATE INDEX IF NOT EXISTS agent_tasks_status_created_idx ON agent_tasks(status, created_at);
+CREATE INDEX IF NOT EXISTS agent_tasks_correlation_idx ON agent_tasks(correlation_id, created_at);
+CREATE INDEX IF NOT EXISTS agent_tasks_parent_idx ON agent_tasks(parent_task_id);
+CREATE INDEX IF NOT EXISTS agent_tasks_agent_status_idx ON agent_tasks(assigned_agent_id, status, created_at);
+
+CREATE TABLE IF NOT EXISTS agent_task_events (
+  id bigserial PRIMARY KEY,
+  task_id uuid NOT NULL REFERENCES agent_tasks(id) ON DELETE RESTRICT,
+  event_type text NOT NULL CHECK (char_length(event_type) BETWEEN 3 AND 100),
+  actor_type text NOT NULL CHECK (actor_type IN ('user','agent','system','executor')),
+  actor_id uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  from_status text,
+  to_status text,
+  details jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(details) = 'object'),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS agent_task_events_task_created_idx ON agent_task_events(task_id, created_at);
+
+CREATE TABLE IF NOT EXISTS agent_task_handoffs (
+  id bigserial PRIMARY KEY,
+  parent_task_id uuid NOT NULL REFERENCES agent_tasks(id) ON DELETE RESTRICT,
+  child_task_id uuid NOT NULL UNIQUE REFERENCES agent_tasks(id) ON DELETE RESTRICT,
+  from_agent_id text NOT NULL,
+  to_agent_id text NOT NULL,
+  capability text NOT NULL,
+  approval_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (parent_task_id <> child_task_id)
+);
+CREATE INDEX IF NOT EXISTS agent_task_handoffs_parent_idx ON agent_task_handoffs(parent_task_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS agent_tasks_agent_idempotency_idx ON agent_tasks(idempotency_key) WHERE requester_type = 'agent' AND requester_id IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS agent_tasks_system_idempotency_idx ON agent_tasks(idempotency_key) WHERE requester_type = 'system' AND requester_id IS NULL;
+
+
+-- Reconciled DBA Agent durable run/findings/approval domain records (additive).
+-- Additive operational metadata only. No application records or permissions are changed.
+CREATE TABLE IF NOT EXISTS dba_agent_runs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  run_type text NOT NULL CHECK (run_type IN ('scheduled_health', 'diagnostic', 'data_quality', 'capacity_review', 'manual')),
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'succeeded', 'partial', 'failed', 'cancelled')),
+  requested_by uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  started_at timestamptz,
+  finished_at timestamptz,
+  summary text NOT NULL DEFAULT '',
+  metrics jsonb NOT NULL DEFAULT '{}'::jsonb,
+  error_code text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (finished_at IS NULL OR started_at IS NULL OR finished_at >= started_at)
+);
+CREATE INDEX IF NOT EXISTS dba_agent_runs_status_created_idx
+  ON dba_agent_runs (status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS dba_agent_findings (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  run_id uuid NOT NULL REFERENCES dba_agent_runs(id) ON DELETE RESTRICT,
+  finding_key text NOT NULL,
+  category text NOT NULL CHECK (category IN ('availability', 'performance', 'capacity', 'data_quality', 'security', 'backup', 'configuration')),
+  severity text NOT NULL CHECK (severity IN ('info', 'low', 'medium', 'high', 'critical')),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'acknowledged', 'in_review', 'resolved', 'false_positive')),
+  title text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  evidence jsonb NOT NULL DEFAULT '{}'::jsonb,
+  recommendation text NOT NULL DEFAULT '',
+  detected_at timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz,
+  UNIQUE (run_id, finding_key)
+);
+CREATE INDEX IF NOT EXISTS dba_agent_findings_status_severity_idx
+  ON dba_agent_findings (status, severity, detected_at DESC);
+
+CREATE TABLE IF NOT EXISTS dba_agent_approvals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  action_type text NOT NULL,
+  action_plan jsonb NOT NULL,
+  action_plan_sha256 text NOT NULL CHECK (action_plan_sha256 ~ '^[a-f0-9]{64}$'),
+  requested_by uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  reviewed_by uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'expired', 'executed', 'failed', 'cancelled')),
+  risk_level text NOT NULL CHECK (risk_level IN ('low', 'medium', 'high', 'critical')),
+  expires_at timestamptz NOT NULL,
+  reviewed_at timestamptz,
+  executed_at timestamptz,
+  execution_result jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (reviewed_by IS NULL OR reviewed_at IS NOT NULL),
+  CHECK (status <> 'approved' OR reviewed_by IS NOT NULL)
+);
+CREATE INDEX IF NOT EXISTS dba_agent_approvals_pending_idx
+  ON dba_agent_approvals (expires_at, created_at) WHERE status = 'pending';
+
+CREATE TABLE IF NOT EXISTS dba_agent_audit (
+  id bigserial PRIMARY KEY,
+  run_id uuid REFERENCES dba_agent_runs(id) ON DELETE SET NULL,
+  approval_id uuid REFERENCES dba_agent_approvals(id) ON DELETE SET NULL,
+  event_type text NOT NULL,
+  actor_type text NOT NULL CHECK (actor_type IN ('system', 'agent', 'user', 'executor')),
+  actor_id uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  details jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS dba_agent_audit_created_idx
+  ON dba_agent_audit (created_at DESC);
+CREATE INDEX IF NOT EXISTS dba_agent_audit_run_idx
+  ON dba_agent_audit (run_id, created_at DESC);
+
+-- Durable, append-only approval decisions. High-risk approvals require two distinct humans.
+CREATE TABLE IF NOT EXISTS dba_agent_approval_decisions (
+  id bigserial PRIMARY KEY,
+  approval_id uuid NOT NULL REFERENCES dba_agent_approvals(id) ON DELETE RESTRICT,
+  approver_id uuid NOT NULL REFERENCES app_users(id) ON DELETE RESTRICT,
+  decision text NOT NULL CHECK (decision IN ('approve', 'reject')),
+  payload_sha256 text NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64}$'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (approval_id, approver_id)
+);
+CREATE INDEX IF NOT EXISTS dba_agent_approval_decisions_approval_idx
+  ON dba_agent_approval_decisions (approval_id, created_at);
+
+
+
+-- Approval state is changed only through this SECURITY DEFINER function.
+-- The DBA control role receives EXECUTE, never direct UPDATE on approval status.
+CREATE OR REPLACE FUNCTION public.wlms_record_dba_approval_decision(
+  p_approval_id uuid,
+  p_approver_id uuid,
+  p_decision text,
+  p_payload_sha256 text
+) RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $wlms$
+DECLARE
+  v_approval public.dba_agent_approvals%ROWTYPE;
+  v_approved_count integer;
+  v_required integer;
+  v_status text;
+BEGIN
+  IF p_decision NOT IN ('approve', 'reject') THEN
+    RAISE EXCEPTION 'Decision must be approve or reject.';
+  END IF;
+  SELECT * INTO v_approval
+  FROM public.dba_agent_approvals
+  WHERE id = p_approval_id
+  FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Approval request was not found.'; END IF;
+  IF v_approval.status <> 'pending' THEN RAISE EXCEPTION 'Approval request is not pending.'; END IF;
+  IF v_approval.expires_at <= now() THEN
+    UPDATE public.dba_agent_approvals SET status='expired' WHERE id=p_approval_id;
+    INSERT INTO public.dba_agent_audit(approval_id,event_type,actor_type,actor_id,details)
+    VALUES(p_approval_id,'approval.expired','system',NULL,jsonb_build_object('reason','expired_at_decision'));
+    RETURN 'expired';
+  END IF;
+  IF v_approval.requested_by = p_approver_id THEN RAISE EXCEPTION 'Requester cannot approve their own action.'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.app_users
+    WHERE id=p_approver_id AND status='active' AND role='admin'
+  ) THEN
+    RAISE EXCEPTION 'An active administrator identity is required to approve DBA actions.';
+  END IF;
+  IF p_payload_sha256 IS DISTINCT FROM v_approval.action_plan_sha256 THEN
+    RAISE EXCEPTION 'Approval payload does not match the requested action.';
+  END IF;
+  INSERT INTO public.dba_agent_approval_decisions(approval_id,approver_id,decision,payload_sha256)
+  VALUES(p_approval_id,p_approver_id,p_decision,p_payload_sha256);
+  IF p_decision = 'reject' THEN
+    v_status := 'rejected';
+    UPDATE public.dba_agent_approvals
+      SET status=v_status, reviewed_by=p_approver_id, reviewed_at=now()
+      WHERE id=p_approval_id;
+  ELSE
+    SELECT count(DISTINCT approver_id)::integer INTO v_approved_count
+    FROM public.dba_agent_approval_decisions
+    WHERE approval_id=p_approval_id AND decision='approve';
+    v_required := COALESCE(
+      NULLIF(v_approval.action_plan->>'requiredApprovers','')::integer,
+      CASE WHEN v_approval.risk_level IN ('high','critical') THEN 2 ELSE 1 END
+    );
+    IF v_required < 1 OR v_required > 2 THEN
+      RAISE EXCEPTION 'Approval threshold must be one or two distinct administrators.';
+    END IF;
+    IF v_approved_count >= v_required THEN
+      v_status := 'approved';
+      UPDATE public.dba_agent_approvals
+        SET status=v_status, reviewed_by=p_approver_id, reviewed_at=now()
+        WHERE id=p_approval_id;
+    ELSE
+      v_status := 'pending';
+    END IF;
+  END IF;
+  INSERT INTO public.dba_agent_audit(approval_id,event_type,actor_type,actor_id,details)
+  VALUES(p_approval_id,'approval.decision','user',p_approver_id,
+    jsonb_build_object('decision',p_decision,'status',v_status,'payload_sha256',p_payload_sha256));
+  RETURN v_status;
+END;
+$wlms$;
+REVOKE ALL ON FUNCTION public.wlms_record_dba_approval_decision(uuid,uuid,text,text) FROM PUBLIC;
+
+-- Aggregate-only observer view; raw wildlife records remain ungranted.
+-- Expose only aggregate coordinate-quality metrics to the DBA observer.
+-- The view executes with its owner privileges; the observer cannot read app_records.
+CREATE OR REPLACE VIEW public.dba_agent_coordinate_quality
+WITH (security_barrier = true)
+AS
+WITH coordinates AS (
+  SELECT
+    entity,
+    NULLIF(btrim(data->>'latitude'), '') AS latitude_text,
+    NULLIF(btrim(data->>'longitude'), '') AS longitude_text
+  FROM public.app_records
+  WHERE data ? 'latitude' OR data ? 'longitude'
+)
+SELECT
+  entity,
+  count(*)::bigint AS coordinate_records,
+  count(*) FILTER (
+    WHERE (latitude_text IS NULL) <> (longitude_text IS NULL)
+       OR CASE
+            WHEN latitude_text ~ '^-?[0-9]+(\.[0-9]+)?$'
+              THEN latitude_text::numeric NOT BETWEEN -90 AND 90
+            ELSE latitude_text IS NOT NULL
+          END
+       OR CASE
+            WHEN longitude_text ~ '^-?[0-9]+(\.[0-9]+)?$'
+              THEN longitude_text::numeric NOT BETWEEN -180 AND 180
+            ELSE longitude_text IS NOT NULL
+          END
+  )::bigint AS invalid_coordinate_records
+FROM coordinates
+GROUP BY entity;

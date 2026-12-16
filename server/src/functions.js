@@ -67,7 +67,7 @@ async function notifyVerifiedMonkey(pool, sample, observation, label, user) {
   return { alert, delivery };
 }
 
-async function createCapture(pool, body, user, isPublic = false) {
+async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
   if (isPublic && body.consent !== true) {
     throw Object.assign(new Error("Consent is required before submitting a public wildlife photo."), { statusCode: 400 });
   }
@@ -174,17 +174,26 @@ async function createCapture(pool, body, user, isPublic = false) {
     visibility,
   }, user?.id || null);
 
+  let agentTaskSync = { created: false, status: "not_configured" };
+  if (typeof hooks.onCaptureCreated === "function") {
+    try {
+      agentTaskSync = await hooks.onCaptureCreated({ observation, verificationSample: verification, requesterId: user?.id || null });
+    } catch {
+      agentTaskSync = { created: false, status: "pending_reconciliation" };
+    }
+  }
   return {
     observation,
     classification: { species_name: "Unverified", confidence: null, status: "pending_human_review" },
     classifier_source: "human_review_pending",
     escalated: false,
     verification_sample: verification,
+    agent_task_sync: agentTaskSync,
     duplicate: false,
   };
 }
 
-async function handleVerification(pool, body, user) {
+async function handleVerification(pool, body, user, hooks = {}) {
   const action = String(body.action || "");
   if (action === "serveNext" || action === "reviewQueue") {
     const queue = await listRecords(pool, "VerificationSample", { status: "pending" }, {
@@ -296,21 +305,40 @@ async function handleVerification(pool, body, user) {
     const observation = sample.observation_id
       ? await getRecord(pool, "WildlifeObservation", String(sample.observation_id))
       : null;
-    const alert = await notifyVerifiedMonkey(pool, sample, observation, label, user);
-    return { sample: updated, dataset_record: datasetRecord, success: true, alert };
+    let alert = null;
+    let notificationError = null;
+    try {
+      alert = await notifyVerifiedMonkey(pool, sample, observation, label, user);
+    } catch {
+      notificationError = "notification_outbox_unavailable";
+    }
+    let taskSync = { updated: 0 };
+    if (typeof hooks.onHumanReview === "function") {
+      try {
+        taskSync = await hooks.onHumanReview({
+          sampleId,
+          reviewerId: user.id,
+          verifiedLabel: label,
+          outbox: alert?.delivery || null,
+        });
+      } catch {
+        taskSync = { updated: 0, status: "pending_reconciliation" };
+      }
+    }
+    return { sample: updated, dataset_record: datasetRecord, success: true, alert, notification_status: notificationError || (alert?.delivery ? "queued_or_not_configured" : "not_applicable"), agent_task_sync: taskSync };
   }
   throw Object.assign(new Error("Unsupported verification action."), { statusCode: 400 });
 }
 
-export async function handleFunction(pool, name, body, user) {
-  if (name === "publicCapture") return createCapture(pool, body, null, true);
+export async function handleFunction(pool, name, body, user, hooks = {}) {
+  if (name === "publicCapture") return createCapture(pool, body, null, true, hooks);
   if (!user) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
 
   if (name === "fieldCapture") {
     if ((body.action || "processCapture") !== "processCapture") {
       throw Object.assign(new Error("Unsupported field-capture action."), { statusCode: 400 });
     }
-    return createCapture(pool, body, user, false);
+    return createCapture(pool, body, user, false, hooks);
   }
   if (name === "individualId") {
     return { status: "pending_human_review", matches: [], message: "Automatic individual matching is not configured. Reviewers must compare images manually." };
@@ -332,11 +360,11 @@ export async function handleFunction(pool, name, body, user) {
     }, user.id);
     return { alert, status: "created" };
   }
-  if (name === "verificationGame") return handleVerification(pool, body, user);
+  if (name === "verificationGame") return handleVerification(pool, body, user, hooks);
   throw Object.assign(new Error("Unknown server function: " + name), { statusCode: 404 });
 }
 
-export function registerFunctionRoutes(app, pool, requireAuth, checkOrigin) {
+export function registerFunctionRoutes(app, pool, requireAuth, checkOrigin, hooks = {}) {
   app.post("/api/functions/:name", async (request, reply) => {
     const name = String(request.params.name);
     if (name !== "publicCapture") {
@@ -344,7 +372,7 @@ export function registerFunctionRoutes(app, pool, requireAuth, checkOrigin) {
       if (reply.sent) return;
     }
     if (!checkOrigin(request, reply)) return;
-    const result = await handleFunction(pool, name, request.body || {}, request.user || null);
+    const result = await handleFunction(pool, name, request.body || {}, request.user || null, hooks);
     return { data: result, ...result };
   });
 }
