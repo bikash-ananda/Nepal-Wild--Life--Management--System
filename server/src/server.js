@@ -168,7 +168,7 @@ app.get("/api/engineering/status", { preHandler: requireAuth }, async (request, 
     model_configured: model.ready,
     repository_read: true,
     github_write_configured: Boolean(process.env.WLMS_GITHUB_TOKEN),
-    code_execution_enabled: false,
+    code_execution_enabled: Boolean(model.ready && process.env.WLMS_GITHUB_TOKEN),
     security_gate: "planned",
     repository: "bikash-ananda/Nepal-Wild--Life--Management--System",
   };
