@@ -1,18 +1,18 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Camera, RefreshCw, CameraOff, Loader2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/lib/utils";\nimport { api } from "@/api/apiClient";
 
 // Mobile camera viewfinder using the browser MediaDevices API.
 // Captures a frame to a compressed JPEG dataURL and calls onCapture(dataUrl).
 // Supports switching between rear (environment) and front (user) cameras.
-export default function CameraViewfinder({ onCapture, disabled }) {
+export default function CameraViewfinder({ onCapture, disabled, liveAiEnabled = false, online = true, onLiveDetections }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const [facing, setFacing] = useState("environment");
   const [ready, setReady] = useState(false);
   const [starting, setStarting] = useState(true);
   const [capturing, setCapturing] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(null);\n  const [liveDetections, setLiveDetections] = useState([]);\n  const liveRequestRef = useRef(false);
 
   const stop = () => {
     if (streamRef.current) {
@@ -55,6 +55,51 @@ export default function CameraViewfinder({ onCapture, disabled }) {
 
   }, [facing]);
 
+  // Analyze a small, transient preview frame every 3.2 seconds while online.
+  // One request at a time; failures never interrupt the normal photo capture flow.
+  useEffect(() => {
+    if (!ready || !liveAiEnabled || !online) {
+      setLiveDetections([]);
+      onLiveDetections?.([]);
+      return undefined;
+    }
+    let active = true;
+    const timer = window.setInterval(async () => {
+      if (!active || liveRequestRef.current) return;
+      const video = videoRef.current;
+      if (!video || !video.videoWidth || !video.videoHeight) return;
+      liveRequestRef.current = true;
+      try {
+        const maxDim = 480;
+        const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        const context = canvas.getContext("2d");
+        if (!context) return;
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const frame = canvas.toDataURL("image/jpeg", 0.58);
+        const result = await api.ai.liveDetect(frame);
+        if (!active) return;
+        const next = Array.isArray(result?.detections) ? result.detections : [];
+        setLiveDetections(next);
+        onLiveDetections?.(next);
+      } catch {
+        if (active) {
+          setLiveDetections([]);
+          onLiveDetections?.([]);
+        }
+      } finally {
+        liveRequestRef.current = false;
+      }
+    }, 3200);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      liveRequestRef.current = false;
+    };
+  }, [ready, liveAiEnabled, online, onLiveDetections]);
+
   const capture = async () => {
     const video = videoRef.current;
     if (!video || !ready || disabled || capturing) return;
@@ -90,6 +135,21 @@ export default function CameraViewfinder({ onCapture, disabled }) {
           ready ? "opacity-100" : "opacity-0"
         )}
       />
+
+      {ready && liveAiEnabled && liveDetections.length > 0 && (
+        <div className="pointer-events-none absolute inset-0" aria-live="polite">
+          {liveDetections.filter((item) => item.label?.toLowerCase() === "animal").map((item, index) => {
+            const box = item.bbox || {};
+            const left = Math.max(0, Math.min(100, Number(box.x_min) * 100));
+            const top = Math.max(0, Math.min(100, Number(box.y_min) * 100));
+            const width = Math.max(0, Math.min(100 - left, (Number(box.x_max) - Number(box.x_min)) * 100));
+            const height = Math.max(0, Math.min(100 - top, (Number(box.y_max) - Number(box.y_min)) * 100));
+            return <div key={index} className="absolute rounded-md border-2 border-amber-300 shadow-[0_0_0_1px_rgba(0,0,0,0.35)]" style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}>
+              <span className="absolute -top-6 left-0 whitespace-nowrap rounded bg-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">Animal · {Math.round(Number(item.confidence || 0) * 100)}%</span>
+            </div>;
+          })}
+        </div>
+      )}
 
       {/* Framing reticle */}
       {ready && (
