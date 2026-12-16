@@ -20,9 +20,28 @@ Last reviewed: 2026-12-16
 | Google SpeciesNet | Camera-trap detector + species classifier ensemble; classifier covers 2,000+ labels and was trained on 65M+ geographically diverse camera-trap images. | Official code and automatic/direct weight download: https://github.com/google/cameratrapai | **Primary species-classification candidate.** Run on detector crops first; confirm exact model/weight terms and Nepal species label coverage. Do not interpret a high score as locally validated accuracy. |
 | Microsoft MegaDetector V6 | Detects animal, person, and vehicle regions; it does **not** identify animal species. | https://github.com/microsoft/MegaDetector ; PyTorch-Wildlife install and weights: https://pytorch-wildlife.readthedocs.io/ | **Use as animal-region gate / image filter.** Prefer a variant with a license compatible with WLMS; model variants have different licenses. |
 | DeepFaune Classifier | Species classifier for 34 classes, geographically focused on Europe. | Listed in MegaDetector model ecosystem; evaluate the model card and weight license before use. | **Not a Nepal default.** Only test if a target taxon is covered and local validation supports it. |
-| Terai region (Nepal), `TERRAI-NEP-v1` | Regional 10-class Keras species classifier for Terai tiger-conservation camera-trap work. | Model card and weights: https://huggingface.co/Addax-Data-Science/TERRAI-NEP-v1 ; load example uses `keras.saving.load_model("hf://Addax-Data-Science/TERRAI-NEP-v1")`. Model-zoo record lists MIT. | **First regional model to inspect.** Its 10 labels must be extracted from the actual model package and compared with WLMS target taxa. Terai geography is not automatically representative of Pokhara mid-hills. |
+| TeraiNet / `TERRAI-NEP-v1` | 10-class Keras/EfficientNetV2M camera-trap species classifier for Terai tiger-conservation work. | Code/config: https://github.com/alexvmt/TeraiNet ; weights: https://huggingface.co/Addax-Data-Science/TERRAI-NEP-v1 ; MIT license. Model card's Keras load example: `keras.saving.load_model("hf://Addax-Data-Science/TERRAI-NEP-v1")`. | **Useful immediately for leopard, wild boar and elephant among its classes, but it cannot identify macaques/langurs.** See the exact class map below. Terai geography is not automatically representative of Pokhara mid-hills. |
 
 Official SpeciesNet documentation describes its classifier as trained on 65M+ camera-trap images and the ensemble as combining MegaDetector with a species classifier. MegaDetector documentation explicitly says it detects animals/people/vehicles rather than species. These are different stages, not interchangeable models. AddaxAI's model zoo lists `IND-ADS-v1` (Central India, 40 classes, 1.1M training images), but its Hugging Face model card declares CC BY-NC 4.0; treat it as **non-commercial only unless the rights holder grants additional permission**. Do not ship it in WLMS production by default. Sources: https://docs.addaxai.com/docs/reference/model-zoo/ and https://huggingface.co/Addax-Data-Science/IND-ADS-v1.
+
+### Verified TeraiNet class map (from the upstream training configuration)
+
+The numeric mapping is fixed in the upstream `config.yaml` and `training.yaml`:
+
+| Index | Model label | What it represents | WLMS target coverage |
+|---:|---|---|---|
+| 1 | `tiger` | Tiger | Supported class; local validation still required |
+| 2 | `leopard` | Leopard | Supported class; local validation still required |
+| 3 | `black_bear` | Asian and American black bear combined due to limited Asian black bear images | Broad proxy class; not an exact Nepal subspecies guarantee |
+| 4 | `other_carnivores` | Broad group including dhole, jackals and several cat species | Group-level result only; not a reliable exact species name |
+| 5 | `deer` | Deer group | Group-level result |
+| 6 | `wild_boar` | Wild boar | Supported class; local validation still required |
+| 7 | `buffalo` | African/Cape buffalo used as a substitute for gaur | Not a Nepal gaur identification guarantee |
+| 8 | `rhino` | White rhinoceros used as a substitute for Indian rhinoceros | Not a Nepal rhino identification guarantee |
+| 9 | `elephant` | Asian and African elephant combined due to limited Asian elephant images | Elephant group only; Asian elephant specificity not guaranteed |
+| 10 | `bird` | Bird group | Group-level result |
+
+**Critical gap:** the published 10 classes do not include monkey, rhesus macaque, or langur. This model therefore cannot satisfy the WLMS monkey-identification requirement. Its upstream held-out in-distribution report gives 93.5% accuracy/F1 overall, but the author notes tiger performance on a separate source was 88.5%; these are the author's benchmark results, not WLMS/Pokhara accuracy. It uses a 224px input and EfficientNetV2M (54M parameters), so CPU latency and memory must be measured before deployment. Upstream sources: https://github.com/alexvmt/TeraiNet/blob/main/README.md and https://github.com/alexvmt/TeraiNet/blob/main/training.yaml.
 
 ## Public dataset catalogue
 
@@ -41,7 +60,7 @@ Official SpeciesNet documentation describes its classifier as trained on 65M+ ca
 
 ### Phase A — obtain and evaluate ready-to-use weights (no WLMS training)
 - Keep the existing private SPARROW/MegaDetector animal-region detector as the first-stage gate.
-- Evaluate Google SpeciesNet as the global baseline and `TERRAI-NEP-v1` as a Nepal-region comparison. Do not assume the regional model covers the target taxa until its packaged class map is extracted.
+- Evaluate Google SpeciesNet as the global baseline and `TERRAI-NEP-v1` as a Nepal-region comparison. The upstream TeraiNet label map is now checked: it covers leopard, wild boar and elephant at broad class level, but has no monkey/macaque/langur class. It must not be used to identify monkeys.
 - The current API calls only SPARROW `/v1/detect`; the existing SpeciesNet JSON adapter is a Python mapping seam, not a deployed classifier endpoint. A Keras model such as `TERRAI-NEP-v1` cannot be selected by changing `WILDLIFE_AI_DETECTOR_MODEL`; it needs a separate classifier runner/API and a versioned model manifest.
 - Before any model download, record artifact URL/revision, exact license, attribution, file size, SHA-256, framework/runtime and preprocessing configuration. Fetch only selected model weights into an isolated model cache; never Git-commit them or copy public datasets to PostgreSQL.
 - Extract the model's authoritative class-index-to-label mapping. Compare it against: rhesus macaque, other macaques, langur, leopard, wild boar, elephant, and other WLMS priority taxa. Record exact supported/unsupported/ambiguous matches; do not infer support from broad labels.
@@ -64,7 +83,7 @@ Do not schedule a new WLMS training run by default. First test pretrained models
 - `ai_pipeline/wildlife_ai/speciesnet_adapter.py` is the existing adapter seam (confirm its current code and tests before deployment).
 - The model-independent consensus package is not itself an inference server and does not download model weights.
 - `server/src/ai.js` currently calls the configured SPARROW `/v1/detect` endpoint and reports `general_animal_detection`; it does not yet call a species-classification endpoint.
-- `TERRAI-NEP-v1` is listed as a 10-class Keras classifier with a documented `hf://` load path and MIT in the SPARROW model-zoo rights catalogue. Its actual class-index mapping still must be extracted and checked before it can answer WLMS target-species questions.
+- `TERRAI-NEP-v1` is a 10-class Keras/EfficientNetV2M classifier with a documented `hf://` load path and MIT license. Its upstream class map is verified: leopard, wild boar and elephant are included (with broad/substitute labels as documented), but monkeys/macaques/langurs are absent.
 - `IND-ADS-v1` is listed as a 40-class Central India fine-tuned SpeciesNet model, but its published CC BY-NC 4.0 license blocks default production adoption unless WLMS's use is confirmed to comply or separate permission is obtained.
 - No candidate model weights have yet been downloaded, smoke-tested, or connected to the live WLMS API. This document records research and the safe next steps; it does not claim deployment.
 - Model weights are excluded from Git by design. Do not add binary weights or bulk dataset archives to this repository.
