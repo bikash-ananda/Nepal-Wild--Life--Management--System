@@ -501,6 +501,12 @@ BEGIN
     RETURN 'expired';
   END IF;
   IF v_approval.requested_by = p_approver_id THEN RAISE EXCEPTION 'Requester cannot approve their own action.'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.app_users
+    WHERE id=p_approver_id AND status='active' AND role='admin'
+  ) THEN
+    RAISE EXCEPTION 'An active administrator identity is required to approve DBA actions.';
+  END IF;
   IF p_payload_sha256 IS DISTINCT FROM v_approval.action_plan_sha256 THEN
     RAISE EXCEPTION 'Approval payload does not match the requested action.';
   END IF;
@@ -519,6 +525,9 @@ BEGIN
       NULLIF(v_approval.action_plan->>'requiredApprovers','')::integer,
       CASE WHEN v_approval.risk_level IN ('high','critical') THEN 2 ELSE 1 END
     );
+    IF v_required < 1 OR v_required > 2 THEN
+      RAISE EXCEPTION 'Approval threshold must be one or two distinct administrators.';
+    END IF;
     IF v_approved_count >= v_required THEN
       v_status := 'approved';
       UPDATE public.dba_agent_approvals
