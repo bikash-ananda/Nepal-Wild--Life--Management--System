@@ -490,7 +490,7 @@ app.post("/api/engineering/tasks/:id/security-review", { preHandler: requireAuth
   try {
     const pr = await githubEngineeringRequest("/repos/bikash-ananda/Nepal-Wild--Life--Management--System/pulls/" + prNumber, githubToken);
     const expectedHead = "wlms/engineering-" + String(task.id).replace(/-/g, "").slice(0, 12);
-    if (pr.base?.ref !== "main" || pr.head?.sha === task.base_commit || pr.state !== "open" || pr.head?.ref !== expectedHead || pr.head?.repo?.full_name !== "bikash-ananda/Nepal-Wild--Life--Management--System") {
+    if (pr.base?.ref !== "main" || pr.head?.sha === task.base_commit || pr.state !== "open" || pr.draft !== true || pr.head?.ref !== expectedHead || pr.head?.repo?.full_name !== "bikash-ananda/Nepal-Wild--Life--Management--System") {
       return reply.code(409).send({ error: "The pull request does not match the expected open main-branch review state." });
     }
     const files = await githubEngineeringRequest("/repos/bikash-ananda/Nepal-Wild--Life--Management--System/pulls/" + prNumber + "/files?per_page=30", githubToken);
