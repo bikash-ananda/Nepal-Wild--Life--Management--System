@@ -161,7 +161,19 @@ export default function SoftwareEngineering() {
             }} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"><Code2 className="h-4 w-4" /> Generate draft pull request</button>
             {!agentStatus?.code_execution_enabled && <span className="text-xs text-blue-800">Configure the AI provider and fine-grained GitHub token to enable this action.</span>}
           </div>}
-          {task.status === "security_review" && <p className="mt-4 rounded-lg bg-violet-50 p-3 text-sm text-violet-800">Draft pull request created. CI and independent cybersecurity review are required before merge.</p>}
+          {task.status === "security_review" && <div className="mt-4 rounded-lg bg-violet-50 p-3 text-sm text-violet-900">
+            <p>Draft pull request created. Run the independent cybersecurity review before considering a merge.</p>
+            <button disabled={busyId === task.id || !agentStatus?.security_review_configured} onClick={async () => {
+              setBusyId(task.id); setError(""); setNotice("");
+              try {
+                const result = await api.engineering.securityReview(task.id);
+                setNotice("Independent security review completed: " + result.report.verdict + ". Merge and deployment remain disabled.");
+                await loadTasks();
+              } catch (err) { setError(err.message || "Security review could not be completed."); }
+              finally { setBusyId(""); }
+            }} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-violet-300 bg-white px-3 py-2 text-sm font-semibold text-violet-900 disabled:opacity-50"><ShieldCheck className="h-4 w-4" /> Run independent security review</button>
+            {!agentStatus?.security_review_configured && <p className="mt-2 text-xs">Configure a separate cybersecurity-review provider and GitHub token on the server to enable this review.</p>}
+          </div>}
           {task.status === "blocked" && <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">Execution was blocked. Review the task decision note and create a new proposal if the scope needs to change.</p>}
         </article>)}
       </div>}
