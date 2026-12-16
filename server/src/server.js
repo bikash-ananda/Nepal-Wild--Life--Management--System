@@ -501,7 +501,7 @@ app.post("/api/engineering/tasks", { preHandler: requireAuth }, async (request, 
   if (baseCommit && baseCommit !== repositoryContext.commit) {
     return reply.code(409).send({ error: "The supplied base commit is not the current WLMS main commit. Refresh the proposal." });
   }
-  const protectedProposalPath = (file) => /^(\\.github\\/workflows\\/|docker-compose\\.yml$|Caddyfile$|server\\/schema\\.sql$|server\\/src\\/db\\.js$)/i.test(file) || /(^|\\/)(\\.env|secrets?|node_modules|data|models)(\\/|$)/i.test(file);
+  const protectedProposalPath = (file) => /^([.]github[/]workflows[/]|docker-compose[.]yml$|Caddyfile$|server[/]schema[.]sql$|server[/]src[/]db[.]js$)/i.test(file) || /(^|[/])([.]env|secrets?|node_modules|data|models)([/]|$)/i.test(file);
   if (files.some((file) => !repositoryContext.paths.includes(file) || protectedProposalPath(file))) {
     return reply.code(400).send({ error: "Every scoped path must exist in WLMS main and must not be a protected deployment, secret, or database file." });
   }
