@@ -256,6 +256,196 @@ app.post("/api/engineering/analyze", { preHandler: requireAuth }, async (request
   }
 });
 
+
+async function githubEngineeringRequest(path, token, options = {}) {
+  const response = await fetch("https://api.github.com" + path, {
+    ...options,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: "Bearer " + token,
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "WLMS-Engineering-Agent",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+    },
+    signal: AbortSignal.timeout(20000),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error("GitHub operation failed with status " + response.status + ".");
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
+
+app.post("/api/engineering/tasks/:id/execute", { preHandler: requireAuth, config: { rateLimit: { max: 3, timeWindow: "1 hour" } } }, async (request, reply) => {
+  if (!engineeringAdmin(request, reply)) return;
+  if (!checkOrigin(request, reply)) return;
+  const settings = engineeringModelSettings();
+  const githubToken = String(process.env.WLMS_GITHUB_TOKEN || "");
+  if (!settings.ready || !githubToken) {
+    return reply.code(503).send({ error: "Execution requires the engineering AI provider and a fine-grained GitHub token with repository contents and pull-request write access." });
+  }
+
+  const client = await pool.connect();
+  let task;
+  try {
+    await client.query("BEGIN");
+    const found = await client.query(
+      "SELECT id,title,objective,scope_files,implementation_plan,risk_assessment,test_plan,base_commit,status,approval_expires_at,approval_scope_hash FROM engineering_tasks WHERE id=$1 FOR UPDATE",
+      [request.params.id]
+    );
+    if (!found.rowCount) {
+      await client.query("ROLLBACK");
+      return reply.code(404).send({ error: "Engineering task not found." });
+    }
+    task = found.rows[0];
+    if (task.status !== "approved" || !task.approval_expires_at || new Date(task.approval_expires_at).getTime() <= Date.now()) {
+      await client.query("ROLLBACK");
+      return reply.code(409).send({ error: "This task has no active approval. Re-propose and approve it again." });
+    }
+    if (!task.base_commit || !/^[a-f0-9]{40}$/i.test(task.base_commit)) {
+      await client.query("ROLLBACK");
+      return reply.code(409).send({ error: "The proposal must be tied to a specific main-branch commit before execution." });
+    }
+    const payload = JSON.stringify({
+      title: task.title, objective: task.objective, scope_files: task.scope_files,
+      implementation_plan: task.implementation_plan, risk_assessment: task.risk_assessment,
+      test_plan: task.test_plan, base_commit: task.base_commit,
+    });
+    const hash = await client.query("SELECT encode(digest($1, 'sha256'), 'hex') AS value", [payload]);
+    if (hash.rows[0].value !== task.approval_scope_hash) {
+      await client.query("ROLLBACK");
+      return reply.code(409).send({ error: "The approved proposal scope has changed. A new approval is required." });
+    }
+    const locked = await client.query(
+      "UPDATE engineering_tasks SET status='in_progress',updated_at=now() WHERE id=$1 AND status='approved' AND approval_expires_at>now() RETURNING id",
+      [task.id]
+    );
+    if (!locked.rowCount) {
+      await client.query("ROLLBACK");
+      return reply.code(409).send({ error: "The task is already being processed or its approval expired." });
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  const failTask = async (message) => {
+    await pool.query(
+      "UPDATE engineering_tasks SET status='blocked',decision_note=$2,updated_at=now() WHERE id=$1 AND status='in_progress'",
+      [task.id, String(message).slice(0, 2000)]
+    );
+    await addAudit(request.user.id, "engineering.task.execution_blocked", "EngineeringTask", task.id, { reason: String(message).slice(0, 500) });
+  };
+
+  try {
+    const context = await fetchEngineeringRepositoryContext();
+    if (context.commit !== task.base_commit) {
+      await failTask("The main branch changed after approval. A fresh proposal and approval are required.");
+      return reply.code(409).send({ error: "WLMS main has changed since approval. No branch or code changes were created." });
+    }
+    const allowed = new Set(task.scope_files);
+    if (!allowed.size || allowed.size > 20 || task.scope_files.some((path) =>
+      !context.paths.includes(path) || path.startsWith("/") || path.split("/").includes("..") ||
+      /(^|\/)(\.env|secrets?|node_modules|data|models)(\/|$)/i.test(path)
+    )) {
+      await failTask("The approved file scope contains missing or protected paths.");
+      return reply.code(400).send({ error: "The approved scope contains missing or protected repository paths." });
+    }
+    const sourceFiles = await Promise.all(task.scope_files.map(async (path) => {
+      const response = await fetch("https://raw.githubusercontent.com/bikash-ananda/Nepal-Wild--Life--Management--System/" + task.base_commit + "/" + path.split("/").map(encodeURIComponent).join("/"), {
+        headers: { "User-Agent": "WLMS-Engineering-Agent" }, signal: AbortSignal.timeout(12000),
+      });
+      if (!response.ok) throw new Error("Could not read approved source file: " + path);
+      return { path, content: (await response.text()).slice(0, 30000) };
+    }));
+    const completion = await fetch(settings.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + settings.apiKey },
+      body: JSON.stringify({
+        model: settings.model, temperature: 0.1, max_tokens: 9000,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: "You are a cautious senior software engineer modifying WLMS. Return JSON only: {files:[{path,content}]}. Each item must contain the complete replacement content for an existing repository-relative file. Modify only paths explicitly in the approved scope. Do not output diffs, markdown fences, commands, secrets, credentials, binary files, or extra paths. Preserve existing architecture and security controls. Never edit deployment secrets or production deployment workflows." },
+          { role: "user", content: JSON.stringify({ task: { title: task.title, objective: task.objective, implementation_plan: task.implementation_plan, risk_assessment: task.risk_assessment, test_plan: task.test_plan }, approved_paths: task.scope_files, source_files: sourceFiles }) },
+        ],
+      }),
+      signal: AbortSignal.timeout(90000),
+    });
+    if (!completion.ok) throw new Error("Engineering AI code generation failed.");
+    const completionJson = await completion.json();
+    const generatedRaw = completionJson?.choices?.[0]?.message?.content;
+    const generated = typeof generatedRaw === "string" ? JSON.parse(generatedRaw) : generatedRaw;
+    if (!Array.isArray(generated?.files) || generated.files.length < 1 || generated.files.length > task.scope_files.length) {
+      throw new Error("Engineering AI returned an invalid file set.");
+    }
+    const changes = generated.files;
+    const seen = new Set();
+    for (const item of changes) {
+      const path = String(item?.path || "");
+      if (!allowed.has(path) || seen.has(path) || typeof item.content !== "string" || item.content.length > 50000 ||
+          path.startsWith("/") || path.split("/").includes("..") ||
+          /(^|\/)(\.env|secrets?|node_modules|data|models)(\/|$)/i.test(path)) {
+        throw new Error("Generated changes exceeded the approved file scope or safety limits.");
+      }
+      seen.add(path);
+    }
+
+    const branchName = "wlms/engineering-" + String(task.id).replace(/-/g, "").slice(0, 12);
+    await githubEngineeringRequest("/repos/bikash-ananda/Nepal-Wild--Life--Management--System/git/refs", githubToken, {
+      method: "POST",
+      body: JSON.stringify({ ref: "refs/heads/" + branchName, sha: task.base_commit }),
+    });
+    for (const item of changes) {
+      const encodedPath = item.path.split("/").map(encodeURIComponent).join("/");
+      const existing = await githubEngineeringRequest("/repos/bikash-ananda/Nepal-Wild--Life--Management--System/contents/" + encodedPath + "?ref=" + encodeURIComponent(branchName), githubToken);
+      await githubEngineeringRequest("/repos/bikash-ananda/Nepal-Wild--Life--Management--System/contents/" + encodedPath, githubToken, {
+        method: "PUT",
+        body: JSON.stringify({
+          message: "WLMS engineering task " + String(task.id).slice(0, 8) + ": update " + item.path,
+          content: Buffer.from(item.content, "utf8").toString("base64"),
+          branch: branchName,
+          sha: existing.sha,
+        }),
+      });
+    }
+    const pr = await githubEngineeringRequest("/repos/bikash-ananda/Nepal-Wild--Life--Management--System/pulls", githubToken, {
+      method: "POST",
+      body: JSON.stringify({
+        title: "[WLMS Engineering] " + task.title,
+        head: branchName,
+        base: "main",
+        draft: true,
+        body: "## AI-generated implementation\n\n" + task.objective +
+          "\n\n### Approved scope\n" + task.scope_files.map((path) => "- " + path).join("\n") +
+          "\n\n### Test plan\n" + task.test_plan +
+          "\n\n### Safety\n- Generated only within the approved file scope.\n- No production deployment or direct main-branch writes.\n- Draft PR awaits CI and independent cybersecurity review.",
+      }),
+    });
+    await pool.query(
+      "UPDATE engineering_tasks SET status='security_review',decision_note=$2,updated_at=now() WHERE id=$1 AND status='in_progress'",
+      [task.id, "Draft PR: " + pr.html_url + " | Branch: " + branchName]
+    );
+    await addAudit(request.user.id, "engineering.task.pull_request_created", "EngineeringTask", task.id, {
+      pull_request: pr.html_url, branch: branchName, changed_files: changes.map((item) => item.path),
+      base_commit: task.base_commit, security_review_required: true,
+    });
+    return reply.code(201).send({
+      task_id: task.id, status: "security_review", pull_request: pr.html_url,
+      branch: branchName, changed_files: changes.map((item) => item.path),
+      message: "A draft pull request was created. CI and independent cybersecurity review are required; nothing was merged or deployed.",
+    });
+  } catch (error) {
+    request.log.warn({ err: error, task_id: task.id }, "Engineering task execution failed");
+    await failTask(error.message || "Engineering task execution failed.");
+    return reply.code(502).send({ error: "The approved task could not be completed safely. No production changes were made." });
+  }
+});
+
 // Software Engineering Agent: durable proposals and explicit human approval.
 // This stage records scoped authorization only; it deliberately has no code executor.
 const engineeringAdmin = (request, reply) => {
