@@ -74,6 +74,16 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       }
       permissionContext = [{ actorType: "user", role, siteIds }];
     }
+    for (const ref of refs.filter((item) => item.type === "verification_sample")) {
+      const sample = await pool.query(
+        "SELECT id,data->>'site_id' AS site_id FROM app_records WHERE entity='VerificationSample' AND id=$1",
+        [ref.id]
+      );
+      if (!sample.rowCount) throw Object.assign(new Error("Referenced verification sample was not found."), { statusCode: 404 });
+      const sampleSiteId = sample.rows[0].site_id ? String(sample.rows[0].site_id) : null;
+      if (effectiveSiteId && sampleSiteId && effectiveSiteId !== sampleSiteId) throw Object.assign(new Error("Verification sample is outside the task site scope."), { statusCode: 403 });
+      if (!effectiveSiteId && sampleSiteId) effectiveSiteId = sampleSiteId;
+    }
     const idempotencyKey = String(input.idempotencyKey || "");
     if (idempotencyKey.length < 8 || idempotencyKey.length > 180) throw Object.assign(new Error("A valid idempotency key is required."), { statusCode: 400 });
     const payload = input.payload && typeof input.payload === "object" && !Array.isArray(input.payload) ? input.payload : {};
@@ -155,8 +165,8 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       }
       const inserted = await client.query(
         `INSERT INTO agent_tasks(id,correlation_id,parent_task_id,requested_capability,assigned_agent_id,requester_type,site_id,purpose,language,input_refs,permission_context,payload,idempotency_key,payload_sha256,deadline)
-         VALUES($1,$2,$3,$4,$5,'agent',$6,$7,$8,$9::jsonb,'[]'::jsonb,$10::jsonb,$11,$12,$13) RETURNING *`,
-        [id,parent.correlation_id,parentTaskId,input.capability,target.id,parent.site_id,parent.purpose,parent.language,JSON.stringify(refs),JSON.stringify(payload),idempotencyKey,hash,deadline]
+         VALUES($1,$2,$3,$4,$5,'agent',$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12,$13,$14) RETURNING *`,
+        [id,parent.correlation_id,parentTaskId,input.capability,target.id,parent.site_id,parent.purpose,parent.language,JSON.stringify(refs),JSON.stringify(parent.permission_context || []),JSON.stringify(payload),idempotencyKey,hash,deadline]
       );
       child = inserted.rows[0];
       await client.query("INSERT INTO agent_task_handoffs(parent_task_id,child_task_id,from_agent_id,to_agent_id,capability) VALUES($1,$2,$3,$4,$5)",[parentTaskId,id,parent.assigned_agent_id,target.id,input.capability]);
