@@ -52,10 +52,32 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
       if (task.requested_capability === "task_routing") {
         const message = String(task.payload?.message || "").trim().slice(0, 2000);
         if (!message) return { status: "needs_message", execution: "not_started" };
+        const routing = routeAgentRequest(message);
+        const capabilityByAgent = {
+          "software-engineering": "bug_analysis",
+          "wildlife-recognition": "image_analysis",
+          "wildlife-knowledge": "species_lookup",
+          "conflict-analysis": "conflict_summary",
+          "emergency-response": "sos_triage",
+          communications: "message_draft",
+          "field-research": "research_summary",
+          "sensor-iot": "telemetry_summary",
+          "database-management": "database_health",
+          "mesh-network": "mesh_status",
+          "report-analytics": "trend_summary",
+          "security-audit": "secure_code_review",
+        };
+        const capability = capabilityByAgent[routing.agent_id];
+        if (!capability) return { status: "unsupported_capability", routing };
         return {
-          ...routeAgentRequest(message),
-          execution: "not_started",
-          note: "Deterministic routing preview only; a separate authorized task must be created and executed.",
+          routing,
+          handoff: {
+            assignedAgentId: routing.agent_id,
+            capability,
+            payload: { message },
+          },
+          execution: "delegation_requested",
+          note: "The shared task orchestrator will create a scoped child task and execute the selected specialist adapter.",
         };
       }
       return { status: "unsupported_capability" };
