@@ -119,3 +119,22 @@ frontend, the AI container, or VPS deployment. That preserves the current human
 review flow and avoids deploying an unvalidated monkey classifier. Integration
 should follow only after local model availability, holdout results, reviewer
 approval, and resource measurements are documented.
+
+
+## Google SpeciesNet isolated evaluation
+
+A reproducible, non-production SpeciesNet evaluation setup now lives in
+`ai_pipeline/speciesnet/`. It pins the upstream package to 4.0.3 so its output
+matches the existing `wildlife_ai.speciesnet_adapter` contract. Follow that
+README to run a small, approved Nepal sample with country geofencing (`NPL`).
+
+Important: the upstream end-to-end `run_model` command runs its own
+MegaDetector. Use it only for isolated baseline evaluation; do not connect that
+full ensemble behind the live WLMS API because WLMS already has SPARROW /
+MegaDetector. Production integration must pass existing SPARROW boxes to
+SpeciesNet's documented `--classifier_only` stage, then use the ensemble step
+with Nepal geofencing. The SPARROW-to-SpeciesNet detection schema conversion
+still requires fixture-based compatibility tests.
+
+No weights are committed or deployed. The evaluation setup does not alter the
+farmer-facing endpoint and all predictions remain subject to human review.
