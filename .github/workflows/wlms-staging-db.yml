@@ -1,0 +1,96 @@
+name: WLMS isolated PostgreSQL staging gates
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wlms-staging-db-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  staging-postgres:
+    name: Schema idempotency and DBA least-privilege tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: wlms_test_owner
+          POSTGRES_PASSWORD: wlms_test_owner_only
+          POSTGRES_DB: wlms_staging_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wlms_test_owner -d wlms_staging_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGDATABASE: wlms_staging_test
+      PGUSER: wlms_test_owner
+      PGPASSWORD: wlms_test_owner_only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply complete schema twice (idempotency gate)
+        run: |
+          psql -v ON_ERROR_STOP=1 -f server/schema.sql
+          psql -v ON_ERROR_STOP=1 -f server/schema.sql
+      - name: Provision least-privilege DBA groups
+        run: psql -v ON_ERROR_STOP=1 -f server/sql/dba-role-provisioning.sql
+      - name: Create disposable login identities
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE wlms_observer_test LOGIN PASSWORD 'observer-ci-only';
+          GRANT wlms_dba_observer_ro TO wlms_observer_test;
+          CREATE ROLE wlms_control_test LOGIN PASSWORD 'control-ci-only';
+          GRANT wlms_dba_control_rw TO wlms_control_test;
+          SQL
+      - name: Verify observer can read aggregate view and cannot read or mutate raw data
+        run: |
+          PGPASSWORD=observer-ci-only psql -h "$PGHOST" -U wlms_observer_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM public.dba_agent_coordinate_quality"
+          if PGPASSWORD=observer-ci-only psql -h "$PGHOST" -U wlms_observer_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "SELECT * FROM public.app_records LIMIT 1"; then
+            echo "FAIL: observer unexpectedly read raw app_records"
+            exit 1
+          fi
+          if PGPASSWORD=observer-ci-only psql -h "$PGHOST" -U wlms_observer_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "DELETE FROM public.app_records"; then
+            echo "FAIL: observer unexpectedly mutated app_records"
+            exit 1
+          fi
+      - name: Verify control cannot mutate application data or execute DDL
+        run: |
+          if PGPASSWORD=control-ci-only psql -h "$PGHOST" -U wlms_control_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "DELETE FROM public.app_records"; then
+            echo "FAIL: control unexpectedly mutated app_records"
+            exit 1
+          fi
+          if PGPASSWORD=control-ci-only psql -h "$PGHOST" -U wlms_control_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "CREATE TABLE public.wlms_forbidden_ddl(id int)"; then
+            echo "FAIL: control unexpectedly executed DDL"
+            exit 1
+          fi
+      - name: Verify control cannot forge approval state or audit history
+        run: |
+          if PGPASSWORD=control-ci-only psql -h "$PGHOST" -U wlms_control_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "UPDATE public.dba_agent_approvals SET status='approved'"; then
+            echo "FAIL: control can directly forge approval status; use a guarded approval function"
+            exit 1
+          fi
+          if PGPASSWORD=control-ci-only psql -h "$PGHOST" -U wlms_control_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "DELETE FROM public.dba_agent_approval_decisions"; then
+            echo "FAIL: control unexpectedly deleted append-only decisions"
+            exit 1
+          fi
+          if PGPASSWORD=control-ci-only psql -h "$PGHOST" -U wlms_control_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "UPDATE public.dba_agent_audit SET event_type='tampered'"; then
+            echo "FAIL: control unexpectedly modified audit history"
+            exit 1
+          fi
+      - name: Verify no elevated role attributes
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "DO \\$\$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('wlms_dba_observer_ro','wlms_dba_control_rw','wlms_observer_test','wlms_control_test') AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)) THEN RAISE EXCEPTION 'DBA test role has elevated attributes'; END IF; END \\$\$;"
