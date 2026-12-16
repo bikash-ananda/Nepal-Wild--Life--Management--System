@@ -73,7 +73,7 @@ const TRANSITIONS = Object.freeze({
 
 const cleanString = (value, name, max = 200) => {
   if (typeof value !== "string" || !value.trim() || value.length > max) {
-    throw new TypeError(\`\${name} must be a non-empty string of at most \${max} characters\`);
+    throw new TypeError(`${name} must be a non-empty string of at most ${max} characters`);
   }
   return value.trim();
 };
@@ -194,7 +194,7 @@ export function authorizeHandoff(task, { agents = AGENT_REGISTRY, capabilityPoli
 export function transitionTask(task, nextStatus, { now = Date.now, note = null } = {}) {
   if (!task || !TASK_STATUSES.includes(task.status)) throw new TypeError("task has an invalid current status");
   if (!TASK_STATUSES.includes(nextStatus)) throw new TypeError("unknown task status");
-  if (!TRANSITIONS[task.status].has(nextStatus)) throw new Error(\`invalid task transition: \${task.status} -> \${nextStatus}\`);
+  if (!TRANSITIONS[task.status].has(nextStatus)) throw new Error(`invalid task transition: ${task.status} -> ${nextStatus}`);
   const updated_at = new Date(Number(now())).toISOString();
   const updated = { ...task, status: nextStatus, updated_at };
   if (note !== null) updated.status_note = cleanString(note, "note", 500);
@@ -229,7 +229,7 @@ export function createHandoffResult({ task_id, agent_id, status, result_ref = nu
 export class IdempotencyLedger {
   #entries = new Map();
   reserve(task) {
-    const key = \`\${task.requester.id}:\${task.idempotency_key}\`;
+    const key = `${task.requester.id}:${task.idempotency_key}`;
     const fingerprint = JSON.stringify(canonicalize({
       requested_capability: task.requested_capability, parent_task_id: task.parent_task_id,
       input_refs: task.input_refs, scope: task.scope, language: task.language,
@@ -243,6 +243,6 @@ export class IdempotencyLedger {
     return { created: true, task };
   }
   get(requesterId, idempotencyKey) {
-    return this.#entries.get(\`\${requesterId}:\${idempotencyKey}\`)?.task ?? null;
+    return this.#entries.get(`${requesterId}:${idempotencyKey}`)?.task ?? null;
   }
 }
