@@ -288,7 +288,7 @@ CREATE TABLE IF NOT EXISTS engineering_tasks (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   title text NOT NULL CHECK (char_length(title) BETWEEN 3 AND 160),
   objective text NOT NULL CHECK (char_length(objective) BETWEEN 10 AND 5000),
-  scope_files text[] NOT NULL CHECK (cardinality(scope_files) BETWEEN 1 AND 30),
+  scope_files text[] NOT NULL CHECK (cardinality(scope_files) BETWEEN 1 AND 8),
   implementation_plan text NOT NULL CHECK (char_length(implementation_plan) BETWEEN 10 AND 12000),
   risk_assessment text NOT NULL DEFAULT '',
   test_plan text NOT NULL CHECK (char_length(test_plan) BETWEEN 5 AND 5000),
@@ -309,3 +309,7 @@ CREATE TABLE IF NOT EXISTS engineering_tasks (
 );
 CREATE INDEX IF NOT EXISTS engineering_tasks_status_created_idx
   ON engineering_tasks (status, created_at DESC);
+
+ALTER TABLE engineering_tasks DROP CONSTRAINT IF EXISTS engineering_tasks_scope_files_check;
+ALTER TABLE engineering_tasks ADD CONSTRAINT engineering_tasks_scope_files_check
+  CHECK (cardinality(scope_files) BETWEEN 1 AND 8);
