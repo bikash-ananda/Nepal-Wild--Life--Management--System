@@ -91,7 +91,7 @@ export default function SoftwareEngineering() {
       <section className="rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:p-5">
         <div className="flex items-start gap-3"><AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" /><div>
           <h2 className="font-semibold text-amber-950">Approval is not execution</h2>
-          <p className="mt-1 text-sm leading-6 text-amber-900">This stage records a time-limited approval for the listed files and plan. It does not run commands, change repository files, apply database migrations or deploy to production. Code execution remains disabled until the isolated GitHub executor and independent security gate are implemented.</p>
+          <p className="mt-1 text-sm leading-6 text-amber-900">This stage records a time-limited approval for the listed files and plan. It does not run commands, change repository files, apply database migrations or deploy to production. AI code changes are limited to an approved file scope and a draft GitHub pull request. The independent cybersecurity review gate is still planned; nothing is merged or deployed.</p>
         </div></div>
       </section>
 
