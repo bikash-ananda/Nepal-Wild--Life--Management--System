@@ -23,13 +23,13 @@ This integration selectively reuses the DBA and Project Director modules from PR
 - The existing `notifyVerifiedMonkey` path remains the sole source of reviewer-confirmed monkey alerts.
 - It uses the existing `enqueueSitePush` function and canonical `notification_deliveries` outbox; no second queue or direct provider send was added.
 - The task event records only bounded outbox metadata (configured/queued/eligible) after human verification.
-- Push delivery remains limited to users with an existing push subscription. This integration does not activate SMS, phone calls, WhatsApp, emergency dispatch, device control, or sirens.
+- Push delivery remains limited to users with an existing push subscription and occurs only after the existing reviewer-confirmed monkey workflow. The existing subscription is the channel opt-in; this does not create a new generic notification-send capability. SMS, phone calls, WhatsApp, emergency dispatch, device control, and sirens remain inactive.
 
 ## Database and deployment boundaries
 
 - DBA run/finding/approval/decision tables are added additively to the current schema loader.
 - PR #21's versioned migration runner and role-provisioning flow were not copied into API startup. The main branch still uses its current schema bootstrap; no production database migration was run by this PR.
-- The optional observer and control pools require separate credentials. Without those credentials, observer diagnostics and DBA approval operations return unavailable rather than falling back to the broad application pool.
+- The optional observer and control pools require separate credentials. The aggregate-only observer view and manual least-privilege group grants are documented in `server/sql/dba-role-provisioning.sql`. Without those credentials, observer diagnostics and DBA approval operations return unavailable rather than falling back to the broad application pool.
 - No automatic DBA executor exists. Approval is evidence of a human decision, not permission to run arbitrary SQL.
 - No merge, production deployment, Azure changes, or external notification delivery was performed as part of this integration.
 
