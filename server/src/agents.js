@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 /**
  * WLMS Agent Foundation (Phase 1).
  *
