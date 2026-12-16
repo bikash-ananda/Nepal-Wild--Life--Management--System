@@ -172,7 +172,7 @@ export default function SoftwareEngineering() {
               } catch (err) { setError(err.message || "Security review could not be completed."); }
               finally { setBusyId(""); }
             }} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-violet-300 bg-white px-3 py-2 text-sm font-semibold text-violet-900 disabled:opacity-50"><ShieldCheck className="h-4 w-4" /> Run independent security review</button>
-            {!agentStatus?.security_review_configured && <p className="mt-2 text-xs">Configure a separate cybersecurity-review provider and GitHub token on the server to enable this review.</p>}
+            {!agentStatus?.security_review_configured && <p className="mt-2 text-xs">Configure a separate cybersecurity-review provider and a read-only GitHub token on the server to enable this review.</p>}
           </div>}
           {task.status === "blocked" && <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">Execution was blocked. Review the task decision note and create a new proposal if the scope needs to change.</p>}
         </article>)}
