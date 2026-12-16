@@ -28,7 +28,7 @@ export default function FieldCapture() {
   const [sites, setSites] = useState([]);
   const [siteId, setSiteId] = useState("");
   const [photoConsent, setPhotoConsent] = useState(null);
-  const [audioNote, setAudioNote] = useState(null);
+  const [audioNote, setAudioNote] = useState(null);\n  const [liveAiReady, setLiveAiReady] = useState(false);
 
   useEffect(() => {
     api.entities.Site.list().then((availableSites) => {
@@ -36,6 +36,20 @@ export default function FieldCapture() {
       if (availableSites.length === 1) setSiteId(String(availableSites[0].id));
     }).catch(() => setSites([]));
   }, []);
+
+  useEffect(() => {
+    if (!online) {
+      setLiveAiReady(false);
+      return undefined;
+    }
+    let active = true;
+    api.ai.status().then((status) => {
+      if (active) setLiveAiReady(status?.state === "ready" && status?.model_available === true);
+    }).catch(() => {
+      if (active) setLiveAiReady(false);
+    });
+    return () => { active = false; };
+  }, [online]);
 
   const { queue, enqueue, removeItem, flush, syncing, loadingQueue, storageError } = useCaptureQueue(online, () => {});
 
@@ -164,7 +178,7 @@ export default function FieldCapture() {
         <div className="lg:col-span-3 space-y-4">
           {photoConsent === true ? (
             <>
-              <CameraViewfinder onCapture={handleCapture} disabled={Boolean(storageError) || loadingQueue || (syncing && online)} />
+              <CameraViewfinder onCapture={handleCapture} disabled={Boolean(storageError) || loadingQueue || (syncing && online)} liveAiEnabled={liveAiReady} online={online} />
               <VoiceRecorder value={audioNote} onChange={setAudioNote} disabled={Boolean(storageError) || syncing} />
             </>
           ) : (
