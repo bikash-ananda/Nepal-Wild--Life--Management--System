@@ -48,6 +48,8 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f server/schema.sql
       - name: Provision least-privilege DBA groups
         run: psql -v ON_ERROR_STOP=1 -f server/sql/dba-role-provisioning.sql
+      - name: Assert privilege grants (must fail closed)
+        run: psql -v ON_ERROR_STOP=1 -f server/sql/dba-role-assertions.sql
       - name: Create disposable login identities
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
