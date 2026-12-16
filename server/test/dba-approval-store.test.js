@@ -13,10 +13,18 @@ test("durable approval rejects an unreviewed operation before database access", 
   await assert.rejects(()=>createDurableApproval(pool,{operation:"sql.execute",target:"db",requestedBy:"alice"}),/not in the reviewed/);
   assert.equal(connected,false);
 });
-test("decision requires exact payload and prevents requester self-approval", async () => {
-  const request={id:"approval-1",requested_by:"requester",action_plan_sha256:"a".repeat(64),status:"pending",expires_at:new Date(Date.now()+60000),risk_level:"low",action_plan:{requiredApprovers:1}};
-  const calls=[];const client={async query(sql,params){calls.push(String(sql));if(String(sql).includes("SELECT * FROM dba_agent_approvals"))return{rowCount:1,rows:[request]};if(String(sql).includes("SELECT a.*"))return{rows:[{...request,decisions:[{approverId:"reviewer",decision:"approve"}]}]};if(String(sql).includes("SELECT count"))return{rows:[{approved:1}]};return{rows:[]};},release(){}};
+test("decision delegates atomic policy enforcement to guarded database function", async () => {
+  const request={id:"approval-1",requested_by:"requester",action_plan_sha256:"a".repeat(64),status:"approved",expires_at:new Date(Date.now()+60000),risk_level:"low",action_plan:{requiredApprovers:1},decisions:[{approverId:"reviewer",decision:"approve"}]};
+  const calls=[];
+  const client={async query(sql,params){calls.push({sql:String(sql),params});if(String(sql).includes("SELECT public.wlms_record_dba_approval_decision"))return{rows:[{status:"approved"}]};if(String(sql).includes("SELECT a.*"))return{rowCount:1,rows:[request]};return{rows:[]};},release(){}};
   const pool={async connect(){return client;}};
-  await assert.rejects(()=>decideDurableApproval(pool,{approvalId:"approval-1",approverId:"requester",decision:"approve",payloadHash:request.action_plan_sha256}),/cannot approve/);
-  await assert.rejects(()=>decideDurableApproval(pool,{approvalId:"approval-1",approverId:"reviewer",decision:"approve",payloadHash:"b".repeat(64)}),/does not match/);
+  const result=await decideDurableApproval(pool,{approvalId:"approval-1",approverId:"reviewer",decision:"approve",payloadHash:request.action_plan_sha256});
+  assert.equal(result.status,"approved");
+  assert.ok(calls.some(call=>call.sql.includes("wlms_record_dba_approval_decision")));
+  assert.ok(!calls.some(call=>call.sql.includes("UPDATE dba_agent_approvals")||call.sql.includes("INSERT INTO dba_agent_approval_decisions")));
+});
+test("expired approval decision is persisted as expired before returning an error", async () => {
+  const client={async query(sql){if(String(sql).includes("SELECT public.wlms_record_dba_approval_decision"))return{rows:[{status:"expired"}]};if(String(sql).includes("SELECT a.*"))return{rowCount:1,rows:[{id:"a1",status:"expired",action_plan:{},decisions:[]}]};return{rows:[]};},release(){}};
+  const pool={async connect(){return client;}};
+  await assert.rejects(()=>decideDurableApproval(pool,{approvalId:"a1",approverId:"reviewer",decision:"approve",payloadHash:"a".repeat(64)}),/expired/);
 });
