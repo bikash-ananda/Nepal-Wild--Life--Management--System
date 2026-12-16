@@ -102,16 +102,6 @@ app.get("/api/admin/agent-tasks/:id",{preHandler:requireAuth},async(request,repl
   const task=await agentTasks.getTask(request.params.id);
   return task?{task}:reply.code(404).send({error:"Task not found."});
 });
-app.post("/api/admin/agent-tasks/:id/handoffs",{preHandler:requireAuth},async(request,reply)=>{
-  if(!checkOrigin(request,reply))return;
-  if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
-  try{
-    const parent=await agentTasks.getTask(request.params.id);
-    if(!parent)return reply.code(404).send({error:"Parent task not found."});
-    const child=await agentTasks.handoff(request.params.id,{assignedAgentId:request.body?.assigned_agent_id,capability:request.body?.capability,inputRefs:request.body?.input_refs||[],payload:request.body?.payload||{},idempotencyKey:request.body?.idempotency_key,deadline:request.body?.deadline},{type:"agent",id:parent.assigned_agent_id});
-    return reply.code(201).send({task:child});
-  }catch(error){return reply.code(error.statusCode||400).send({error:error.message||"Agent handoff failed."});}
-});
 app.post("/api/admin/agent-tasks/:id/execute",{preHandler:requireAuth},async(request,reply)=>{
   if(!checkOrigin(request,reply))return;
   if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
