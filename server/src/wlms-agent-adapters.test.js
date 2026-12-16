@@ -26,14 +26,17 @@ test("DBA roadmap intent delegates to Project Director through shared Orchestrat
   assert.equal(result.handoff.capability, "project_roadmap");
 });
 
-test("Orchestrator task-routing adapter returns a deterministic preview without execution", async () => {
+test("Orchestrator task-routing adapter requests a scoped specialist handoff", async () => {
   const adapters = createWlmsAgentAdapters({});
   const result = await adapters.orchestrator({
     task: { requested_capability: "task_routing", payload: { message: "क्यामेराबाट वन्यजन्तुको फोटो पहिचान गर्नुहोस्" } },
   });
-  assert.equal(result.agent_id, "wildlife-recognition");
-  assert.equal(result.execution, "not_started");
-  assert.match(result.note, /preview only/);
+  assert.equal(result.routing.agent_id, "wildlife-recognition");
+  assert.equal(result.execution, "delegation_requested");
+  assert.equal(result.handoff.assignedAgentId, "wildlife-recognition");
+  assert.equal(result.handoff.capability, "image_analysis");
+  assert.equal(result.handoff.payload.message, "क्यामेराबाट वन्यजन्तुको फोटो पहिचान गर्नुहोस्");
+  assert.match(result.note, /child task/);
 });
 test("Orchestrator task-routing adapter rejects an empty message without side effects", async () => {
   const result = await createWlmsAgentAdapters({}).orchestrator({
