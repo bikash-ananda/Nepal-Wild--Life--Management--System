@@ -7,6 +7,8 @@ function fakePool() {
   const state=new Map();
   const client={
     query:async(sql,args=[])=>{
+      if(sql.includes("SELECT role,site_ids,status FROM app_users"))return{rowCount:1,rows:[{role:"admin",site_ids:[],status:"active"}]};
+      if(sql.includes("SELECT id FROM app_records WHERE entity='Site'"))return{rowCount:1,rows:[{id:args[0]}]};
       if(sql.includes("SELECT * FROM agent_tasks WHERE requester_type"))return{rowCount:0,rows:[]};
       if(sql.includes("INSERT INTO agent_tasks")){const row={id:args[0],correlation_id:args[1],requested_capability:args[2],assigned_agent_id:args[3],status:"queued",deadline:args[13],site_id:args[6],purpose:args[7],language:args[8]};state.set(row.id,row);return{rowCount:1,rows:[row]};}
       if(sql.includes("SELECT * FROM agent_tasks WHERE id=")){const row=state.get(args[0]);return{rowCount:row?1:0,rows:row?[row]:[]};}
