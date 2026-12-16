@@ -133,7 +133,8 @@ export function registerAiRoutes(app, pool, requireAuth, checkOrigin) {
     config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
   }, async (request, reply) => {
     if (!checkOrigin(request, reply)) return;
-    // Authentication is required; the transient detector is available to all signed-in field users.\n    const settings = config();
+    // Authentication is required; the transient detector is available to all signed-in field users.
+    const settings = config();
     if (!settings.enabled || !settings.serviceUrl || !safeModelId(settings.detectorModel)) {
       return reply.code(503).send({ error: "Live AI detection is not configured on this server." });
     }
