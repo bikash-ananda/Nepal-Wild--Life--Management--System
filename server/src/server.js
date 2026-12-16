@@ -134,7 +134,34 @@ registerAuthRoutes(app, pool);
 registerRecordRoutes(app, pool, requireAuth, checkOrigin);
 registerMediaRoutes(app, pool, requireAuth, checkOrigin);
 registerNotificationRoutes(app, pool, requireAuth, checkOrigin);
-registerFunctionRoutes(app, pool, requireAuth, checkOrigin, { onHumanReview: (event) => agentTasks.recordHumanReviewOutcome(event) });
+registerFunctionRoutes(app, pool, requireAuth, checkOrigin, {
+  onCaptureCreated: async ({ observation, verificationSample }) => {
+    const task = await agentTasks.createTask({
+      assignedAgentId: "wildlife-recognition",
+      capability: "detection_review",
+      inputRefs: [
+        { type: "observation", id: String(observation.id) },
+        { type: "verification_sample", id: String(verificationSample.id) },
+      ],
+      payload: { workflow: "existing_human_verification", modelExecution: "not_configured", verification: "unverified" },
+      siteId: verificationSample.site_id || null,
+      purpose: "field_observation_human_review",
+      language: "ne",
+      idempotencyKey: "capture-review-" + String(verificationSample.id),
+      deadline: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    }, { type: "system" });
+    if (task.status === "queued") await agentTasks.transition(task.id, "assigned", { type: "system", id: null });
+    if (task.status === "queued" || task.status === "assigned") await agentTasks.transition(task.id, "running", { type: "system", id: null });
+    const current = await agentTasks.getTask(task.id);
+    if (current?.status === "running") {
+      await agentTasks.transition(task.id, "waiting_human", { type: "system", id: null }, {
+        result: { verification: "unverified", verificationSampleId: String(verificationSample.id), humanReviewRequired: true },
+      });
+    }
+    return { created: true, taskId: task.id, status: (await agentTasks.getTask(task.id))?.status || "unknown" };
+  },
+  onHumanReview: (event) => agentTasks.recordHumanReviewOutcome(event),
+});
 registerCameraRoutes(app, pool, requireAuth, checkOrigin);
 registerAiRoutes(app, pool, requireAuth, checkOrigin);
 registerPublicRoutes(app, pool, requireAuth, checkOrigin);
