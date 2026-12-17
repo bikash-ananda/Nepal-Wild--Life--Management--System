@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Literal
 
 Modality = Literal["image", "audio", "radar", "speech"]
@@ -139,8 +140,12 @@ def runtime_eligibility(model_id: str) -> dict[str, object]:
         reasons.append("weights_license_not_approved")
     if not entry.artifact_sha256:
         reasons.append("artifact_checksum_missing")
+    elif not re.fullmatch(r"[a-fA-F0-9]{64}", entry.artifact_sha256):
+        reasons.append("artifact_checksum_invalid")
     if entry.measured_peak_rss_bytes is None:
         reasons.append("resource_benchmark_missing")
     if not entry.production_validated:
         reasons.append("production_validation_missing")
+    if not entry.production_enabled:
+        reasons.append("runtime_not_enabled_by_owner")
     return {"eligible": not reasons, "reasons": reasons}
