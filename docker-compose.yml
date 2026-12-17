@@ -126,6 +126,8 @@ services:
   # Optional asynchronous SpeciesNet CPU worker. It is isolated from public ingress
   # and has no external network route; model artifacts must already exist in the mounted cache.
   speciesnet-worker:
+    # Match the host model-cache owner when necessary; never run this worker as root.
+    user: "${SPECIESNET_UID:-10001}:${SPECIESNET_GID:-10001}"
     profiles: ["speciesnet"]
     build:
       context: ./ai_pipeline/speciesnet
