@@ -13,8 +13,8 @@ class SpeciesNetWorkerCommandTests(unittest.TestCase):
         self.assertIn("/tmp/result.json", command)
         self.assertIn("--country", command)
         self.assertIn("NPL", command)
-        self.assertIn("--noprogress_bars", command)
         self.assertNotIn("--bypass_prompts", command)
+        self.assertNotIn("--noprogress_bars", command)
 
     def test_command_runs_one_image_batch_in_cpu_mode(self):
         command = build_speciesnet_command(Path("/data/media/sample.jpg"), Path("/tmp/result.json"))
