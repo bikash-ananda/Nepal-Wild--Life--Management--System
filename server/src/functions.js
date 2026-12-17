@@ -385,6 +385,19 @@ export async function handleFunction(pool, name, body, user, hooks = {}) {
 }
 
 export function registerFunctionRoutes(app, pool, requireAuth, checkOrigin, hooks = {}) {
+  app.get("/api/public/photo-reports/:captureId", async (request, reply) => {
+    const captureId = String(request.params.captureId || "");
+    const token = String(request.query?.token || "");
+    if (!captureId || captureId.length > 180 || !/^[a-f0-9]{64}$/i.test(token)) return reply.code(404).send({ error: "Photo report not found." });
+    const found = await pool.query("SELECT status, result, model_version, updated_at, report_token_hash FROM wildlife_ai_jobs WHERE capture_id = $1", [captureId]);
+    if (!found.rowCount) return reply.code(404).send({ error: "Photo report not found." });
+    const stored = String(found.rows[0].report_token_hash || "");
+    const supplied = createHash("sha256").update(token).digest("hex");
+    const valid = stored.length === supplied.length && stored.length > 0 && timingSafeEqual(Buffer.from(stored, "hex"), Buffer.from(supplied, "hex"));
+    if (!valid) return reply.code(404).send({ error: "Photo report not found." });
+    const row = found.rows[0];
+    return { report: { status: row.status, result: row.result, model_version: row.model_version, updated_at: row.updated_at, verified: row.status === "expert_verified" } };
+  });
   app.post("/api/functions/:name", async (request, reply) => {
     const name = String(request.params.name);
     if (name !== "publicCapture") {
