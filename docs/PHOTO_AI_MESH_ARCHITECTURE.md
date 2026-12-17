@@ -221,6 +221,18 @@ A recent operator-led production check confirmed two uploaded JPEG files in the 
 
 A separate Python environment on the server was reported to contain SpeciesNet and CPU-only PyTorch. Its presence does not establish that the running API invokes it. Runtime model artifacts, exact versions, checksums, and actual inference output still require a controlled smoke test.
 
+### Review-branch additions (not yet merged or runtime-verified)
+
+The current review branch adds the following implementation pieces:
+
+- A separate CPU-only SpeciesNet worker that claims durable `wildlife_ai_jobs`, invokes the pinned SpeciesNet v4.0.3 CLI, and persists model output without changing verified species fields.
+- The policy adapter now reads the official SpeciesNet full-ensemble fields `prediction`, `prediction_score`, and `prediction_source`; it also supports the processed-classification shape observed in WLMS field testing. Raw top-five classifier candidates are display-only and never determine the 79% gate.
+- A valid species-lineage prediction at or above 0.79 may be shown as AI-only/unverified. Roll-ups, detector-only labels, missing source/score, model failures, and below-threshold predictions require expert review.
+- The farmer-facing report token is sent in the `x-wlms-report-token` header, not in a URL. The generated token is retained in the offline queue and redacted from API logs.
+- Node and Python policy tests have been added to CI. Their current run results and a real one-image worker smoke test are still required before activation.
+
+The worker is an optional Compose profile named `speciesnet`; it is not started by the default Compose profile. Its model cache must be populated and verified before the worker is started. The configured SHA-256 values are recorded as expected provenance values, not represented as verified runtime hashes until the mounted artifacts are actually checked.
+
 ## 10. Delivery plan and acceptance gates
 
 ### Phase 0 — baseline and contract
