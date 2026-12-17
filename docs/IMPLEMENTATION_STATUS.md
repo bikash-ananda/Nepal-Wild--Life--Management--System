@@ -78,7 +78,7 @@ This section supersedes older branch/deployment assumptions above where they con
 
 - PR #31 changes 42 files and mixes architecture documentation with workflow, public capture, model policy, server, and database changes. It is not a documentation-only change and must not be merged wholesale.
 - PR #21 changes 109 files across DBA, SOS/mesh, voice calling, Android, database, and UI. It is broad and was not mergeable at the audit time. Split and independently validate its capabilities before integration.
-- PRs #12, #8, #17, #7, and #6 each add useful but incomplete foundations. Their descriptions explicitly leave firmware compatibility, provider delivery, model validation, or live integration pending. Do not mark those capabilities production-ready merely by merging their scaffolds.
+- PR #6 (location-aware alerts and WhatsApp voicebot plan) has now been merged as documentation only. It does not connect a provider or send messages/calls. PRs #12, #8, #17, and #7 remain open foundations; their descriptions explicitly leave firmware compatibility, provider delivery, model validation, or live integration pending. Do not mark those capabilities production-ready merely by merging their scaffolds.
 - PR #1 is an isolated camera firmware experiment and must remain separate until real RTSP DESCRIBE/SETUP/PLAY and media relay acceptance succeeds.
 - Previously merged public reporting, research centre, PWA, and agent orchestration work remains part of `main`.
 
@@ -95,3 +95,10 @@ This section supersedes older branch/deployment assumptions above where they con
 ### Safety boundary
 
 No PRs were merged and no production database, media, DNS, camera, Caddy, or device configuration was changed as part of this GitHub audit. GitHub-side deployment code and documentation changes must still pass the updated workflow and the live Azure host preflight before deployment can be considered complete.
+
+
+### Latest GitHub Actions observation
+
+- After the deployment workflow change, the latest observed run for the documentation-only PR #6 merge (run #716) completed with all three test jobs marked failed, but GitHub returned no job steps and no downloadable logs for those jobs. The deployment job was skipped because its prerequisites failed.
+- This is not evidence that the source tests themselves failed; it is also not evidence that they passed. The runner/startup failure reason cannot be established from the available job records. Inspect the run in GitHub Actions before treating CI as healthy.
+- Consequently, the Azure deployment helper and workflow are committed but have not yet been exercised end-to-end. No production deployment is claimed.
