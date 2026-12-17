@@ -43,11 +43,24 @@ export default function PublicCapture() {
   const [pendingPhoto, setPendingPhoto] = useState(null);
   const [audioNote, setAudioNote] = useState(null);
   const [reportResult, setReportResult] = useState(null);
+  const [reportPoll, setReportPoll] = useState(null);
 
   useEffect(() => {
     requestOfflineStoragePersistence().catch(() => {});
-    const sync = () => {
-      syncOfflineReports().catch(() => {});
+    const sync = async () => {
+      await syncOfflineReports().catch(() => null);
+      const reports = await getOfflineReports().catch(() => []);
+      const latest = reports
+        .filter((item) => item.kind === "capture" && item.status === "synced" &&
+          item.payload?.report_access_token && Date.now() - Date.parse(item.created_at) < 7 * 24 * 60 * 60 * 1000)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+      if (latest) {
+        const savedReport = latest.server_report || null;
+        setReportResult(savedReport || { status: "queued" });
+        if (!savedReport || !["ai_identified_unverified", "expert_review_required", "expert_verified", "failed"].includes(savedReport.status)) {
+          setReportPoll({ captureId: latest.id, token: latest.payload.report_access_token });
+        }
+      }
       requestOfflineReportSync().catch(() => {});
     };
     sync();
@@ -102,6 +115,43 @@ export default function PublicCapture() {
     }).catch(() => {});
     return () => { if (restoredUrl) URL.revokeObjectURL(restoredUrl); };
   }, []);
+
+  useEffect(() => {
+    if (!reportPoll?.captureId || !reportPoll?.token) return;
+    let stopped = false;
+    let timer = null;
+    let attempts = 0;
+    const terminalStatuses = ["ai_identified_unverified", "expert_review_required", "expert_verified", "failed"];
+    const poll = async () => {
+      if (stopped) return;
+      attempts += 1;
+      try {
+        const reportPath = "/api/public/photo-reports/" + encodeURIComponent(reportPoll.captureId);
+        const response = await fetch(reportPath, {
+          credentials: "omit",
+          headers: { "x-wlms-report-token": reportPoll.token },
+        });
+        if (response.ok) {
+          const body = await response.json();
+          if (body?.report) {
+            setReportResult(body.report);
+            await updateOfflineReport(reportPoll.captureId, { server_report: body.report }).catch(() => {});
+            if (terminalStatuses.includes(body.report.status)) {
+              setReportPoll(null);
+              return;
+            }
+          }
+        }
+      } catch { /* Retry while offline or while inference is running. */ }
+      if (!stopped && attempts < 120) timer = window.setTimeout(poll, 3000);
+      else if (!stopped) setReportResult((current) => current && terminalStatuses.includes(current.status) ? current : { status: "still_processing" });
+    };
+    poll();
+    return () => {
+      stopped = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [reportPoll?.captureId, reportPoll?.token]);
 
   const localizeGpsError = (message) => {
     if (lang !== "np") return message;
@@ -267,18 +317,7 @@ export default function PublicCapture() {
       } else {
         setReportResult({ status: "queued" });
         const reportToken = saved?.payload?.report_access_token || payload.report_access_token;
-        for (let attempt = 0; attempt < 30; attempt += 1) {
-          await new Promise((resolve) => window.setTimeout(resolve, 3000));
-          try {
-            const reportPath = "/api/public/photo-reports/" + encodeURIComponent(captureId);
-            const response = await fetch(reportPath, { credentials: "omit", headers: { "x-wlms-report-token": reportToken } });
-            if (!response.ok) continue;
-            const body = await response.json();
-            if (!body?.report) continue;
-            setReportResult(body.report);
-            if (["ai_identified_unverified", "expert_review_required", "expert_verified", "failed"].includes(body.report.status)) break;
-          } catch { /* Retry while the report is being processed. */ }
-        }
+        setReportPoll({ captureId, token: reportToken });
       }
       setPendingPhoto(null);
       setCaptureMetadata(null);
@@ -418,6 +457,8 @@ export default function PublicCapture() {
               <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "रिपोर्ट फोनमा सुरक्षित छ। इन्टरनेट जडान भएपछि सर्भरमा पठाइनेछ।" : "The report is saved on this phone and will upload when internet is available."}</p>
             ) : ["queued", "running"].includes(reportResult.status) ? (
               <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "तस्बिर प्राप्त भयो। AI विश्लेषण हुँदैछ।" : "Photo received. AI analysis is running."}</p>
+            ) : reportResult.status === "still_processing" ? (
+              <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "विश्लेषण जारी छ। यो प्रतिवेदन फोनमा सुरक्षित छ; एप फेरि खोल्दा पछिल्लो अवस्था स्वतः जाँचिनेछ।" : "Analysis is still running. This report is saved on this phone and will be checked again when you reopen the app."}</p>
             ) : reportResult.status === "ai_identified_unverified" ? (
               <>
                 <p className="mt-2 text-sm font-semibold text-emerald-800">{lang === "np" ? "AI को प्रारम्भिक पहिचान" : "AI preliminary identification"}: {reportResult.result?.identification}</p>
