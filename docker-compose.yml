@@ -47,6 +47,12 @@ services:
       SESSION_TTL: ${SESSION_TTL:-12h}
       APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN in .env}
       APP_VERSION: ${APP_VERSION:-1.0.0}
+      WLMS_LICENSE_ENFORCEMENT: ${WLMS_LICENSE_ENFORCEMENT:-false}
+      WLMS_DEPLOYMENT_LICENSE: ${WLMS_DEPLOYMENT_LICENSE:-}
+      WLMS_LICENSE_PUBLIC_KEY: ${WLMS_LICENSE_PUBLIC_KEY:-}
+      WLMS_REVOKED_LICENSE_IDS: ${WLMS_REVOKED_LICENSE_IDS:-}
+      WLMS_REVOKED_DEPLOYMENT_IDS: ${WLMS_REVOKED_DEPLOYMENT_IDS:-}
+      WLMS_SECURITY_ALERT_EMAIL: ${WLMS_SECURITY_ALERT_EMAIL:-}
       ALLOW_SELF_REGISTRATION: ${ALLOW_SELF_REGISTRATION:-false}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?Set BOOTSTRAP_ADMIN_EMAIL in .env}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Set BOOTSTRAP_ADMIN_PASSWORD in .env}
@@ -114,6 +120,50 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    networks:
+      - backend
+
+  # Optional asynchronous SpeciesNet CPU worker. It is isolated from public ingress
+  # and has no external network route; model artifacts must already exist in the mounted cache.
+  speciesnet-worker:
+    # Match the host model-cache owner when necessary; never run this worker as root.
+    user: "${SPECIESNET_UID:-10001}:${SPECIESNET_GID:-10001}"
+    profiles: ["speciesnet"]
+    build:
+      context: ./ai_pipeline/speciesnet
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=2g,mode=1777
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-nepal_wildlife}
+      PGUSER: ${POSTGRES_USER:-wildlife}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      MEDIA_ROOT: /data/media
+      KAGGLEHUB_CACHE: /model-cache
+      XDG_CACHE_HOME: /model-cache
+      TORCH_HOME: /model-cache/torch
+      SPECIESNET_MODEL: ${SPECIESNET_MODEL:-kaggle:google/speciesnet/pyTorch/v4.0.3a/1}
+      SPECIESNET_CLASSIFIER_SHA256: ${SPECIESNET_CLASSIFIER_SHA256:-d099632044e92a0446869e06e5eb282e24706d5266b4acf5b42f5f23e2b50ade}
+      SPECIESNET_DETECTOR_SHA256: ${SPECIESNET_DETECTOR_SHA256:-fe3e90e4b1955821ab7c1f88b446dc0c8cb25e109fdd1872916a55305294a5ef}
+      SPECIESNET_TAXONOMY_RELEASE: ${SPECIESNET_TAXONOMY_RELEASE:-20260609}
+      SPECIESNET_POLL_SECONDS: 5
+      SPECIESNET_MAX_ATTEMPTS: 3
+      SPECIESNET_TIMEOUT_SECONDS: 900
+    volumes:
+      - media_data:/data/media:ro
+      - ${SPECIESNET_CACHE_DIR:-./data/speciesnet-cache}:/model-cache:ro
+    depends_on:
+      db:
+        condition: service_healthy
     networks:
       - backend
 

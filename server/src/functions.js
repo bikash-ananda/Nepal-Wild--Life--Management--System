@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createRecord, getRecord, listRecords, updateRecord, canReadSite } from "./records.js";
 import { mediaIdFromUri } from "./media.js";
 import { enqueueSitePush } from "./notifications.js";
@@ -74,6 +75,9 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
   if (user && !["admin", "researcher", "reviewer", "field_officer", "field_worker", "community_reporter"].includes(user.role)) {
     throw Object.assign(new Error("Your account cannot submit field observations."), { statusCode: 403 });
   }
+  const reportToken = String(body.report_access_token || "");
+  if (isPublic && !/^[a-f0-9]{64}$/i.test(reportToken)) throw Object.assign(new Error("A secure report access token is required."), { statusCode: 400 });
+  const reportTokenHash = reportToken ? createHash("sha256").update(reportToken).digest("hex") : null;
   const photoUri = String(body.photo_uri || body.file_uri || "");
   const mediaId = mediaIdFromUri(photoUri);
   if (!mediaId) throw Object.assign(new Error("A valid uploaded photo is required."), { statusCode: 400 });
@@ -96,7 +100,78 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
     "SELECT id FROM app_records WHERE entity = 'WildlifeObservation' AND data->>'capture_id' = $1 LIMIT 1",
     [captureId]
   );
-  if (duplicate.rowCount) return { observation: { id: duplicate.rows[0].id }, duplicate: true };
+  if (duplicate.rowCount) {
+    const observationId = String(duplicate.rows[0].id);
+    let existingJob = await pool.query(
+      "SELECT status, result, model_version, updated_at, report_token_hash FROM wildlife_ai_jobs WHERE capture_id = $1",
+      [captureId]
+    );
+
+    // Recover an interrupted first submission: an observation may have been saved
+    // before its verification sample or durable AI job was created.
+    if (!existingJob.rowCount) {
+      const savedObservation = await pool.query(
+        "SELECT data FROM app_records WHERE entity = 'WildlifeObservation' AND id = $1",
+        [observationId]
+      );
+      const observationData = savedObservation.rows[0]?.data || {};
+      const mediaIdForJob = String(observationData.media_asset_id || mediaIdFromUri(observationData.photos?.[0]) || mediaId || "");
+      if (!mediaIdForJob) throw Object.assign(new Error("The saved photo reference is missing; please submit the photo again."), { statusCode: 409 });
+
+      let savedSample = await pool.query(
+        "SELECT id FROM app_records WHERE entity = 'VerificationSample' AND data->>'capture_id' = $1 LIMIT 1",
+        [captureId]
+      );
+      let verificationSampleId = savedSample.rows[0]?.id;
+      if (!verificationSampleId) {
+        const recoveredSample = await createRecord(pool, "VerificationSample", {
+          capture_id: captureId,
+          observation_id: observationId,
+          image_uri: observationData.photos?.[0] || photoUri,
+          image_url: "/api/media/" + mediaIdForJob,
+          audio_uri: observationData.audio_uri || null,
+          species_name: "Unverified",
+          status: "pending",
+          source: "recovered_capture",
+          captured_at: observationData.observed_at || new Date().toISOString(),
+          site_id: observationData.site_id || "",
+          site_name: observationData.site_name || "",
+          latitude: observationData.latitude ?? null,
+          longitude: observationData.longitude ?? null,
+          visibility: observationData.visibility || "reviewer_only",
+        }, null);
+        verificationSampleId = recoveredSample.id;
+      }
+      await pool.query(
+        "INSERT INTO wildlife_ai_jobs (capture_id, observation_id, verification_sample_id, media_asset_id, report_token_hash) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (capture_id) DO NOTHING",
+        [captureId, observationId, String(verificationSampleId), mediaIdForJob, reportTokenHash]
+      );
+      existingJob = await pool.query(
+        "SELECT status, result, model_version, updated_at, report_token_hash FROM wildlife_ai_jobs WHERE capture_id = $1",
+        [captureId]
+      );
+    }
+
+    if (isPublic) {
+      const stored = String(existingJob.rows[0]?.report_token_hash || "");
+      const supplied = String(reportTokenHash || "");
+      const matches = stored.length === supplied.length && stored.length > 0 &&
+        timingSafeEqual(Buffer.from(stored, "hex"), Buffer.from(supplied, "hex"));
+      if (!matches) throw Object.assign(new Error("This report ID is already in use. Start a new capture to protect report privacy."), { statusCode: 409 });
+    }
+    const job = existingJob.rows[0];
+    return {
+      observation: { id: observationId },
+      duplicate: true,
+      photo_report: {
+        capture_id: captureId,
+        status: job.status,
+        result: job.result,
+        model_version: job.model_version,
+        updated_at: job.updated_at,
+      },
+    };
+  }
 
   let siteId = isPublic ? "" : String(body.site_id || "");
   if (user && !["admin", "researcher"].includes(user.role)) {
@@ -174,6 +249,12 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
     visibility,
   }, user?.id || null);
 
+  const aiJob = await pool.query(
+    "INSERT INTO wildlife_ai_jobs (capture_id, observation_id, verification_sample_id, media_asset_id, report_token_hash) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (capture_id) DO NOTHING RETURNING id, status",
+    [captureId, String(observation.id), String(verification.id), mediaId, reportTokenHash]
+  );
+  const photoReport = { capture_id: captureId, status: aiJob.rows[0]?.status || "queued", message: "Photo received. AI analysis is queued; identification remains unverified until expert review." };
+
   let agentTaskSync = { created: false, status: "not_configured" };
   if (typeof hooks.onCaptureCreated === "function") {
     try {
@@ -188,6 +269,7 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
     classifier_source: "human_review_pending",
     escalated: false,
     verification_sample: verification,
+    photo_report: photoReport,
     agent_task_sync: agentTaskSync,
     duplicate: false,
   };
@@ -299,6 +381,11 @@ async function handleVerification(pool, body, user, hooks = {}) {
       status: "verified", verified: true, verified_by: user.id,
       verified_at: reviewedAt, verified_label: label, bounding_boxes: boundingBoxes,
     }, user.id);
+    const aiJob = await pool.query("SELECT id FROM wildlife_ai_jobs WHERE verification_sample_id = $1", [sampleId]);
+    if (aiJob.rowCount) {
+      await pool.query("INSERT INTO wildlife_ai_reviews (job_id, reviewer_id, decision, verified_label, notes) VALUES ($1, $2, $3, $4, $5)", [aiJob.rows[0].id, user.id, action === "confirmLabel" ? "confirmed" : "corrected", label, String(body.review_notes || body.training_comment || "").slice(0, 2000)]);
+      await pool.query("UPDATE wildlife_ai_jobs SET status = $2, result = jsonb_build_object($3, $4::text, $5, true, $6, true, $7, $8, $9, $10::text), updated_at = now() WHERE id = $1", [aiJob.rows[0].id, "expert_verified", "identification", label, "verified", "final_identification", "review_status", "expert_verified", "reviewed_at", reviewedAt]);
+    }
     await updateRecord(pool, "WildlifeObservation", String(sample.observation_id), {
       verified: true, review_status: "verified", species_name: label,
     }, user.id).catch(() => null);
@@ -365,6 +452,19 @@ export async function handleFunction(pool, name, body, user, hooks = {}) {
 }
 
 export function registerFunctionRoutes(app, pool, requireAuth, checkOrigin, hooks = {}) {
+  app.get("/api/public/photo-reports/:captureId", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const captureId = String(request.params.captureId || "");
+    const token = String(request.headers["x-wlms-report-token"] || "");
+    if (!captureId || captureId.length > 180 || !/^[a-f0-9]{64}$/i.test(token)) return reply.code(404).send({ error: "Photo report not found." });
+    const found = await pool.query("SELECT status, result, model_version, updated_at, report_token_hash FROM wildlife_ai_jobs WHERE capture_id = $1", [captureId]);
+    if (!found.rowCount) return reply.code(404).send({ error: "Photo report not found." });
+    const stored = String(found.rows[0].report_token_hash || "");
+    const supplied = createHash("sha256").update(token).digest("hex");
+    const valid = stored.length === supplied.length && stored.length > 0 && timingSafeEqual(Buffer.from(stored, "hex"), Buffer.from(supplied, "hex"));
+    if (!valid) return reply.code(404).send({ error: "Photo report not found." });
+    const row = found.rows[0];
+    return { report: { status: row.status, result: row.result, model_version: row.model_version, updated_at: row.updated_at, verified: row.status === "expert_verified" } };
+  });
   app.post("/api/functions/:name", async (request, reply) => {
     const name = String(request.params.name);
     if (name !== "publicCapture") {

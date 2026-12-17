@@ -1,3 +1,2 @@
-# Isolated SpeciesNet evaluation dependency
-# Pin to the output schema currently handled by wildlife_ai.speciesnet_adapter.
 speciesnet==4.0.3
+psycopg[binary]==3.2.6

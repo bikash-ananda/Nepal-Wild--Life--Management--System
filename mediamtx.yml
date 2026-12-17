@@ -28,9 +28,7 @@ webrtcLocalUDPAddress: :8189
 # port over TCP as a fallback for networks that block UDP.
 webrtcLocalTCPAddress: :8189
 webrtcAdditionalHosts:
-  - 169.58.25.131
   - bikasheng.com.np
-  - 2a02:c207:2364:8298::1
 
 paths: {}
 pathDefaults:

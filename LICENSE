@@ -1,0 +1,57 @@
+PROPRIETARY SOFTWARE LICENSE
+WLMS — Nepal Wildlife Management System
+
+Copyright (c) 2026 Bikash Bhattarai. All rights reserved.
+
+1. OWNERSHIP
+Except for third-party components and materials expressly identified as belonging to
+others, the WLMS source code, original documentation, application design, database
+schemas, workflows, and project-specific materials in this repository are proprietary
+works owned by the copyright holder identified above.
+
+2. NO PUBLIC LICENSE
+No permission, license, or other right is granted to any person by the publication,
+availability, inspection, download, or possession of this repository or any copy of
+its contents. Access to a private repository is access for the purposes expressly
+authorized by its owner; it is not a license to use the software.
+
+3. RESTRICTED ACTIVITIES
+Unless the copyright holder has first given express written permission, you may not:
+- use, run, deploy, host, or make the software available to another person;
+- copy, reproduce, publish, distribute, sublicense, sell, rent, or commercially exploit it;
+- modify, adapt, translate, merge, or create derivative works from it;
+- extract or reuse project-specific source code, designs, schemas, workflows, or documentation;
+- provide repository access or disclose its contents to an unauthorized person.
+
+4. LIMITED REVIEW ACCESS
+A person invited to review or contribute to this repository may access only the material
+and perform only the activities expressly authorized in writing by the owner. Review
+access does not authorize production use, redistribution, commercial use, or onward
+sharing.
+
+5. THIRD-PARTY MATERIAL
+This notice does not replace or override licenses for third-party software, models,
+datasets, fonts, images, or other materials. Those components remain governed by
+their respective owners' terms and licenses. See the relevant dependency notices and
+upstream project documentation before using or distributing any such component.
+No ownership of third-party material is claimed here.
+
+6. CONTRIBUTIONS
+Contributions from other people are accepted only under a separate written contributor
+agreement or other written terms approved by the copyright holder. A pull request,
+commit, or repository invitation alone does not transfer ownership or grant broad
+reuse rights. Contributors retain rights they have not expressly assigned or licensed.
+
+7. PERMISSION REQUESTS
+Requests for evaluation, research, deployment, integration, redistribution, or
+commercial licensing must be submitted to the copyright holder and approved in writing
+before the relevant use begins.
+
+8. DISCLAIMER
+To the maximum extent permitted by applicable law, the software is provided "AS IS",
+without warranties or conditions of any kind. Nothing in this notice limits rights
+that cannot lawfully be excluded under applicable law.
+
+Unauthorized use may infringe copyright or other applicable rights and may result in
+legal action. This notice is intended to state the owner's licensing position; it is
+not a substitute for advice from a qualified lawyer in the relevant jurisdiction.

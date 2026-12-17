@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/use-toast";
-import { createOfflineReportId, enqueueOfflineReport, saveCaptureDraft, deleteOfflineReport, getOfflineReport, getOfflineReports, updateOfflineReport, syncOfflineReports, requestOfflineReportSync, requestOfflineStoragePersistence } from "@/lib/offlinePublicReports";
+import { createOfflineReportId, createReportAccessToken, enqueueOfflineReport, saveCaptureDraft, deleteOfflineReport, getOfflineReport, getOfflineReports, updateOfflineReport, syncOfflineReports, requestOfflineReportSync, requestOfflineStoragePersistence, isTerminalPhotoReportStatus } from "@/lib/offlinePublicReports";
 
 const labels = {
   en: {
@@ -42,11 +42,25 @@ export default function PublicCapture() {
   const [notes, setNotes] = useState("");
   const [pendingPhoto, setPendingPhoto] = useState(null);
   const [audioNote, setAudioNote] = useState(null);
+  const [reportResult, setReportResult] = useState(null);
+  const [reportPoll, setReportPoll] = useState(null);
 
   useEffect(() => {
     requestOfflineStoragePersistence().catch(() => {});
-    const sync = () => {
-      syncOfflineReports().catch(() => {});
+    const sync = async () => {
+      await syncOfflineReports().catch(() => null);
+      const reports = await getOfflineReports().catch(() => []);
+      const latest = reports
+        .filter((item) => item.kind === "capture" && item.status === "synced" &&
+          item.payload?.report_access_token && Date.now() - Date.parse(item.created_at) < 7 * 24 * 60 * 60 * 1000)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+      if (latest) {
+        const savedReport = latest.server_report || null;
+        setReportResult(savedReport || { status: "queued" });
+        if (!savedReport || !isTerminalPhotoReportStatus(savedReport.status)) {
+          setReportPoll({ captureId: latest.id, token: latest.payload.report_access_token });
+        }
+      }
       requestOfflineReportSync().catch(() => {});
     };
     sync();
@@ -101,6 +115,44 @@ export default function PublicCapture() {
     }).catch(() => {});
     return () => { if (restoredUrl) URL.revokeObjectURL(restoredUrl); };
   }, []);
+
+  useEffect(() => {
+    if (!reportPoll?.captureId || !reportPoll?.token) return;
+    let stopped = false;
+    let timer = null;
+    let attempts = 0;
+    const poll = async () => {
+      if (stopped) return;
+      attempts += 1;
+      try {
+        const reportPath = "/api/public/photo-reports/" + encodeURIComponent(reportPoll.captureId);
+        const response = await fetch(reportPath, {
+          credentials: "omit",
+          headers: { "x-wlms-report-token": reportPoll.token },
+        });
+        if (response.ok) {
+          const body = await response.json();
+          if (body?.report) {
+            setReportResult(body.report);
+            await updateOfflineReport(reportPoll.captureId, { server_report: body.report }).catch(() => {});
+            if (isTerminalPhotoReportStatus(body.report.status)) {
+              setReportPoll(null);
+              return;
+            }
+          }
+        }
+      } catch { /* Retry while offline or while inference is running. */ }
+      if (!stopped) {
+        const delay = Math.min(30000, 3000 * (2 ** Math.min(Math.max(attempts - 1, 0), 3)));
+        timer = window.setTimeout(poll, delay);
+      }
+    };
+    poll();
+    return () => {
+      stopped = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [reportPoll?.captureId, reportPoll?.token]);
 
   const localizeGpsError = (message) => {
     if (lang !== "np") return message;
@@ -171,6 +223,10 @@ export default function PublicCapture() {
     if (!consent || !consentAt) return;
     const capturedAt = new Date().toISOString();
     const captureId = createOfflineReportId();
+    let reportAccessToken;
+    try { reportAccessToken = createReportAccessToken(); }
+    catch (error) { toast({ title: lang === "np" ? "सुरक्षित रिपोर्ट तयार भएन" : "Secure report could not be prepared", description: error.message, variant: "destructive" }); return; }
+    setReportResult(null);
     setPendingPhoto(photoDataUrl);
     const fixAge = coords?.timestamp ? Date.now() - Number(coords.timestamp) : Infinity;
     const freshFix = coords && fixAge >= 0 && fixAge <= 30000 ? { ...coords } : null;
@@ -183,6 +239,7 @@ export default function PublicCapture() {
       consent: true,
       consent_at: consentAt,
       consent_text_version: "wlms-public-capture-v1",
+      report_access_token: reportAccessToken,
     };
     setCaptureMetadata({ capture_id: captureId, captured_at: capturedAt, coords: freshFix });
     try {
@@ -245,6 +302,7 @@ export default function PublicCapture() {
         notes,
         captured_at: captureMetadata?.captured_at || new Date().toISOString(),
         audio_consent: Boolean(audioNote),
+        report_access_token: existingDraft?.payload?.report_access_token || createReportAccessToken(),
       };
       if (existingDraft) {
         await updateOfflineReport(captureId, { kind: "capture", payload, photo_blob: blob, audio_blob: audioNote, status: "pending", lock_until: null, last_error: "" });
@@ -254,7 +312,14 @@ export default function PublicCapture() {
       await syncOfflineReports();
       const saved = await getOfflineReport(captureId);
       if (saved?.status === "failed") throw new Error(saved.last_error || "The server rejected this report. Please review the details and try again.");
-      if (saved?.status !== "synced") requestOfflineReportSync().catch(() => {});
+      if (saved?.status !== "synced") {
+        requestOfflineReportSync().catch(() => {});
+        setReportResult({ status: "waiting_for_upload" });
+      } else {
+        setReportResult({ status: "queued" });
+        const reportToken = saved?.payload?.report_access_token || payload.report_access_token;
+        setReportPoll({ captureId, token: reportToken });
+      }
       setPendingPhoto(null);
       setCaptureMetadata(null);
       setAudioNote(null);
@@ -386,6 +451,31 @@ export default function PublicCapture() {
         )}
 
         {pendingPhoto && <p className="mb-3 text-center text-[11px] leading-5 text-slate-500">{t.backgroundSyncNote}</p>}
+        {reportResult && (
+          <section aria-live="polite" className="mb-4 rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
+            <h2 className="text-sm font-bold text-slate-900">{lang === "np" ? "तपाईंको फोटो प्रतिवेदन" : "Your photo report"}</h2>
+            {reportResult.status === "waiting_for_upload" ? (
+              <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "रिपोर्ट फोनमा सुरक्षित छ। इन्टरनेट जडान भएपछि सर्भरमा पठाइनेछ।" : "The report is saved on this phone and will upload when internet is available."}</p>
+            ) : ["queued", "running"].includes(reportResult.status) ? (
+              <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "तस्बिर प्राप्त भयो। AI विश्लेषण हुँदैछ।" : "Photo received. AI analysis is running."}</p>
+            ) : reportResult.status === "still_processing" ? (
+              <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "विश्लेषण जारी छ। यो प्रतिवेदन फोनमा सुरक्षित छ; एप फेरि खोल्दा पछिल्लो अवस्था स्वतः जाँचिनेछ।" : "Analysis is still running. This report is saved on this phone and will be checked again when you reopen the app."}</p>
+            ) : reportResult.status === "ai_identified_unverified" ? (
+              <>
+                <p className="mt-2 text-sm font-semibold text-emerald-800">{lang === "np" ? "AI को प्रारम्भिक पहिचान" : "AI preliminary identification"}: {reportResult.result?.identification}</p>
+                <p className="mt-1 text-xs text-slate-600">{lang === "np" ? "विश्वास स्कोर: " + (reportResult.result?.confidence_percent ?? "—") + "%. यो विशेषज्ञबाट प्रमाणित भएको होइन।" : "Model score: " + (reportResult.result?.confidence_percent ?? "—") + "%. This is not expert-certified."}</p>
+              </>
+            ) : reportResult.status === "expert_verified" ? (
+              <p className="mt-2 text-sm font-semibold text-emerald-800">{lang === "np" ? "विशेषज्ञबाट प्रमाणित" : "Expert verified"}: {reportResult.result?.identification}</p>
+            ) : (
+              <>
+                <p className="mt-2 text-sm font-semibold text-amber-800">{lang === "np" ? "विशेषज्ञ प्रमाणीकरण आवश्यक" : "Expert verification required"}</p>
+                <p className="mt-1 text-xs text-slate-600">{lang === "np" ? "AI ले प्रजाति निश्चित गर्न सकेन। विशेषज्ञको निर्णय नआएसम्म यसलाई अन्तिम पहिचान मानिँदैन।" : "The AI could not confidently identify a species. This is not a final identification until an expert reviews it."}</p>
+              </>
+            )}
+            {reportResult.model_version && <p className="mt-2 text-[10px] text-slate-400">SpeciesNet {reportResult.model_version}</p>}
+          </section>
+        )}
         <p className="text-[11px] text-slate-400 text-center flex items-center justify-center gap-1">
           <MapPin className="w-3 h-3" />
           {t.privacy}

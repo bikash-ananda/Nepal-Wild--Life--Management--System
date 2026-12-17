@@ -8,6 +8,7 @@ on:
       - main
       - integration/wlms-unified-alerts-agent
       - feat/research-knowledge-centre
+      - docs/photo-ai-mesh-architecture
   workflow_dispatch:
 
 permissions:
@@ -56,9 +57,30 @@ jobs:
       - name: Run backend tests
         run: npm test --prefix server
 
+  speciesnet-policy:
+    name: SpeciesNet confidence policy tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install lightweight worker database driver
+        run: python -m pip install "psycopg[binary]==3.2.6"
+      - name: Run SpeciesNet policy and worker contract tests (no model download)
+        run: python -m unittest discover -s ai_pipeline/speciesnet -p "test_*.py"
+      - name: Run dependency-free AI resource policy tests
+        run: python -m unittest discover -s tests -p "test_ai_resource_policy.py" -v
+      - name: Run wildlife AI adapter and consensus tests
+        run: python -m unittest discover -s tests -p "test_wildlife_ai.py" -v
+      - name: Run model registry provenance tests
+        run: python -m unittest discover -s tests -p "test_model_registry.py" -v
+
   deploy:
     name: Deploy WLMS to Azure VM
-    needs: [frontend, backend]
+    needs: [frontend, backend, speciesnet-policy]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
@@ -77,6 +99,7 @@ jobs:
         env:
           DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.WLMS_DEPLOY_USER }}
+          DEPLOY_HOST_KEY_ALIAS: ${{ secrets.WLMS_DEPLOY_HOST_KEY_ALIAS }}
         run: |
           test -n "$DEPLOY_HOST"
           test -n "$DEPLOY_USER"
@@ -85,5 +108,5 @@ jobs:
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile=~/.ssh/known_hosts \
-            -o HostKeyAlias=20.200.175.72 \
+            -o HostKeyAlias="${DEPLOY_HOST_KEY_ALIAS:-$DEPLOY_HOST}" \
             "$DEPLOY_USER@$DEPLOY_HOST"

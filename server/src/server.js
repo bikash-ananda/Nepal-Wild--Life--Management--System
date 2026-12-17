@@ -25,6 +25,7 @@ import { createObserverPool, createDbaControlPool } from "./dba-observer.js";
 import { createWlmsAgentAdapters } from "./wlms-agent-adapters.js";
 import { createSecurityAuditAgent } from "./security-audit-agent.js";
 import { decideDurableApproval, listDurableApprovals } from "./dba-approval-store.js";
+import { deploymentAuthorizationGuard, loadDeploymentAuthorization, safeAuthorizationSummary } from "./deployment-authorization.js";
 
 const production = process.env.NODE_ENV === "production";
 const jwtSecret = process.env.JWT_SECRET || (!production ? "local-development-secret-change-before-deploy" : "");
@@ -42,7 +43,7 @@ if (production && (!process.env.MEDIAMTX_API_USER || String(process.env.MEDIAMTX
 }
 
 const app = Fastify({
-  logger: { level: process.env.LOG_LEVEL || (production ? "info" : "debug"), redact: ["req.headers.cookie", "req.headers.authorization", "req.headers.x-camera-webhook-token", "req.body.password", "req.body.connection.password", "req.body.token"] },
+  logger: { level: process.env.LOG_LEVEL || (production ? "info" : "debug"), redact: ["req.headers.cookie", "req.headers.authorization", "req.headers.x-camera-webhook-token", "req.headers.x-wlms-report-token", "req.body.report_access_token", "req.body.password", "req.body.connection.password", "req.body.token"] },
   trustProxy: true,
   bodyLimit: 2 * 1024 * 1024,
 });
@@ -81,13 +82,31 @@ app.setErrorHandler((error, request, reply) => {
   return reply.code(status).send({ error: status === 500 ? "The server could not complete this request." : error.message });
 });
 
-app.get("/api/health", async (_request, reply) => {
+async function recordDeploymentSecurityEvent(authorization, request = null) {
+  if (!authorization?.enforcement || ["active", "not_enforced"].includes(authorization.status)) return;
+  const eventType = "deployment_authorization_" + String(authorization.status).replace(/[^a-z_]/g, "");
+  const severity = authorization.status === "grace" ? "medium" : "high";
+  const bucket = Math.floor(Date.now() / 900000);
+  const eventKey = eventType + ":" + (authorization.claims?.deployment_id || "unknown") + ":" + bucket;
+  const metadata = { reason: authorization.reason || null, request_method: request ? String(request.method || "").slice(0, 12) : null, request_path: request ? String(request.url || "").split("?")[0].slice(0, 180) : null };
+  const result = await pool.query("INSERT INTO deployment_security_events (event_key,event_type,severity,deployment_id,metadata) VALUES ($1,$2,$3,$4,$5::jsonb) ON CONFLICT (event_key) DO UPDATE SET occurrence_count=deployment_security_events.occurrence_count+1,last_seen_at=now(),metadata=EXCLUDED.metadata RETURNING id,occurrence_count", [eventKey,eventType,severity,authorization.claims?.deployment_id || null,JSON.stringify(metadata)]);
+  if (result.rows[0]?.occurrence_count !== 1 || !process.env.SMTP_HOST || !process.env.WLMS_SECURITY_ALERT_EMAIL) return;
+  const recipient = String(process.env.WLMS_SECURITY_ALERT_EMAIL).trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return;
+  const transport = nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587), secure: process.env.SMTP_SECURE === "true", auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD || "" } : undefined });
   try {
-    await pool.query("SELECT 1");
-    return { status: "ok", database: "ready", version: process.env.APP_VERSION || "1.0.0" };
-  } catch {
-    return reply.code(503).send({ status: "degraded", database: "unavailable" });
-  }
+    await transport.sendMail({ from: sender, to: recipient, subject: "WLMS deployment authorization alert: " + authorization.status, text: "A WLMS deployment authorization event was recorded. Status: " + authorization.status + ". Deployment: " + (authorization.claims?.deployment_id || "unknown") + ". Reason: " + (authorization.reason || "not supplied") + ". Time UTC: " + new Date().toISOString() + ". This is a signal, not proof of infringement." });
+  } catch (error) {
+    app.log.warn({ code: error.code || "mail_delivery_failed" }, "WLMS owner security alert could not be delivered");
+  } finally { transport.close(); }
+}
+
+app.addHook("preHandler", deploymentAuthorizationGuard(() => loadDeploymentAuthorization(), recordDeploymentSecurityEvent));
+
+app.get("/api/health", async (_request, reply) => {
+  const authorization = loadDeploymentAuthorization();
+  try { await pool.query("SELECT 1"); return { status: authorization.enforcement && authorization.status !== "active" ? "degraded" : "ok", database: "ready", authorization: { enforcement: authorization.enforcement, status: authorization.status }, version: process.env.APP_VERSION || "1.0.0" }; }
+  catch { return reply.code(503).send({ status: "degraded", database: "unavailable" }); }
 });
 
 
@@ -127,6 +146,11 @@ app.post("/api/admin/agent-tasks/:id/execute",{preHandler:requireAuth},async(req
 });
 
 
+app.get("/api/admin/security/deployment", { preHandler: requireAuth }, async (request, reply) => {
+  if (request.user.role !== "admin") return reply.code(403).send({ error: "Administrator access required." });
+  const events = await pool.query("SELECT id,event_type,severity,deployment_id,metadata,occurrence_count,first_seen_at,last_seen_at FROM deployment_security_events ORDER BY last_seen_at DESC LIMIT 50");
+  return { authorization: safeAuthorizationSummary(loadDeploymentAuthorization()), events: events.rows };
+});
 app.get("/api/admin/database/approvals",{preHandler:requireAuth},async(request,reply)=>{
   if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
   if(!dbaControlPool)return reply.code(503).send({error:"Dedicated DBA approval-control credentials are not configured."});
@@ -145,6 +169,7 @@ app.post("/api/admin/database/approvals/:id/decision",{preHandler:requireAuth},a
 });
 
 await migrate();
+await recordDeploymentSecurityEvent(loadDeploymentAuthorization());
 await pool.query("UPDATE notification_deliveries SET status = 'queued' WHERE status = 'sending'");
 await seedAdmin(app, pool);
 registerAuthRoutes(app, pool);
