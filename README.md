@@ -1,5 +1,8 @@
 # Nepal Wildlife Management System
 
+> **Proprietary project — All rights reserved.** This repository is private. Access does not grant permission to copy, deploy, modify, redistribute, or commercially use WLMS. Written authorization from the project owner is required. See [LICENSE](./LICENSE) and [CONTRIBUTING.md](./CONTRIBUTING.md). Third-party components remain subject to their own licenses.
+
+
 Self-hosted field-research platform for wildlife observations and human–wildlife conflict, beginning with monkey crop-raiding in Pokhara Metropolitan City, Ward 21. The browser app uses a local REST API, PostgreSQL, private file storage, and a camera media relay. The field workflow supports personal mobile cameras, GPS, offline capture, and a separate connection profile for every farm camera.
 
 ## Install on desktop, Android, and iPhone
