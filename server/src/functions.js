@@ -390,9 +390,9 @@ export async function handleFunction(pool, name, body, user, hooks = {}) {
 }
 
 export function registerFunctionRoutes(app, pool, requireAuth, checkOrigin, hooks = {}) {
-  app.get("/api/public/photo-reports/:captureId", async (request, reply) => {
+  app.get("/api/public/photo-reports/:captureId", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (request, reply) => {
     const captureId = String(request.params.captureId || "");
-    const token = String(request.query?.token || "");
+    const token = String(request.headers["x-wlms-report-token"] || "");
     if (!captureId || captureId.length > 180 || !/^[a-f0-9]{64}$/i.test(token)) return reply.code(404).send({ error: "Photo report not found." });
     const found = await pool.query("SELECT status, result, model_version, updated_at, report_token_hash FROM wildlife_ai_jobs WHERE capture_id = $1", [captureId]);
     if (!found.rowCount) return reply.code(404).send({ error: "Photo report not found." });
