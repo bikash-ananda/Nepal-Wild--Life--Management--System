@@ -100,7 +100,16 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
     "SELECT id FROM app_records WHERE entity = 'WildlifeObservation' AND data->>'capture_id' = $1 LIMIT 1",
     [captureId]
   );
-  if (duplicate.rowCount) return { observation: { id: duplicate.rows[0].id }, duplicate: true };
+  if (duplicate.rowCount) {
+    const existingJob = await pool.query("SELECT status, result, model_version, updated_at, report_token_hash FROM wildlife_ai_jobs WHERE capture_id = $1", [captureId]);
+    if (isPublic && existingJob.rowCount) {
+      const stored = String(existingJob.rows[0].report_token_hash || "");
+      const supplied = String(reportTokenHash || "");
+      const matches = stored.length === supplied.length && stored.length > 0 && timingSafeEqual(Buffer.from(stored, "hex"), Buffer.from(supplied, "hex"));
+      if (!matches) throw Object.assign(new Error("This report ID is already in use. Start a new capture to protect report privacy."), { statusCode: 409 });
+    }
+    return { observation: { id: duplicate.rows[0].id }, duplicate: true, photo_report: existingJob.rowCount ? { capture_id: captureId, status: existingJob.rows[0].status, result: existingJob.rows[0].result, model_version: existingJob.rows[0].model_version, updated_at: existingJob.rows[0].updated_at } : { capture_id: captureId, status: "expert_review_required" } };
+  }
 
   let siteId = isPublic ? "" : String(body.site_id || "");
   if (user && !["admin", "researcher"].includes(user.role)) {
