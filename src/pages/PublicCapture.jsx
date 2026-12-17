@@ -57,7 +57,7 @@ export default function PublicCapture() {
       if (latest) {
         const savedReport = latest.server_report || null;
         setReportResult(savedReport || { status: "queued" });
-        if (!savedReport || !["ai_identified_unverified", "expert_review_required", "expert_verified", "failed"].includes(savedReport.status)) {
+        if (!savedReport || !["expert_verified", "failed"].includes(savedReport.status)) {
           setReportPoll({ captureId: latest.id, token: latest.payload.report_access_token });
         }
       }
@@ -121,7 +121,7 @@ export default function PublicCapture() {
     let stopped = false;
     let timer = null;
     let attempts = 0;
-    const terminalStatuses = ["ai_identified_unverified", "expert_review_required", "expert_verified", "failed"];
+    const terminalStatuses = ["expert_verified", "failed"];
     const poll = async () => {
       if (stopped) return;
       attempts += 1;
@@ -145,7 +145,7 @@ export default function PublicCapture() {
       } catch { /* Retry while offline or while inference is running. */ }
       if (!stopped && attempts < 120) timer = window.setTimeout(poll, 3000);
       else if (!stopped) {
-        setReportResult((current) => current && terminalStatuses.includes(current.status) ? current : { status: "still_processing" });
+        setReportResult((current) => current && !["queued", "running", "waiting_for_upload"].includes(current.status) ? current : { status: "still_processing" });
         setReportPoll(null);
       }
     };
