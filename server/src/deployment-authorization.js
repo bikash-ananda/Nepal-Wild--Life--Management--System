@@ -2,6 +2,8 @@ import { createPublicKey, verify } from "node:crypto";
 
 const SAFE_GRACE_ROUTES = new Set([
   "GET /api/health",
+  "POST /api/auth/login",
+  "GET /api/admin/security/deployment",
   "POST /api/public/uploads",
   "POST /api/functions/publicCapture",
 ]);
@@ -50,11 +52,22 @@ export function verifyDeploymentEntitlement({ token, publicKeyPem, now = Date.no
 export function loadDeploymentAuthorization(env = process.env, now = Date.now()) {
   const enforcement = String(env.WLMS_LICENSE_ENFORCEMENT || "false").toLowerCase() === "true";
   if (!enforcement) return { enforcement: false, status: "not_enforced", claims: null, reason: null };
+  const publicKeyValue = String(env.WLMS_LICENSE_PUBLIC_KEY || "");
+  const publicKeyPem = publicKeyValue.includes("-----BEGIN")
+    ? publicKeyValue.replace(/\\n/g, "\n")
+    : Buffer.from(publicKeyValue, "base64").toString("utf8");
   const verified = verifyDeploymentEntitlement({
     token: env.WLMS_DEPLOYMENT_LICENSE,
-    publicKeyPem: env.WLMS_LICENSE_PUBLIC_KEY,
+    publicKeyPem,
     now,
   });
+  if (verified.claims) {
+    const revokedLicenses = new Set(String(env.WLMS_REVOKED_LICENSE_IDS || "").split(",").map((value) => value.trim()).filter(Boolean));
+    const revokedDeployments = new Set(String(env.WLMS_REVOKED_DEPLOYMENT_IDS || "").split(",").map((value) => value.trim()).filter(Boolean));
+    if (revokedLicenses.has(verified.claims.license_id) || revokedDeployments.has(verified.claims.deployment_id)) {
+      return { enforcement: true, status: "revoked", claims: verified.claims, reason: "owner_revoked_entitlement" };
+    }
+  }
   return { enforcement: true, ...verified };
 }
 
@@ -69,8 +82,11 @@ export function isGraceAllowedRequest(request) {
 export function deploymentAuthorizationGuard(getAuthorization, onDenied = async () => {}) {
   return async function requireDeploymentAuthorization(request, reply) {
     const authorization = getAuthorization();
-    if (!authorization.enforcement || authorization.status === "active") return;
-    if (authorization.status === "grace" && isGraceAllowedRequest(request)) return;
+    if (!authorization.enforcement) return;
+    if (isGraceAllowedRequest(request)) return;
+    if (authorization.status === "active" && authorization.claims?.capabilities?.includes("api:official")) return;
+    if (authorization.status === "grace" && isGraceAllowedRequest(request) &&
+        authorization.claims?.capabilities?.some((capability) => ["reports:submit", "reports:read"].includes(capability))) return;
     await onDenied(authorization, request).catch(() => {});
     return reply.code(503).send({
       error: "This WLMS deployment is not currently authorized for this service operation.",
