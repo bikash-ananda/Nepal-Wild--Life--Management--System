@@ -167,6 +167,9 @@ async function postJson(path, payload) {
 }
 
 async function sendCapture(record) {
+  const reportToken = record.payload?.report_access_token || createReportAccessToken();
+  const reportPayload = { ...record.payload, report_access_token: reportToken };
+  await updateOfflineReport(record.id, { payload: reportPayload });
   let photoUri = record.photo_uri;
   if (!photoUri) {
     if (!(record.photo_blob instanceof Blob)) throw new Error("The saved photo is missing. Please capture it again.");
@@ -208,7 +211,7 @@ async function sendCapture(record) {
     await updateOfflineReport(record.id, { audio_uri: audioUri });
   }
   return postJson("/api/functions/publicCapture", {
-    ...record.payload,
+    ...reportPayload,
     photo_uri: photoUri,
     audio_uri: audioUri || undefined,
     capture_id: record.id,
