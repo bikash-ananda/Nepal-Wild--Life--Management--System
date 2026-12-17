@@ -144,7 +144,10 @@ export default function PublicCapture() {
         }
       } catch { /* Retry while offline or while inference is running. */ }
       if (!stopped && attempts < 120) timer = window.setTimeout(poll, 3000);
-      else if (!stopped) setReportResult((current) => current && terminalStatuses.includes(current.status) ? current : { status: "still_processing" });
+      else if (!stopped) {
+        setReportResult((current) => current && terminalStatuses.includes(current.status) ? current : { status: "still_processing" });
+        setReportPoll(null);
+      }
     };
     poll();
     return () => {
