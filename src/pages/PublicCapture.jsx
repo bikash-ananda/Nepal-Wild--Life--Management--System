@@ -57,7 +57,7 @@ export default function PublicCapture() {
       if (latest) {
         const savedReport = latest.server_report || null;
         setReportResult(savedReport || { status: "queued" });
-        if (!savedReport || !["expert_verified", "failed"].includes(savedReport.status)) {
+        if (!savedReport || !["ai_identified_unverified", "expert_review_required", "expert_verified", "failed"].includes(savedReport.status)) {
           setReportPoll({ captureId: latest.id, token: latest.payload.report_access_token });
         }
       }
@@ -121,7 +121,7 @@ export default function PublicCapture() {
     let stopped = false;
     let timer = null;
     let attempts = 0;
-    const terminalStatuses = ["expert_verified", "failed"];
+    const terminalStatuses = ["ai_identified_unverified", "expert_review_required", "expert_verified", "failed"];
     const poll = async () => {
       if (stopped) return;
       attempts += 1;
