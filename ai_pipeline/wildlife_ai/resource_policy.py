@@ -39,8 +39,8 @@ class ModelProfile:
     def __post_init__(self) -> None:
         if not self.model_id or not self.model_id.strip():
             raise ValueError("model_id is required")
-        if isinstance(self.measured_peak_bytes, bool) or self.measured_peak_bytes <= 0:
-            raise ValueError("measured_peak_bytes must be positive")
+        if isinstance(self.measured_peak_bytes, bool) or not isinstance(self.measured_peak_bytes, int) or self.measured_peak_bytes <= 0:
+            raise ValueError("measured_peak_bytes must be a positive integer byte count")
         if not 1.0 <= self.safety_multiplier <= 4.0:
             raise ValueError("safety_multiplier must be between 1 and 4")
         if self.max_parallel_inferences != 1:
