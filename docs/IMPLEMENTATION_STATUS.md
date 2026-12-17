@@ -94,7 +94,7 @@ This section supersedes older branch/deployment assumptions above where they con
 
 ### Safety boundary
 
-No PRs were merged and no production database, media, DNS, camera, Caddy, or device configuration was changed as part of this GitHub audit. GitHub-side deployment code and documentation changes must still pass the updated workflow and the live Azure host preflight before deployment can be considered complete.
+PR #6 was merged as a documentation-only architecture plan. No production database, media, DNS, camera, Caddy, or device configuration was changed as part of this GitHub work. The Azure deployment helper, workflow, and documentation are committed, but must still pass CI and the live Azure host preflight before deployment can be considered complete.
 
 
 ### Latest GitHub Actions observation
