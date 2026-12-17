@@ -119,6 +119,16 @@ def run_speciesnet(image_path: Path) -> dict[str, Any]:
             raise RuntimeError("speciesnet_output_invalid")
         return predictions[0]
 
+def owns_active_lease(current: dict[str, Any] | None, job: dict[str, Any]) -> bool:
+    """Reject late workers after their lease expires or another attempt takes ownership."""
+    return bool(
+        current
+        and current.get("status") == "running"
+        and current.get("attempt_count") == job.get("attempt_count")
+        and current.get("lease_valid") is True
+    )
+
+
 def complete_job(conn, job: dict[str, Any], prediction: dict[str, Any]):
     model_version = str(prediction.get("model_version") or "unknown")[:120]
     result = evaluate_prediction(prediction)
@@ -132,15 +142,18 @@ def complete_job(conn, job: dict[str, Any], prediction: dict[str, Any]):
         "verified": False, "final_identification": False,
     })
     with conn.transaction():
-        current = conn.execute("SELECT status FROM wildlife_ai_jobs WHERE id = %s FOR UPDATE",
-                               (job["id"],)).fetchone()
-        if not current or current["status"] == "expert_verified":
+        current = conn.execute(
+            """SELECT status, attempt_count, locked_until > now() AS lease_valid
+               FROM wildlife_ai_jobs WHERE id = %s FOR UPDATE""",
+            (job["id"],),
+        ).fetchone()
+        if not owns_active_lease(current, job):
             return
         conn.execute(
             """UPDATE wildlife_ai_jobs SET status = %s, result = %s::jsonb,
                model_version = %s, locked_until = NULL, last_error_code = NULL, updated_at = now()
-               WHERE id = %s AND status <> 'expert_verified'""",
-            (result["status"], json.dumps(result), model_version, job["id"]),
+               WHERE id = %s AND status = 'running' AND attempt_count = %s""",
+            (result["status"], json.dumps(result), model_version, job["id"], job["attempt_count"]),
         )
         ai_fields = {
             "ai_prediction": result.get("identification"),
@@ -161,6 +174,13 @@ def complete_job(conn, job: dict[str, Any], prediction: dict[str, Any]):
 
 def fail_job(conn, job: dict[str, Any], code: str):
     with conn.transaction():
+        current = conn.execute(
+            """SELECT status, attempt_count, locked_until > now() AS lease_valid
+               FROM wildlife_ai_jobs WHERE id = %s FOR UPDATE""",
+            (job["id"],),
+        ).fetchone()
+        if not owns_active_lease(current, job):
+            return
         if job["attempt_count"] >= MAX_ATTEMPTS:
             result = {
                 "status": "expert_review_required", "identification": None,
@@ -171,16 +191,16 @@ def fail_job(conn, job: dict[str, Any], code: str):
             conn.execute(
                 """UPDATE wildlife_ai_jobs SET status = 'expert_review_required',
                    result = %s::jsonb, locked_until = NULL, last_error_code = %s, updated_at = now()
-                   WHERE id = %s AND status <> 'expert_verified'""",
-                (json.dumps(result), code, job["id"]),
+                   WHERE id = %s AND status = 'running' AND attempt_count = %s""",
+                (json.dumps(result), code, job["id"], job["attempt_count"]),
             )
         else:
             conn.execute(
                 """UPDATE wildlife_ai_jobs SET status = 'queued',
                    available_at = now() + interval '30 seconds', locked_until = NULL,
                    last_error_code = %s, updated_at = now()
-                   WHERE id = %s AND status <> 'expert_verified'""",
-                (code, job["id"]),
+                   WHERE id = %s AND status = 'running' AND attempt_count = %s""",
+                (code, job["id"], job["attempt_count"]),
             )
 
 def main():
