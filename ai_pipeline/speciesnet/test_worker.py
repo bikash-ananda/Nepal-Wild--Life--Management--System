@@ -3,7 +3,7 @@ import unittest
 from contextlib import nullcontext
 from pathlib import Path
 
-from worker import MAX_ATTEMPTS, build_speciesnet_command, recover_exhausted_jobs
+from worker import MAX_ATTEMPTS, build_speciesnet_command, owns_active_lease, recover_exhausted_jobs
 
 
 class SpeciesNetWorkerCommandTests(unittest.TestCase):
@@ -65,6 +65,21 @@ class SpeciesNetWorkerRecoveryTests(unittest.TestCase):
             fields = json.loads(params[0])
             self.assertEqual(fields["ai_status"], "expert_review_required")
             self.assertTrue(fields["ai_requires_expert_review"])
+
+    def test_expired_or_superseded_worker_cannot_complete_a_job(self):
+        job = {"attempt_count": 2}
+        self.assertTrue(owns_active_lease({
+            "status": "running", "attempt_count": 2, "lease_valid": True,
+        }, job))
+        self.assertFalse(owns_active_lease({
+            "status": "running", "attempt_count": 2, "lease_valid": False,
+        }, job))
+        self.assertFalse(owns_active_lease({
+            "status": "running", "attempt_count": 3, "lease_valid": True,
+        }, job))
+        self.assertFalse(owns_active_lease({
+            "status": "expert_review_required", "attempt_count": 2, "lease_valid": True,
+        }, job))
 
     def test_no_expired_exhausted_jobs_requires_no_record_updates(self):
         conn = FakeConnection([])
