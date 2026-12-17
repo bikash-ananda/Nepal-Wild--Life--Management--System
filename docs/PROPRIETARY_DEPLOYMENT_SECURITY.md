@@ -1,6 +1,6 @@
 # WLMS Proprietary Source and Deployment Authorization
 
-**Status:** Design specification; enforcement is not active until implemented, tested, and explicitly enabled by the project owner.
+**Status:** Signed-entitlement verification, API enforcement hooks, revocation configuration, audit events, owner email alerts, and an offline issuer have been added to the review branch. Enforcement remains opt-in and is not active on production.
 **Scope:** Repository access, official WLMS deployments, installation authorization, security alerts, evidence preservation, and license enforcement.
 
 ## 1. Ownership and licensing boundary
@@ -114,3 +114,64 @@ No automated system can reliably detect every offline copy, modified fork, or in
 - This does not grant WLMS ownership of third-party models, datasets, or dependencies.
 - This does not automatically establish that a suspicious event is a legal violation.
 - This does not authorize destructive remote actions or collection of unnecessary personal data.
+
+## 10. Implemented code in the review branch
+
+The following code has been added on the WLMS review branch. It is not yet merged or deployed:
+
+- `server/src/deployment-authorization.js`: Ed25519 signature verification, product/audience checks, expiry, bounded grace, owner revocation checks, and request gating.
+- `server/scripts/generate-wlms-license-keys.mjs`: creates an Ed25519 key pair. The private key is written with restrictive permissions and must remain on an owner-controlled offline machine.
+- `server/scripts/issue-wlms-license.mjs`: issues a signed, time-limited WLMS deployment entitlement using the offline private key.
+- `server/schema.sql`: stores deduplicated deployment authorization security events.
+- `server/src/server.js`: gates API requests when enforcement is enabled, records authorization failures, sends an owner email alert when SMTP and the owner alert address are configured, and exposes an admin-only audit view at `GET /api/admin/security/deployment`.
+- `docker-compose.yml` and `.env.example`: expose the configuration variables without storing license secrets in Git.
+
+The public health endpoint reveals only whether enforcement is enabled and its broad status. Owner-only diagnostics require an authenticated administrator. Security event records omit request query strings, tokens, farmer data, exact GPS, and media.
+
+### Request policy
+
+- A valid, unexpired entitlement with the `api:official` capability authorizes the official API.
+- During the signed grace window, only public photo upload, public photo capture, and private photo-report retrieval are allowed, and the entitlement must include the report capabilities.
+- The health endpoint, administrator login, and authenticated administrator security-status endpoint remain available for diagnostics.
+- Owner revocation is performed by adding a license ID or deployment ID to `WLMS_REVOKED_LICENSE_IDS` or `WLMS_REVOKED_DEPLOYMENT_IDS`, then restarting the API with the updated environment.
+- Invalid, missing, expired-beyond-grace, revoked, or wrong-scope entitlements are denied for protected service operations.
+
+### Owner key and entitlement preparation
+
+Run key generation on a trusted owner-controlled computer, not on the production server:
+
+```sh
+mkdir -p /secure/wlms-license-keys
+chmod 700 /secure/wlms-license-keys
+node server/scripts/generate-wlms-license-keys.mjs /secure/wlms-license-keys
+```
+
+Keep `wlms-license-private.pem` offline. Never upload it to GitHub, copy it to the API host, put it in an APK/container, or send it in chat. Transfer only the public key and the signed entitlement through the approved secret-management process.
+
+Issue an entitlement locally (the deployment ID is an owner-chosen label, not a server address or username):
+
+```sh
+node server/scripts/issue-wlms-license.mjs \\
+  --private-key /secure/wlms-license-keys/wlms-license-private.pem \\
+  --deployment-id wlms-official-production-01 \\
+  --days 90 --grace-hours 24 > /secure/wlms-license-keys/deployment.license
+```
+
+Configure the official API environment through the server's protected secret mechanism:
+
+- `WLMS_LICENSE_ENFORCEMENT=true`
+- `WLMS_DEPLOYMENT_LICENSE`: complete signed token from the offline issuer
+- `WLMS_LICENSE_PUBLIC_KEY`: base64-encoded PEM public key
+- `WLMS_SECURITY_ALERT_EMAIL`: owner-controlled alert mailbox
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`: existing SMTP delivery settings
+
+Do not paste the token, key, or production environment values into GitHub issues, pull requests, logs, or chat. Keep enforcement false until the signed entitlement has been installed and the staging acceptance tests pass. Production activation requires a separate explicit owner approval.
+
+### Current limitations
+
+- The authorization is verified locally by the official API; there is not yet a separate always-online central licensing server or live external deployment registry.
+- Revocation list changes take effect after the API receives the updated environment (normally by a controlled restart).
+- Owner email alerts are sent only when SMTP and the owner mailbox are configured. Events remain in PostgreSQL if delivery is unavailable.
+- Key rotation currently requires a coordinated public-key/token replacement; overlapping multi-key rotation is not yet implemented.
+- The implementation does not detect every independently hosted or offline copy and does not prove infringement.
+- The offline issuer and verifier require automated CI tests and a staging smoke test before production activation.
