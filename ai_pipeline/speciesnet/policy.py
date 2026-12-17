@@ -155,7 +155,7 @@ def evaluate_prediction(prediction: dict[str, Any]) -> dict[str, Any]:
     detections = prediction.get("detections") or []
     processed_detections = [
         item for item in detections
-        if isinstance(item, dict) and isinstance(item.get("processed_classification"), dict)
+        if isinstance(item, dict) and str(item.get("category")) == "1" and isinstance(item.get("processed_classification"), dict)
     ]
     evaluated = [
         _evaluate_classification(
