@@ -26,13 +26,11 @@ Requirements: Node.js 24 LTS and PostgreSQL 16 or newer.
 
 The first API start creates the schema and bootstraps one administrator if the database has no users. Use a unique password of at least 12 characters. In development, the API allows Vite on localhost; production origins come from `APP_ORIGIN`.
 
-## Current production server (electronics)
+## Production deployment
 
-The active WLMS production host is the Azure VM `electronics` (Ubuntu 24.04.5 LTS), deployed at `/opt/wlms` from the `main` branch. The public web domain is [https://bikasheng.com.np](https://bikasheng.com.np), currently resolving to `20.200.175.72`. The host runs Caddy on ports 80/443 and Docker Compose project `wlms`; the web and API are bound to localhost ports 18080 and 13000, PostgreSQL 16 is private on the Compose network, and MediaMTX handles camera media. These are last-reported values; consult the live host before operational changes.
+WLMS is deployed on a privately administered Linux server using Docker Compose, PostgreSQL, a web reverse proxy, and a camera media relay. Infrastructure access details, host identifiers, network bindings, deployment paths, and operational inventories are intentionally not published in this repository. Authorized operators should use the private operations record and verify the live host before making changes.
 
-**Current host inventory and read-only verification commands:** [docs/PRODUCTION_SERVER_ELECTRONICS.md](docs/PRODUCTION_SERVER_ELECTRONICS.md).
-
-The older Contabo deployment guide is historical and does not describe the active `electronics` host. Do not use its old DNS target or deployment path for current WLMS operations. Mail DNS is separate and must not be changed during WLMS web deployment.
+The older Contabo deployment guide is historical and does not describe the active installation. Mail and DNS services outside WLMS must not be changed during WLMS web deployment.
 
 ## Pilot behavior and current limits
 
