@@ -1,0 +1,78 @@
+# Azure production deployment
+
+This is the deployment contract for the current WLMS Azure VM. It replaces the old Contabo auto-deploy instructions for the active host. It intentionally does not manage DNS, host Caddy, mail services, MediaMTX, cameras, or unrelated projects.
+
+## What GitHub Actions does
+
+On a push to `main`, after frontend, backend, and Python wildlife-AI tests pass, the workflow:
+
+1. Connects to the configured Azure VM using the pinned `WLMS_DEPLOY_KNOWN_HOSTS` file and strict host-key checking.
+2. Installs the reviewed `infra/deploy/azure-wlms-deploy.sh` as a root-owned helper.
+3. Runs the helper for the exact GitHub commit SHA.
+4. Requires the remote helper to print exactly `DEPLOYED_SHA=<requested SHA>`; otherwise the workflow fails.
+
+A successful SSH login alone is not a successful deployment.
+
+## Expected Azure host layout
+
+The helper is deliberately tied to the last operator-verified host layout:
+
+- Repository checkout: `/opt/wlms`, branch `main`.
+- Compose files: `/opt/wlms/docker-compose.yml`, plus operator-managed `compose.azure.yml` and `mediamtx.azure.yml`.
+- Compose project: `wlms`; required services: `db`, `api`, and `web`.
+- Host-local API health route: `http://127.0.0.1:13000/api/health`.
+- Host-local web route: `http://127.0.0.1:18080/`.
+- Host Caddy route: `https://bikasheng.com.np/api/health`.
+
+The two Azure override files are expected to remain untracked and are preserved. The helper refuses to deploy if any other tracked or untracked local change is present. It also refuses if the checkout is not on `main`, the origin is not this repository, the requested SHA is not the current `origin/main` head, the update is not a fast-forward, or required services are not already running.
+
+If the live host no longer matches this layout, stop and update this runbook and helper only after a fresh read-only server inspection. Do not adapt the script by guessing.
+
+## Data and service safety
+
+- Before changing application code, the helper creates a compressed PostgreSQL dump inside `/var/backups/wlms/deploy`, validates it with `gzip -t`, and keeps the three newest deployment dumps.
+- It does not copy media files or camera footage; those are not modified by this deployment.
+- It rebuilds/recreates only `api` and `web` using `--no-deps`. It does not recreate PostgreSQL, MediaMTX, Caddy, camera monitor, or camera publisher services.
+- It checks the local API, local web frontend, and the public domain through local Caddy routing.
+- It does not automatically roll back after a failed application update. The database dump is retained and the workflow fails, so an operator can inspect the failure and choose a safe recovery. Do not blindly reset Git or restore a database while the cause is unknown.
+
+## GitHub Actions secrets
+
+The production environment requires these repository/environment secrets:
+
+- `WLMS_DEPLOY_HOST`: Azure VM public SSH host.
+- `WLMS_DEPLOY_USER`: SSH login user.
+- `WLMS_DEPLOY_SSH_KEY`: private deployment key; never commit it.
+- `WLMS_DEPLOY_KNOWN_HOSTS`: verified `known_hosts` line(s) for the exact SSH host. Obtain fingerprints from the Azure VM through a trusted channel; never use `ssh-keyscan` output as the sole trust source.
+
+The SSH account must be able to run the root-owned deployment helper non-interactively with `sudo -n`. The helper is installed root:root with mode 0700. Review the SSH account's sudo policy and restrict it to the deployment helper where the host's sudo configuration permits. Do not grant broad passwordless root access solely for convenience.
+
+## First-run preflight
+
+Before enabling the workflow on a host, an authorized operator must confirm:
+
+- [ ] `/opt/wlms` is the correct active checkout and `main` tracks the intended repository.
+- [ ] The Azure Compose override files exist and contain no committed secrets.
+- [ ] `docker compose -p wlms -f /opt/wlms/docker-compose.yml -f /opt/wlms/compose.azure.yml config --quiet` succeeds.
+- [ ] The `db`, `api`, and `web` services are already running.
+- [ ] Ports 13000 and 18080 are bound locally as documented.
+- [ ] Host Caddy serves `bikasheng.com.np` and the API health route returns `status: ok`.
+- [ ] The SSH host key is independently verified and stored in `WLMS_DEPLOY_KNOWN_HOSTS`.
+- [ ] The deployment user can execute the helper with `sudo -n`.
+- [ ] A manual PostgreSQL restore has been tested separately; a dump file existing is not proof of restore readiness.
+
+If any preflight item fails, do not enable automatic deployment. The workflow is designed to fail closed rather than report a false success.
+
+## Manual read-only diagnostics
+
+```bash
+git -C /opt/wlms status --short --branch
+git -C /opt/wlms rev-parse HEAD
+git -C /opt/wlms remote get-url origin
+docker compose -p wlms -f /opt/wlms/docker-compose.yml -f /opt/wlms/compose.azure.yml ps
+curl -fsS http://127.0.0.1:13000/api/health
+curl -fsSI http://127.0.0.1:18080/
+curl -kfsS --resolve bikasheng.com.np:443:127.0.0.1 https://bikasheng.com.np/api/health
+```
+
+Never publish `.env`, private keys, camera credentials, database dumps, farmer contact details, exact farm coordinates, or private media in GitHub issues or logs.
