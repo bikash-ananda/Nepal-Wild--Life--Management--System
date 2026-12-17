@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createRecord, getRecord, listRecords, updateRecord, canReadSite } from "./records.js";
 import { mediaIdFromUri } from "./media.js";
 import { enqueueSitePush } from "./notifications.js";
@@ -74,6 +75,9 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
   if (user && !["admin", "researcher", "reviewer", "field_officer", "field_worker", "community_reporter"].includes(user.role)) {
     throw Object.assign(new Error("Your account cannot submit field observations."), { statusCode: 403 });
   }
+  const reportToken = String(body.report_access_token || "");
+  if (isPublic && !/^[a-f0-9]{64}$/i.test(reportToken)) throw Object.assign(new Error("A secure report access token is required."), { statusCode: 400 });
+  const reportTokenHash = reportToken ? createHash("sha256").update(reportToken).digest("hex") : null;
   const photoUri = String(body.photo_uri || body.file_uri || "");
   const mediaId = mediaIdFromUri(photoUri);
   if (!mediaId) throw Object.assign(new Error("A valid uploaded photo is required."), { statusCode: 400 });
