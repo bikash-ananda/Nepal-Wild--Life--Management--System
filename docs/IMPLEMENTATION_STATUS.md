@@ -1,7 +1,7 @@
-# WAMS Implementation Status
+# WLMS Implementation Status
 
-**Updated:** 2026-11-19
-**Checkout:** `p2p-control` (local changes are not committed)
+**Updated:** 2026-12-17
+**Checkout:** GitHub `main` (this document describes repository evidence; live production state is not inferred)
 
 This note records verified implementation boundaries for the master development directive. It is not a production-readiness sign-off.
 
@@ -58,3 +58,40 @@ This note records verified implementation boundaries for the master development 
 3. Implement only consented notification channels with provider-specific configuration, delivery records, duplicate suppression, cooldowns, and explicit cost notices.
 4. Add reviewed species sources and editorial controls before publishing conservation facts.
 5. Complete role/site authorization tests, database-backed API tests, Android device checks, and off-site backup/restore acceptance.
+
+
+## GitHub and deployment audit — 2026-12-17
+
+This section supersedes older branch/deployment assumptions above where they conflict.
+
+### Verified repository state
+
+- Default branch is `main`; repository visibility is private.
+- The repository currently has multiple long-lived feature branches and eight open pull requests plus four open issues. The product's intended integration target remains `main`; do not merge or delete branches solely to reduce their count.
+- The previous GitHub Actions deploy job reported success after opening an SSH session only. It did not run a remote deployment command, rebuild services, check the public domain, or verify the deployed commit. That success was connectivity-only and must not be represented as a completed deployment.
+- The current workflow has been changed to run on `main` pushes and PRs targeting `main`, add dependency-light wildlife-AI contract tests, install a root-owned Azure deployment helper, run it for the exact pushed SHA, and require an exact deployed-SHA response.
+- The Azure helper targets the last operator-verified layout documented in the private operational context: `/opt/wlms`, Compose project `wlms`, operator-managed Azure override files, local API port 13000, local web port 18080, and host Caddy. It refuses unexpected local edits, non-fast-forward updates, missing services, or a mismatched remote SHA.
+- Before application code changes, the helper creates and validates a compressed PostgreSQL dump; it rebuilds only `api` and `web`, then checks API, web, and the domain through local Caddy routing. It does not recreate PostgreSQL, MediaMTX, Caddy, or camera services and does not copy media.
+- Deployment is only verified when the workflow reports the exact `DEPLOYED_SHA` and all health checks pass. A green SSH-only run from an earlier workflow is not deployment evidence.
+
+### PR review disposition
+
+- PR #31 changes 42 files and mixes architecture documentation with workflow, public capture, model policy, server, and database changes. It is not a documentation-only change and must not be merged wholesale.
+- PR #21 changes 109 files across DBA, SOS/mesh, voice calling, Android, database, and UI. It is broad and was not mergeable at the audit time. Split and independently validate its capabilities before integration.
+- PRs #12, #8, #17, #7, and #6 each add useful but incomplete foundations. Their descriptions explicitly leave firmware compatibility, provider delivery, model validation, or live integration pending. Do not mark those capabilities production-ready merely by merging their scaffolds.
+- PR #1 is an isolated camera firmware experiment and must remain separate until real RTSP DESCRIBE/SETUP/PLAY and media relay acceptance succeeds.
+- Previously merged public reporting, research centre, PWA, and agent orchestration work remains part of `main`.
+
+### Remaining validation gaps
+
+- The repository-wide TypeScript check is still documented as failing with project/dependency errors; it is not yet a required CI gate.
+- Current backend tests run without a PostgreSQL service by default. DBA integration and restore testing still require a dedicated PostgreSQL-backed validation job and an actual restore drill.
+- SpeciesNet remains an evaluation scaffold, not a connected production classifier. The existing SPARROW service is general animal detection, not validated monkey species recognition.
+- The AI Call/WhatsApp providers are not connected; no external calls or messages should be claimed as delivered.
+- No Android Wi-Fi Direct bridge or multi-hop mesh implementation has been verified on `main`.
+- ESP32 PR #12 is an API/UI foundation only; firmware compatibility and physical device acceptance remain outstanding.
+- Species administration/provenance review, complete Nepali translation coverage, off-host restore testing, and Android offline field acceptance remain outstanding.
+
+### Safety boundary
+
+No PRs were merged and no production database, media, DNS, camera, Caddy, or device configuration was changed as part of this GitHub audit. GitHub-side deployment code and documentation changes must still pass the updated workflow and the live Azure host preflight before deployment can be considered complete.
