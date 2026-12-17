@@ -577,3 +577,42 @@ SELECT
   )::bigint AS invalid_coordinate_records
 FROM coordinates
 GROUP BY entity;
+
+ 
+-- Durable WLMS photo-report inference queue. AI predictions remain unverified
+-- until an authorized human reviewer records a decision.
+CREATE TABLE IF NOT EXISTS wildlife_ai_jobs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  capture_id text NOT NULL UNIQUE,
+  observation_id text NOT NULL,
+  verification_sample_id text NOT NULL,
+  media_asset_id uuid NOT NULL REFERENCES media_assets(id) ON DELETE RESTRICT,
+  report_token_hash text,
+  status text NOT NULL DEFAULT 'queued'
+    CHECK (status IN ('queued','running','ai_identified_unverified','expert_review_required','expert_verified','failed')),
+  result jsonb NOT NULL DEFAULT '{}'::jsonb,
+  model_version text,
+  attempt_count smallint NOT NULL DEFAULT 0 CHECK (attempt_count BETWEEN 0 AND 5),
+  available_at timestamptz NOT NULL DEFAULT now(),
+  locked_until timestamptz,
+  last_error_code text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS wildlife_ai_jobs_queue_idx
+  ON wildlife_ai_jobs (status, available_at, created_at)
+  WHERE status IN ('queued','running');
+CREATE INDEX IF NOT EXISTS wildlife_ai_jobs_observation_idx
+  ON wildlife_ai_jobs (observation_id);
+
+CREATE TABLE IF NOT EXISTS wildlife_ai_reviews (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  job_id uuid NOT NULL REFERENCES wildlife_ai_jobs(id) ON DELETE RESTRICT,
+  reviewer_id uuid NOT NULL REFERENCES app_users(id) ON DELETE RESTRICT,
+  decision text NOT NULL CHECK (decision IN ('confirmed','corrected','rejected')),
+  verified_label text NOT NULL,
+  notes text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS wildlife_ai_reviews_job_idx
+  ON wildlife_ai_reviews (job_id, created_at);

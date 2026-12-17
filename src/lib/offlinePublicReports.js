@@ -10,6 +10,51 @@ export async function requestOfflineStoragePersistence() {
   return false;
 }
 
+export function createReportAccessToken() {
+  if (!globalThis.crypto?.getRandomValues) throw new Error("Secure report access is unavailable in this browser.");
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+}
+export const SYNCED_RECEIPT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+const TERMINAL_PHOTO_REPORT_STATUSES = new Set([
+  "ai_identified_unverified",
+  "expert_review_required",
+  "expert_verified",
+  "failed",
+]);
+
+export function isTerminalPhotoReportStatus(status) {
+  return TERMINAL_PHOTO_REPORT_STATUSES.has(String(status || ""));
+}
+
+export function isExpiredSyncedReport(record, now = Date.now(), retentionMs = SYNCED_RECEIPT_RETENTION_MS) {
+  if (record?.status !== "synced") return false;
+  const createdAt = Date.parse(record.created_at || "");
+  return Number.isFinite(createdAt) && createdAt <= now - retentionMs;
+}
+
+export function minimizeSyncedCaptureRecord(record) {
+  if (!record || record.kind !== "capture") return record;
+  const reportToken = record.payload?.report_access_token;
+  return {
+    id: String(record.id),
+    kind: "capture",
+    status: "synced",
+    attempts: Number(record.attempts || 0),
+    created_at: record.created_at,
+    updated_at: new Date().toISOString(),
+    payload: reportToken ? { report_access_token: reportToken } : {},
+    photo_blob: null,
+    audio_blob: null,
+    consent_at: null,
+    consent_text_version: null,
+    last_error: "",
+    ...(record.server_report ? { server_report: record.server_report } : {}),
+  };
+}
+
 export function createOfflineReportId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
@@ -101,6 +146,21 @@ export async function getOfflineReports() {
   return withStore("readonly", (store) => store.getAll());
 }
 
+export async function pruneSyncedOfflineReports({ now = Date.now(), retentionMs = SYNCED_RECEIPT_RETENTION_MS } = {}) {
+  const records = await getOfflineReports();
+  const expiredIds = records.filter((record) => isExpiredSyncedReport(record, now, retentionMs)).map((record) => record.id);
+  if (!expiredIds.length) return 0;
+  await withStore("readwrite", (store) => {
+    for (const id of expiredIds) store.delete(String(id));
+  });
+  return expiredIds.length;
+}
+
+async function replaceOfflineReport(record) {
+  if (!record?.id) return null;
+  return withStore("readwrite", (store) => store.put(record));
+}
+
 export async function getOfflineReport(id) {
   return withStore("readonly", (store) => store.get(String(id)));
 }
@@ -161,6 +221,9 @@ async function postJson(path, payload) {
 }
 
 async function sendCapture(record) {
+  const reportToken = record.payload?.report_access_token || createReportAccessToken();
+  const reportPayload = { ...record.payload, report_access_token: reportToken };
+  await updateOfflineReport(record.id, { payload: reportPayload });
   let photoUri = record.photo_uri;
   if (!photoUri) {
     if (!(record.photo_blob instanceof Blob)) throw new Error("The saved photo is missing. Please capture it again.");
@@ -202,10 +265,11 @@ async function sendCapture(record) {
     await updateOfflineReport(record.id, { audio_uri: audioUri });
   }
   return postJson("/api/functions/publicCapture", {
-    ...record.payload,
+    ...reportPayload,
     photo_uri: photoUri,
     audio_uri: audioUri || undefined,
     capture_id: record.id,
+    report_access_token: reportToken,
     consent: true,
   });
 }
@@ -226,6 +290,7 @@ export async function retryFailedOfflineReports() {
 }
 
 export async function syncOfflineReports({ onProgress } = {}) {
+  await pruneSyncedOfflineReports();
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     return { synced: 0, pending: (await getOfflineReports()).filter((item) => item.status !== "synced").length };
   }
@@ -239,7 +304,12 @@ export async function syncOfflineReports({ onProgress } = {}) {
     try {
       if (record.kind === "capture") await sendCapture(record);
       else await sendDamage(record);
-      await updateOfflineReport(record.id, { status: "synced", photo_blob: null, audio_blob: null, lock_until: null, last_error: "" });
+      if (record.kind === "capture") {
+        const accepted = await getOfflineReport(record.id);
+        await replaceOfflineReport(minimizeSyncedCaptureRecord(accepted || { ...record, status: "synced" }));
+      } else {
+        await updateOfflineReport(record.id, { status: "synced", photo_blob: null, audio_blob: null, lock_until: null, last_error: "" });
+      }
       synced += 1;
       onProgress?.({ id: record.id, status: "synced" });
     } catch (error) {
