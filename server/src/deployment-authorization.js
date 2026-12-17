@@ -89,8 +89,9 @@ export function deploymentAuthorizationGuard(getAuthorization, onDenied = async 
     const requestKey = String(request.method || "GET").toUpperCase() + " " + String(request.url || "").split("?")[0];
     if (OWNER_DIAGNOSTIC_ROUTES.has(requestKey)) return;
     if (authorization.status === "active" && authorization.claims?.capabilities?.includes("api:official")) return;
+    const graceCapability = String(request.method || "GET").toUpperCase() === "GET" ? "reports:read" : "reports:submit";
     if (authorization.status === "grace" && isGraceAllowedRequest(request) &&
-        authorization.claims?.capabilities?.some((capability) => ["reports:submit", "reports:read"].includes(capability))) return;
+        authorization.claims?.capabilities?.includes(graceCapability)) return;
     await onDenied(authorization, request).catch(() => {});
     return reply.code(503).send({
       error: "This WLMS deployment is not currently authorized for this service operation.",
