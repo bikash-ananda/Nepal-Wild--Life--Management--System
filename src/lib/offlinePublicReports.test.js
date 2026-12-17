@@ -4,6 +4,7 @@ import {
   SYNCED_RECEIPT_RETENTION_MS,
   isExpiredSyncedReport,
   minimizeSyncedCaptureRecord,
+  isTerminalPhotoReportStatus,
 } from "./offlinePublicReports.js";
 
 test("only synced reports expire after the receipt retention window", () => {
@@ -57,4 +58,13 @@ test("synced capture keeps only the report token and report result, not field de
 test("non-capture records are not rewritten by the capture minimizer", () => {
   const record = { id: "damage-1", kind: "damage", status: "synced", payload: { notes: "keep" } };
   assert.equal(minimizeSyncedCaptureRecord(record), record);
+});
+
+test("AI report polling stops for every completed analysis or review state", () => {
+  for (const status of ["ai_identified_unverified", "expert_review_required", "expert_verified", "failed"]) {
+    assert.equal(isTerminalPhotoReportStatus(status), true, `${status} should be terminal`);
+  }
+  for (const status of ["queued", "running", "still_processing", "waiting_for_upload", ""]) {
+    assert.equal(isTerminalPhotoReportStatus(status), false, `${status} should remain pollable`);
+  }
 });
