@@ -56,7 +56,7 @@ def build_speciesnet_command(image_path: Path, output_path: Path) -> list[str]:
         "python", "-m", "speciesnet.scripts.run_model",
         "--filepaths", str(image_path), "--predictions_json", str(output_path),
         "--model", MODEL, "--country", "NPL", "--batch_size", "1",
-        "--run_mode", "multi_thread",
+        "--run_mode", "multi_thread", "--bypass_prompts", "--noprogress_bars",
     ]
 
 
