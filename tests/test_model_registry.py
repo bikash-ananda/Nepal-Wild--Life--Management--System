@@ -26,6 +26,7 @@ class ModelRegistryTests(unittest.TestCase):
         self.assertFalse(result["eligible"])
         self.assertIn("weights_license_not_approved", result["reasons"])
         self.assertIn("resource_benchmark_missing", result["reasons"])
+        self.assertIn("runtime_not_enabled_by_owner", result["reasons"])
 
     def test_unknown_model_and_modality_are_rejected(self):
         with self.assertRaises(KeyError):
