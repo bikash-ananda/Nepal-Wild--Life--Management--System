@@ -10,6 +10,12 @@ export async function requestOfflineStoragePersistence() {
   return false;
 }
 
+export function createReportAccessToken() {
+  if (!globalThis.crypto?.getRandomValues) throw new Error("Secure report access is unavailable in this browser.");
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+}
 export function createOfflineReportId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
@@ -206,6 +212,7 @@ async function sendCapture(record) {
     photo_uri: photoUri,
     audio_uri: audioUri || undefined,
     capture_id: record.id,
+    report_access_token: record.payload?.report_access_token,
     consent: true,
   });
 }
