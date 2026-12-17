@@ -50,17 +50,22 @@ def media_path(conn, media_id: str) -> Path:
         raise RuntimeError("media_file_missing")
     return path
 
+def build_speciesnet_command(image_path: Path, output_path: Path) -> list[str]:
+    """Build the documented SpeciesNet 4.0.3 full-ensemble CLI invocation."""
+    return [
+        "python", "-m", "speciesnet.scripts.run_model",
+        "--filepaths", str(image_path), "--predictions_json", str(output_path),
+        "--model", MODEL, "--country", "NPL", "--batch_size", "1",
+        "--run_mode", "multi_thread", "--noprogress_bars",
+    ]
+
+
 def run_speciesnet(image_path: Path) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="wlms-speciesnet-") as tmp:
         output = Path(tmp) / "predictions.json"
         env = os.environ.copy()
         env.update({"CUDA_VISIBLE_DEVICES": "", "OMP_NUM_THREADS": "2", "MKL_NUM_THREADS": "2"})
-        command = [
-            "python", "-m", "speciesnet.scripts.run_model",
-            "--filepaths", str(image_path), "--predictions_json", str(output),
-            "--model", MODEL, "--country", "NPL", "--batch_size", "1",
-            "--run_mode", "multi_thread", "--noprogress_bars",
-        ]
+        command = build_speciesnet_command(image_path, output)
         completed = subprocess.run(command, check=False, capture_output=True, text=True,
                                    timeout=TIMEOUT_SECONDS, env=env)
         if completed.returncode != 0 or not output.is_file():
