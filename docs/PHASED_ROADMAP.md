@@ -2,7 +2,7 @@
 
 **Pilot focus:** Human–monkey agricultural conflict in Pokhara Metropolitan City, Ward 21
 
-**Deployment target:** Contabo VPS at 169.58.25.131
+**Deployment target:** the currently approved WLMS production environment; private connection details are not stored in this repository.
 
 **Product direction:** Mobile-first field reporting and research workflow
 **Camera streaming:** Per-camera route setup and authenticated live-view relay are implemented; event-triggered image ingestion remains a later phase.
