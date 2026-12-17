@@ -292,7 +292,12 @@ export async function syncOfflineReports({ onProgress } = {}) {
     try {
       if (record.kind === "capture") await sendCapture(record);
       else await sendDamage(record);
-      if (record.kind === "capture") {\n        const accepted = await getOfflineReport(record.id);\n        await replaceOfflineReport(minimizeSyncedCaptureRecord(accepted || { ...record, status: "synced" }));\n      } else {\n        await updateOfflineReport(record.id, { status: "synced", photo_blob: null, audio_blob: null, lock_until: null, last_error: "" });\n      }
+      if (record.kind === "capture") {
+        const accepted = await getOfflineReport(record.id);
+        await replaceOfflineReport(minimizeSyncedCaptureRecord(accepted || { ...record, status: "synced" }));
+      } else {
+        await updateOfflineReport(record.id, { status: "synced", photo_blob: null, audio_blob: null, lock_until: null, last_error: "" });
+      }
       synced += 1;
       onProgress?.({ id: record.id, status: "synced" });
     } catch (error) {
