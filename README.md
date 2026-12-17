@@ -30,7 +30,7 @@ The first API start creates the schema and bootstraps one administrator if the d
 
 WLMS is deployed on a privately administered Linux server using Docker Compose, PostgreSQL, a web reverse proxy, and a camera media relay. Infrastructure access details, host identifiers, network bindings, deployment paths, and operational inventories are intentionally not published in this repository. Authorized operators should use the private operations record and verify the live host before making changes.
 
-The older Contabo deployment guide is historical and does not describe the active installation. Mail and DNS services outside WLMS must not be changed during WLMS web deployment.
+The older Contabo deployment guide is historical and does not describe the active installation. Follow [the Azure deployment runbook](docs/AZURE_DEPLOYMENT_RUNBOOK.md) for the guarded main-branch deployment contract. Mail and DNS services outside WLMS must not be changed during WLMS web deployment.
 
 ## Pilot behavior and current limits
 
