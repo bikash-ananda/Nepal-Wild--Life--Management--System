@@ -56,9 +56,22 @@ jobs:
       - name: Run backend tests
         run: npm test --prefix server
 
+  speciesnet-policy:
+    name: SpeciesNet confidence policy tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run SpeciesNet policy tests (no model download)
+        run: python -m unittest discover -s ai_pipeline/speciesnet -p "test_*.py"
+
   deploy:
     name: Deploy WLMS to Azure VM
-    needs: [frontend, backend]
+    needs: [frontend, backend, speciesnet-policy]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
