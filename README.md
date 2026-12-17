@@ -26,11 +26,13 @@ Requirements: Node.js 24 LTS and PostgreSQL 16 or newer.
 
 The first API start creates the schema and bootstraps one administrator if the database has no users. Use a unique password of at least 12 characters. In development, the API allows Vite on localhost; production origins come from `APP_ORIGIN`.
 
-## Contabo deployment
+## Current production server (electronics)
 
-Docker Compose runs the web app, API, PostgreSQL, MediaMTX, and Caddy HTTPS proxy. Copy `.env.example` to `.env`, set unique secrets, and follow [docs/DEPLOY_CONTABO.md](docs/DEPLOY_CONTABO.md). Publish TCP 80/443, UDP 443, and UDP 8189 for browser WebRTC media. PostgreSQL, the API, and MediaMTX control API stay on private Docker networks.
+The active WLMS production host is the Azure VM `electronics` (Ubuntu 24.04.5 LTS), deployed at `/opt/wlms` from the `main` branch. The public web domain is [https://bikasheng.com.np](https://bikasheng.com.np), currently resolving to `20.200.175.72`. The host runs Caddy on ports 80/443 and Docker Compose project `wlms`; the web and API are bound to localhost ports 18080 and 13000, PostgreSQL 16 is private on the Compose network, and MediaMTX handles camera media. These are last-reported values; consult the live host before operational changes.
 
-The provided DNS records are `bikasheng.com.np A 169.58.25.131` and `AAAA 2a02:c207:2364:8298::1`. Caddy will request and renew HTTPS certificates after DNS resolves to the VPS and ports 80/443 are reachable. Open UDP 8189 for WebRTC media; see the deployment guide.
+**Current host inventory and read-only verification commands:** [docs/PRODUCTION_SERVER_ELECTRONICS.md](docs/PRODUCTION_SERVER_ELECTRONICS.md).
+
+The older Contabo deployment guide is historical and does not describe the active `electronics` host. Do not use its old DNS target or deployment path for current WLMS operations. Mail DNS is separate and must not be changed during WLMS web deployment.
 
 ## Pilot behavior and current limits
 
