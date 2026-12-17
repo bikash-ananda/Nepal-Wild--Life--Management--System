@@ -18,6 +18,17 @@ export function createReportAccessToken() {
 }
 export const SYNCED_RECEIPT_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
+const TERMINAL_PHOTO_REPORT_STATUSES = new Set([
+  "ai_identified_unverified",
+  "expert_review_required",
+  "expert_verified",
+  "failed",
+]);
+
+export function isTerminalPhotoReportStatus(status) {
+  return TERMINAL_PHOTO_REPORT_STATUSES.has(String(status || ""));
+}
+
 export function isExpiredSyncedReport(record, now = Date.now(), retentionMs = SYNCED_RECEIPT_RETENTION_MS) {
   if (record?.status !== "synced") return false;
   const createdAt = Date.parse(record.created_at || "");
