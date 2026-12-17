@@ -24,6 +24,49 @@ def connect():
         password=os.environ["PGPASSWORD"], connect_timeout=10, row_factory=dict_row,
     )
 
+def recover_exhausted_jobs(conn) -> int:
+    """Move expired jobs that exhausted retries to expert review instead of leaving them stuck."""
+    with conn.transaction():
+        exhausted = conn.execute(
+            """UPDATE wildlife_ai_jobs
+               SET status = 'expert_review_required',
+                   result = %s::jsonb,
+                   locked_until = NULL,
+                   last_error_code = 'worker_lease_expired_after_max_attempts',
+                   updated_at = now()
+               WHERE status = 'running'
+                 AND locked_until < now()
+                 AND attempt_count >= %s
+               RETURNING observation_id, verification_sample_id""",
+            (json.dumps({
+                "status": "expert_review_required",
+                "identification": None,
+                "confidence": None,
+                "confidence_percent": None,
+                "requires_expert_review": True,
+                "reason": "worker_lease_expired_after_max_attempts",
+                "verified": False,
+                "final_identification": False,
+            }), MAX_ATTEMPTS),
+        ).fetchall()
+        ai_fields = {
+            "ai_prediction": None,
+            "ai_confidence": None,
+            "ai_status": "expert_review_required",
+            "ai_requires_expert_review": True,
+        }
+        for job in exhausted:
+            for entity, record_id in (
+                ("VerificationSample", job["verification_sample_id"]),
+                ("WildlifeObservation", job["observation_id"]),
+            ):
+                conn.execute(
+                    """UPDATE app_records SET data = data || %s::jsonb, updated_at = now()
+                       WHERE entity = %s AND id = %s""",
+                    (json.dumps(ai_fields), entity, record_id),
+                )
+        return len(exhausted)
+
 def claim_job(conn):
     with conn.transaction():
         return conn.execute(
@@ -145,6 +188,7 @@ def main():
     while True:
         try:
             with connect() as conn:
+                recover_exhausted_jobs(conn)
                 job = claim_job(conn)
                 if not job:
                     time.sleep(POLL_SECONDS)
