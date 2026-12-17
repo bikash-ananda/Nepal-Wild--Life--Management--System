@@ -44,6 +44,7 @@ The production environment requires these repository/environment secrets:
 - `WLMS_DEPLOY_USER`: SSH login user.
 - `WLMS_DEPLOY_SSH_KEY`: private deployment key; never commit it.
 - `WLMS_DEPLOY_KNOWN_HOSTS`: verified `known_hosts` line(s) for the exact SSH host. Obtain fingerprints from the Azure VM through a trusted channel; never use `ssh-keyscan` output as the sole trust source.
+- `WLMS_DEPLOY_HOST_KEY_ALIAS` (optional): the exact host-key name used in the verified `known_hosts` entry. If omitted, the workflow uses `WLMS_DEPLOY_HOST`.
 
 The SSH account must be able to run the root-owned deployment helper non-interactively with `sudo -n`. The helper is installed root:root with mode 0700. Review the SSH account's sudo policy and restrict it to the deployment helper where the host's sudo configuration permits. Do not grant broad passwordless root access solely for convenience.
 
