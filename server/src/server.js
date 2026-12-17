@@ -105,7 +105,7 @@ app.addHook("preHandler", deploymentAuthorizationGuard(() => loadDeploymentAutho
 
 app.get("/api/health", async (_request, reply) => {
   const authorization = loadDeploymentAuthorization();
-  try { await pool.query("SELECT 1"); return { status: authorization.enforcement && authorization.status !== "active" ? "degraded" : "ok", database: "ready", authorization: safeAuthorizationSummary(authorization), version: process.env.APP_VERSION || "1.0.0" }; }
+  try { await pool.query("SELECT 1"); return { status: authorization.enforcement && authorization.status !== "active" ? "degraded" : "ok", database: "ready", authorization: { enforcement: authorization.enforcement, status: authorization.status }, version: process.env.APP_VERSION || "1.0.0" }; }
   catch { return reply.code(503).send({ status: "degraded", database: "unavailable" }); }
 });
 
