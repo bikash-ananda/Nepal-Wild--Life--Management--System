@@ -270,8 +270,8 @@ export default function PublicCapture() {
         for (let attempt = 0; attempt < 30; attempt += 1) {
           await new Promise((resolve) => window.setTimeout(resolve, 3000));
           try {
-            const reportPath = "/api/public/photo-reports/" + encodeURIComponent(captureId) + "?token=" + encodeURIComponent(reportToken);
-            const response = await fetch(reportPath, { credentials: "include" });
+            const reportPath = "/api/public/photo-reports/" + encodeURIComponent(captureId);
+            const response = await fetch(reportPath, { credentials: "omit", headers: { "x-wlms-report-token": reportToken } });
             if (!response.ok) continue;
             const body = await response.json();
             if (!body?.report) continue;
