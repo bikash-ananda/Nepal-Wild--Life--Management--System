@@ -67,7 +67,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run SpeciesNet policy tests (no model download)
+      - name: Install lightweight worker database driver
+        run: python -m pip install "psycopg[binary]==3.2.6"
+      - name: Run SpeciesNet policy and worker contract tests (no model download)
         run: python -m unittest discover -s ai_pipeline/speciesnet -p "test_*.py"
 
   deploy:
