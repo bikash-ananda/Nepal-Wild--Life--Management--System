@@ -93,15 +93,18 @@ jobs:
         env:
           DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.WLMS_DEPLOY_USER }}
+          DEPLOY_HOST_KEY_ALIAS: ${{ secrets.WLMS_DEPLOY_HOST_KEY_ALIAS }}
         run: |
           test -n "$DEPLOY_HOST"
           test -n "$DEPLOY_USER"
+          DEPLOY_HOST_KEY_ALIAS="${DEPLOY_HOST_KEY_ALIAS:-$DEPLOY_HOST}"
           ssh -i ~/.ssh/wlms_deploy \
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
             -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "sudo -n tee /usr/local/sbin/wlms-deploy >/dev/null && sudo -n chown root:root /usr/local/sbin/wlms-deploy && sudo -n chmod 700 /usr/local/sbin/wlms-deploy" \
             < infra/deploy/azure-wlms-deploy.sh
@@ -109,8 +112,10 @@ jobs:
         env:
           DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.WLMS_DEPLOY_USER }}
+          DEPLOY_HOST_KEY_ALIAS: ${{ secrets.WLMS_DEPLOY_HOST_KEY_ALIAS }}
         run: |
           test "$GITHUB_REF" = "refs/heads/main"
+          DEPLOY_HOST_KEY_ALIAS="${DEPLOY_HOST_KEY_ALIAS:-$DEPLOY_HOST}"
           [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
           DEPLOY_OUTPUT="$(ssh -i ~/.ssh/wlms_deploy \
             -o IdentitiesOnly=yes \
