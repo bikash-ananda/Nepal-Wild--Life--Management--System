@@ -59,7 +59,7 @@ def run_speciesnet(image_path: Path) -> dict[str, Any]:
             "python", "-m", "speciesnet.scripts.run_model",
             "--filepaths", str(image_path), "--predictions_json", str(output),
             "--model", MODEL, "--country", "NPL", "--batch_size", "1",
-            "--run_mode", "multi_thread", "--bypass_prompts",
+            "--run_mode", "multi_thread", "--noprogress_bars",
         ]
         completed = subprocess.run(command, check=False, capture_output=True, text=True,
                                    timeout=TIMEOUT_SECONDS, env=env)
