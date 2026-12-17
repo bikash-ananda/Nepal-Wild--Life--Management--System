@@ -261,7 +261,25 @@ export default function PublicCapture() {
       await syncOfflineReports();
       const saved = await getOfflineReport(captureId);
       if (saved?.status === "failed") throw new Error(saved.last_error || "The server rejected this report. Please review the details and try again.");
-      if (saved?.status !== "synced") requestOfflineReportSync().catch(() => {});
+      if (saved?.status !== "synced") {
+        requestOfflineReportSync().catch(() => {});
+        setReportResult({ status: "waiting_for_upload" });
+      } else {
+        setReportResult({ status: "queued" });
+        const reportToken = saved?.payload?.report_access_token || payload.report_access_token;
+        for (let attempt = 0; attempt < 30; attempt += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 3000));
+          try {
+            const reportPath = "/api/public/photo-reports/" + encodeURIComponent(captureId) + "?token=" + encodeURIComponent(reportToken);
+            const response = await fetch(reportPath, { credentials: "include" });
+            if (!response.ok) continue;
+            const body = await response.json();
+            if (!body?.report) continue;
+            setReportResult(body.report);
+            if (["ai_identified_unverified", "expert_review_required", "expert_verified", "failed"].includes(body.report.status)) break;
+          } catch { /* Retry while the report is being processed. */ }
+        }
+      }
       setPendingPhoto(null);
       setCaptureMetadata(null);
       setAudioNote(null);
