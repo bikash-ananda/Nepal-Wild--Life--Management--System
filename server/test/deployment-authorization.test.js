@@ -5,6 +5,7 @@ import {
   verifyDeploymentEntitlement,
   loadDeploymentAuthorization,
   isGraceAllowedRequest,
+  deploymentAuthorizationGuard,
 } from "../src/deployment-authorization.js";
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -57,4 +58,37 @@ test("grace mode allows only emergency photo submission and report retrieval", (
   assert.equal(isGraceAllowedRequest({ method: "POST", url: "/api/functions/publicCapture" }), true);
   assert.equal(isGraceAllowedRequest({ method: "GET", url: "/api/public/photo-reports/capture_123" }), true);
   assert.equal(isGraceAllowedRequest({ method: "POST", url: "/api/admin/users" }), false);
+});
+
+test("grace mode enforces separate submit and read capabilities", async () => {
+  const makeReply = () => ({
+    statusCode: null,
+    payload: null,
+    code(status) { this.statusCode = status; return this; },
+    send(payload) { this.payload = payload; return payload; },
+  });
+  const submitOnly = { enforcement: true, status: "grace", claims: { capabilities: ["reports:submit"] } };
+  const submitReply = makeReply();
+  await deploymentAuthorizationGuard(() => submitOnly)({ method: "POST", url: "/api/public/uploads" }, submitReply);
+  assert.equal(submitReply.statusCode, null);
+  const readReply = makeReply();
+  await deploymentAuthorizationGuard(() => submitOnly)({ method: "GET", url: "/api/public/photo-reports/capture_123" }, readReply);
+  assert.equal(readReply.statusCode, 503);
+  const readOnly = { enforcement: true, status: "grace", claims: { capabilities: ["reports:read"] } };
+  const readOnlyReply = makeReply();
+  await deploymentAuthorizationGuard(() => readOnly)({ method: "POST", url: "/api/public/uploads" }, readOnlyReply);
+  assert.equal(readOnlyReply.statusCode, 503);
+});
+
+test("revoked owner license or deployment is denied", () => {
+  const token = issue();
+  const payload = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8"));
+  const publicKeyBase64 = Buffer.from(publicKeyPem).toString("base64");
+  const revoked = loadDeploymentAuthorization({
+    WLMS_LICENSE_ENFORCEMENT: "true",
+    WLMS_DEPLOYMENT_LICENSE: token,
+    WLMS_LICENSE_PUBLIC_KEY: publicKeyBase64,
+    WLMS_REVOKED_LICENSE_IDS: payload.license_id,
+  }, 1_800_000_000_000);
+  assert.equal(revoked.status, "revoked");
 });
