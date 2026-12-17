@@ -1,6 +1,7 @@
 import { createPublicKey, verify } from "node:crypto";
 
 const SAFE_GRACE_ROUTES = new Set([
+  "GET /api/health",
   "POST /api/public/uploads",
   "POST /api/functions/publicCapture",
 ]);
@@ -65,11 +66,12 @@ export function isGraceAllowedRequest(request) {
   return false;
 }
 
-export function deploymentAuthorizationGuard(getAuthorization) {
+export function deploymentAuthorizationGuard(getAuthorization, onDenied = async () => {}) {
   return async function requireDeploymentAuthorization(request, reply) {
     const authorization = getAuthorization();
     if (!authorization.enforcement || authorization.status === "active") return;
     if (authorization.status === "grace" && isGraceAllowedRequest(request)) return;
+    await onDenied(authorization, request).catch(() => {});
     return reply.code(503).send({
       error: "This WLMS deployment is not currently authorized for this service operation.",
       code: "WLMS_DEPLOYMENT_NOT_AUTHORIZED",
