@@ -411,6 +411,29 @@ export default function PublicCapture() {
         )}
 
         {pendingPhoto && <p className="mb-3 text-center text-[11px] leading-5 text-slate-500">{t.backgroundSyncNote}</p>}
+        {reportResult && (
+          <section aria-live="polite" className="mb-4 rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
+            <h2 className="text-sm font-bold text-slate-900">{lang === "np" ? "तपाईंको फोटो प्रतिवेदन" : "Your photo report"}</h2>
+            {reportResult.status === "waiting_for_upload" ? (
+              <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "रिपोर्ट फोनमा सुरक्षित छ। इन्टरनेट जडान भएपछि सर्भरमा पठाइनेछ।" : "The report is saved on this phone and will upload when internet is available."}</p>
+            ) : ["queued", "running"].includes(reportResult.status) ? (
+              <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "तस्बिर प्राप्त भयो। AI विश्लेषण हुँदैछ।" : "Photo received. AI analysis is running."}</p>
+            ) : reportResult.status === "ai_identified_unverified" ? (
+              <>
+                <p className="mt-2 text-sm font-semibold text-emerald-800">{lang === "np" ? "AI को प्रारम्भिक पहिचान" : "AI preliminary identification"}: {reportResult.result?.identification}</p>
+                <p className="mt-1 text-xs text-slate-600">{lang === "np" ? "विश्वास स्कोर: " + (reportResult.result?.confidence_percent ?? "—") + "%. यो विशेषज्ञबाट प्रमाणित भएको होइन।" : "Model score: " + (reportResult.result?.confidence_percent ?? "—") + "%. This is not expert-certified."}</p>
+              </>
+            ) : reportResult.status === "expert_verified" ? (
+              <p className="mt-2 text-sm font-semibold text-emerald-800">{lang === "np" ? "विशेषज्ञबाट प्रमाणित" : "Expert verified"}: {reportResult.result?.identification}</p>
+            ) : (
+              <>
+                <p className="mt-2 text-sm font-semibold text-amber-800">{lang === "np" ? "विशेषज्ञ प्रमाणीकरण आवश्यक" : "Expert verification required"}</p>
+                <p className="mt-1 text-xs text-slate-600">{lang === "np" ? "AI ले प्रजाति निश्चित गर्न सकेन। विशेषज्ञको निर्णय नआएसम्म यसलाई अन्तिम पहिचान मानिँदैन।" : "The AI could not confidently identify a species. This is not a final identification until an expert reviews it."}</p>
+              </>
+            )}
+            {reportResult.model_version && <p className="mt-2 text-[10px] text-slate-400">SpeciesNet {reportResult.model_version}</p>}
+          </section>
+        )}
         <p className="text-[11px] text-slate-400 text-center flex items-center justify-center gap-1">
           <MapPin className="w-3 h-3" />
           {t.privacy}
