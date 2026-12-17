@@ -236,6 +236,19 @@ A separate Python environment on the server was reported to contain SpeciesNet a
 - Persist predictions and full provenance without changing verified species fields.
 - Test actual one-image inference and a Nepal-labelled, camera/site-separated evaluation set.
 
+
+
+### Farmer-facing SpeciesNet report and confidence gate
+
+- A successfully uploaded capture must create a durable inference job automatically; the app must show the capture as received/analysing immediately and then refresh the same capture's report when inference completes.
+- The confidence threshold is **79% (0.79)**. A usable, unambiguous species-level prediction at or above this threshold may be shown as an AI identification, clearly labelled as AI-generated and not expert-certified.
+- Any prediction below 79%, an unknown/blank result, a taxonomic roll-up only (for example, mammal rather than a species), multiple materially competing candidates, detector/classifier disagreement, poor image quality, or model error must be escalated to expert review. These cases must never be marked as a final species identification before an authorized expert confirms or corrects them.
+- While expert review is pending, the farmer receives an interim report with a clear “विशेषज्ञ प्रमाणीकरण आवश्यक” status. It may show the tentative AI candidates and their scores, but must state that they are not final/verified. Do not hide the report merely because review is pending.
+- Once an authorized expert confirms or corrects the label, update the same report and notify the submitting farmer in the app. Store reviewer identity, decision, timestamp, evidence/notes, model version, taxonomy version, and prior AI result in an append-only review history.
+- Confidence must be read from the SpeciesNet processed species-level output, not a detector score or a raw candidate score. A class-level/taxonomic roll-up must not be presented as a species prediction. Missing or invalid confidence is treated as requiring expert review.
+- The 79% threshold is an operational escalation rule, not a claim that predictions at 79% are 79% accurate. It must be evaluated against a labelled Nepal wildlife validation set before production reliance.
+- AI output must never set `verified=true`, overwrite the canonical verified species field, trigger a public wildlife alert, or activate deterrent hardware. Only the authorized human verification workflow can do those things.
+
 ### Phase 2 — two-tier human verification
 - Define separate local-reviewer and central-expert permissions.
 - Add explicit review decisions, append-only history, evidence, and escalation.
