@@ -187,6 +187,12 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
     visibility,
   }, user?.id || null);
 
+  const aiJob = await pool.query(
+    "INSERT INTO wildlife_ai_jobs (capture_id, observation_id, verification_sample_id, media_asset_id, report_token_hash) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (capture_id) DO NOTHING RETURNING id, status",
+    [captureId, String(observation.id), String(verification.id), mediaId, reportTokenHash]
+  );
+  const photoReport = { capture_id: captureId, status: aiJob.rows[0]?.status || "queued", message: "Photo received. AI analysis is queued; identification remains unverified until expert review." };
+
   let agentTaskSync = { created: false, status: "not_configured" };
   if (typeof hooks.onCaptureCreated === "function") {
     try {
@@ -201,6 +207,7 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
     classifier_source: "human_review_pending",
     escalated: false,
     verification_sample: verification,
+    photo_report: photoReport,
     agent_task_sync: agentTaskSync,
     duplicate: false,
   };
