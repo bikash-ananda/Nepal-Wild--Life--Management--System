@@ -215,7 +215,7 @@ async function sendCapture(record) {
     photo_uri: photoUri,
     audio_uri: audioUri || undefined,
     capture_id: record.id,
-    report_access_token: record.payload?.report_access_token,
+    report_access_token: reportToken,
     consent: true,
   });
 }
