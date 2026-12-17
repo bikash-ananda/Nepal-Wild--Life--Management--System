@@ -123,6 +123,7 @@ jobs:
             -o ConnectTimeout=15 \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "sudo -n /usr/local/sbin/wlms-deploy '$GITHUB_SHA'")"
           printf '%s\n' "$DEPLOY_OUTPUT"
