@@ -76,7 +76,7 @@ def complete_job(conn, job: dict[str, Any], prediction: dict[str, Any]):
     result = evaluate_prediction(prediction)
     result.update({
         "model_version": model_version,
-        "model_artifact_sha256": {
+        "model_artifact_sha256_expected": {
             "speciesnet": os.getenv("SPECIESNET_CLASSIFIER_SHA256", ""),
             "megadetector": os.getenv("SPECIESNET_DETECTOR_SHA256", ""),
         },
