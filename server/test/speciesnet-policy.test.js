@@ -2,11 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateSpeciesNetPrediction } from "../src/speciesnet-policy.js";
 
-test("species-level prediction at 79 percent is an AI report, never expert-verified", () => {
+test("SpeciesNet taxonomy path at exactly 79 percent becomes an AI-only report", () => {
   const result = evaluateSpeciesNetPrediction({
-    processed_classification: { label: "Panthera tigris", score: 0.79, rank: "species" },
+    processed_classification: {
+      class: "9212982e-8a58-4775-a6ac-e9a43110d8f5;mammalia;carnivora;felidae;panthera;tigris;tiger",
+      score: 0.79,
+      source: "classifier",
+    },
   });
   assert.equal(result.status, "ai_identified_unverified");
+  assert.equal(result.identification, "tiger");
   assert.equal(result.requires_expert_review, false);
   assert.equal(result.final_identification, false);
   assert.equal(result.verified, false);
@@ -14,33 +19,59 @@ test("species-level prediction at 79 percent is an AI report, never expert-verif
 
 test("prediction below 79 percent requires expert review", () => {
   const result = evaluateSpeciesNetPrediction({
-    processed_classification: { label: "Panthera tigris", score: 0.789, rank: "species" },
+    processed_classification: {
+      class: "9212982e-8a58-4775-a6ac-e9a43110d8f5;mammalia;carnivora;felidae;panthera;tigris;tiger",
+      score: 0.789,
+      source: "classifier",
+    },
   });
   assert.equal(result.status, "expert_review_required");
   assert.equal(result.reason, "confidence_below_threshold");
 });
 
-test("taxonomic roll-up without species rank requires expert review", () => {
+test("actual class-level SpeciesNet roll-up requires expert review even at high score", () => {
   const result = evaluateSpeciesNetPrediction({
-    processed_classification: { label: "mammal", score: 0.99, rank: "class" },
+    processed_classification: {
+      class: "f2d233e3-80e3-433d-9687-e29ecc7a467a;mammalia;;;;;mammal",
+      score: 0.99,
+      source: "classifier+rollup_to_class",
+    },
   });
   assert.equal(result.status, "expert_review_required");
   assert.equal(result.reason, "species_rank_not_confirmed");
+  assert.equal(result.identification, "mammal");
 });
 
-test("missing/invalid processed confidence cannot fall back to detector/raw score", () => {
+test("roll-up source cannot be auto-reported as a species", () => {
+  const result = evaluateSpeciesNetPrediction({
+    processed_classification: {
+      class: "id;mammalia;carnivora;felidae;felis;catus;domestic cat",
+      score: 0.99,
+      source: "classifier+rollup",
+    },
+  });
+  assert.equal(result.status, "expert_review_required");
+  assert.equal(result.reason, "taxonomic_rollup_requires_review");
+});
+
+test("missing/invalid processed confidence cannot fall back to detector or raw scores", () => {
   const result = evaluateSpeciesNetPrediction({
     confidence: 0.99,
-    raw_classifications: [{ label: "tiger", score: 0.99 }],
-    processed_classification: { label: "tiger", score: "not-a-number", rank: "species" },
+    raw_classifications: { classes: ["tiger"], scores: [0.99] },
+    processed_classification: { class: "id;mammalia;carnivora;felidae;panthera;tigris;tiger", score: "not-a-number", source: "classifier" },
   });
   assert.equal(result.status, "expert_review_required");
   assert.equal(result.confidence, null);
+  assert.equal(result.candidates[0].label, "tiger");
 });
 
 test("model disagreement requires expert review even above threshold", () => {
   const result = evaluateSpeciesNetPrediction({
-    processed_classification: { label: "tiger", score: 0.95, rank: "species" },
+    processed_classification: {
+      class: "id;mammalia;carnivora;felidae;panthera;tigris;tiger",
+      score: 0.95,
+      source: "classifier",
+    },
     disagreement: true,
   });
   assert.equal(result.status, "expert_review_required");
