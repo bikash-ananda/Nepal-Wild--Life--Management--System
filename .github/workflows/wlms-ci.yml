@@ -4,10 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches:
-      - main
-      - integration/wlms-unified-alerts-agent
-      - feat/research-knowledge-centre
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -56,34 +53,72 @@ jobs:
       - name: Run backend tests
         run: npm test --prefix server
 
+  python-ai:
+    name: Python wildlife AI contract tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run dependency-light wildlife AI tests (no model weights or private images)
+        run: python -m unittest discover -s tests -p "test_wildlife_ai.py" -v
+
   deploy:
     name: Deploy WLMS to Azure VM
-    needs: [frontend, backend]
+    needs: [frontend, backend, python-ai]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     steps:
+      - name: Checkout exact main commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
       - name: Configure SSH
         env:
           DEPLOY_KEY: ${{ secrets.WLMS_DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.WLMS_DEPLOY_KNOWN_HOSTS }}
         run: |
+          test -n "$DEPLOY_KEY"
+          test -n "$KNOWN_HOSTS"
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/wlms_deploy
+          printf '%s\\n' "$DEPLOY_KEY" > ~/.ssh/wlms_deploy
           chmod 600 ~/.ssh/wlms_deploy
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
-      - name: Trigger restricted server deployment
+      - name: Install root-owned Azure deployment helper
         env:
           DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.WLMS_DEPLOY_USER }}
         run: |
           test -n "$DEPLOY_HOST"
           test -n "$DEPLOY_USER"
-          ssh -i ~/.ssh/wlms_deploy \
-            -o IdentitiesOnly=yes \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile=~/.ssh/known_hosts \
-            -o HostKeyAlias=20.200.175.72 \
-            "$DEPLOY_USER@$DEPLOY_HOST"
+          ssh -i ~/.ssh/wlms_deploy \\
+            -o IdentitiesOnly=yes \\
+            -o BatchMode=yes \\
+            -o ConnectTimeout=15 \\
+            -o StrictHostKeyChecking=yes \\
+            -o UserKnownHostsFile=~/.ssh/known_hosts \\
+            "$DEPLOY_USER@$DEPLOY_HOST" \\
+            "sudo -n tee /usr/local/sbin/wlms-deploy >/dev/null && sudo -n chown root:root /usr/local/sbin/wlms-deploy && sudo -n chmod 700 /usr/local/sbin/wlms-deploy" \\
+            < infra/deploy/azure-wlms-deploy.sh
+      - name: Deploy and verify exact commit
+        env:
+          DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.WLMS_DEPLOY_USER }}
+        run: |
+          test "$GITHUB_REF" = "refs/heads/main"
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          DEPLOY_OUTPUT="$(ssh -i ~/.ssh/wlms_deploy \\
+            -o IdentitiesOnly=yes \\
+            -o BatchMode=yes \\
+            -o ConnectTimeout=15 \\
+            -o StrictHostKeyChecking=yes \\
+            -o UserKnownHostsFile=~/.ssh/known_hosts \\
+            "$DEPLOY_USER@$DEPLOY_HOST" \\
+            "sudo -n /usr/local/sbin/wlms-deploy '$GITHUB_SHA'")"
+          printf '%s\\n' "$DEPLOY_OUTPUT"
+          test "$DEPLOY_OUTPUT" = "DEPLOYED_SHA=$GITHUB_SHA"
