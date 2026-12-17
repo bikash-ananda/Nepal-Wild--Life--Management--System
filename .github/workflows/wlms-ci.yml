@@ -8,6 +8,7 @@ on:
       - main
       - integration/wlms-unified-alerts-agent
       - feat/research-knowledge-centre
+      - docs/photo-ai-mesh-architecture
   workflow_dispatch:
 
 permissions:
