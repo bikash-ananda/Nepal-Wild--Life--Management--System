@@ -101,14 +101,76 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
     [captureId]
   );
   if (duplicate.rowCount) {
-    const existingJob = await pool.query("SELECT status, result, model_version, updated_at, report_token_hash FROM wildlife_ai_jobs WHERE capture_id = $1", [captureId]);
-    if (isPublic && existingJob.rowCount) {
-      const stored = String(existingJob.rows[0].report_token_hash || "");
+    const observationId = String(duplicate.rows[0].id);
+    let existingJob = await pool.query(
+      "SELECT status, result, model_version, updated_at, report_token_hash FROM wildlife_ai_jobs WHERE capture_id = $1",
+      [captureId]
+    );
+
+    // Recover an interrupted first submission: an observation may have been saved
+    // before its verification sample or durable AI job was created.
+    if (!existingJob.rowCount) {
+      const savedObservation = await pool.query(
+        "SELECT data FROM app_records WHERE entity = 'WildlifeObservation' AND id = $1",
+        [observationId]
+      );
+      const observationData = savedObservation.rows[0]?.data || {};
+      const mediaIdForJob = String(observationData.media_asset_id || mediaIdFromUri(observationData.photos?.[0]) || mediaId || "");
+      if (!mediaIdForJob) throw Object.assign(new Error("The saved photo reference is missing; please submit the photo again."), { statusCode: 409 });
+
+      let savedSample = await pool.query(
+        "SELECT id FROM app_records WHERE entity = 'VerificationSample' AND data->>'capture_id' = $1 LIMIT 1",
+        [captureId]
+      );
+      let verificationSampleId = savedSample.rows[0]?.id;
+      if (!verificationSampleId) {
+        const recoveredSample = await createRecord(pool, "VerificationSample", {
+          capture_id: captureId,
+          observation_id: observationId,
+          image_uri: observationData.photos?.[0] || photoUri,
+          image_url: "/api/media/" + mediaIdForJob,
+          audio_uri: observationData.audio_uri || null,
+          species_name: "Unverified",
+          status: "pending",
+          source: "recovered_capture",
+          captured_at: observationData.observed_at || new Date().toISOString(),
+          site_id: observationData.site_id || "",
+          site_name: observationData.site_name || "",
+          latitude: observationData.latitude ?? null,
+          longitude: observationData.longitude ?? null,
+          visibility: observationData.visibility || "reviewer_only",
+        }, null);
+        verificationSampleId = recoveredSample.id;
+      }
+      await pool.query(
+        "INSERT INTO wildlife_ai_jobs (capture_id, observation_id, verification_sample_id, media_asset_id, report_token_hash) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (capture_id) DO NOTHING",
+        [captureId, observationId, String(verificationSampleId), mediaIdForJob, reportTokenHash]
+      );
+      existingJob = await pool.query(
+        "SELECT status, result, model_version, updated_at, report_token_hash FROM wildlife_ai_jobs WHERE capture_id = $1",
+        [captureId]
+      );
+    }
+
+    if (isPublic) {
+      const stored = String(existingJob.rows[0]?.report_token_hash || "");
       const supplied = String(reportTokenHash || "");
-      const matches = stored.length === supplied.length && stored.length > 0 && timingSafeEqual(Buffer.from(stored, "hex"), Buffer.from(supplied, "hex"));
+      const matches = stored.length === supplied.length && stored.length > 0 &&
+        timingSafeEqual(Buffer.from(stored, "hex"), Buffer.from(supplied, "hex"));
       if (!matches) throw Object.assign(new Error("This report ID is already in use. Start a new capture to protect report privacy."), { statusCode: 409 });
     }
-    return { observation: { id: duplicate.rows[0].id }, duplicate: true, photo_report: existingJob.rowCount ? { capture_id: captureId, status: existingJob.rows[0].status, result: existingJob.rows[0].result, model_version: existingJob.rows[0].model_version, updated_at: existingJob.rows[0].updated_at } : { capture_id: captureId, status: "expert_review_required" } };
+    const job = existingJob.rows[0];
+    return {
+      observation: { id: observationId },
+      duplicate: true,
+      photo_report: {
+        capture_id: captureId,
+        status: job.status,
+        result: job.result,
+        model_version: job.model_version,
+        updated_at: job.updated_at,
+      },
+    };
   }
 
   let siteId = isPublic ? "" : String(body.site_id || "");
