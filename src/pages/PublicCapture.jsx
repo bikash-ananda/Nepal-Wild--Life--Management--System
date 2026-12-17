@@ -143,10 +143,9 @@ export default function PublicCapture() {
           }
         }
       } catch { /* Retry while offline or while inference is running. */ }
-      if (!stopped && attempts < 120) timer = window.setTimeout(poll, 3000);
-      else if (!stopped) {
-        setReportResult((current) => current && !["queued", "running", "waiting_for_upload"].includes(current.status) ? current : { status: "still_processing" });
-        setReportPoll(null);
+      if (!stopped) {
+        const delay = Math.min(30000, 3000 * (2 ** Math.min(Math.max(attempts - 1, 0), 3)));
+        timer = window.setTimeout(poll, delay);
       }
     };
     poll();
