@@ -251,6 +251,7 @@ export default function PublicCapture() {
         notes,
         captured_at: captureMetadata?.captured_at || new Date().toISOString(),
         audio_consent: Boolean(audioNote),
+        report_access_token: existingDraft?.payload?.report_access_token || createReportAccessToken(),
       };
       if (existingDraft) {
         await updateOfflineReport(captureId, { kind: "capture", payload, photo_blob: blob, audio_blob: audioNote, status: "pending", lock_until: null, last_error: "" });
