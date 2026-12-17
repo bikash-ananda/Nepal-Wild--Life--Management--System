@@ -1,9 +1,12 @@
 import { createPublicKey, verify } from "node:crypto";
 
-const SAFE_GRACE_ROUTES = new Set([
+const OWNER_DIAGNOSTIC_ROUTES = new Set([
   "GET /api/health",
   "POST /api/auth/login",
   "GET /api/admin/security/deployment",
+]);
+
+const SAFE_GRACE_ROUTES = new Set([
   "POST /api/public/uploads",
   "POST /api/functions/publicCapture",
 ]);
@@ -83,7 +86,8 @@ export function deploymentAuthorizationGuard(getAuthorization, onDenied = async 
   return async function requireDeploymentAuthorization(request, reply) {
     const authorization = getAuthorization();
     if (!authorization.enforcement) return;
-    if (isGraceAllowedRequest(request)) return;
+    const requestKey = String(request.method || "GET").toUpperCase() + " " + String(request.url || "").split("?")[0];
+    if (OWNER_DIAGNOSTIC_ROUTES.has(requestKey)) return;
     if (authorization.status === "active" && authorization.claims?.capabilities?.includes("api:official")) return;
     if (authorization.status === "grace" && isGraceAllowedRequest(request) &&
         authorization.claims?.capabilities?.some((capability) => ["reports:submit", "reports:read"].includes(capability))) return;
