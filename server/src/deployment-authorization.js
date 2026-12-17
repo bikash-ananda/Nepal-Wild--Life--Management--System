@@ -36,10 +36,10 @@ export function verifyDeploymentEntitlement({ token, publicKeyPem, now = Date.no
   if (claims.product !== "WLMS" || claims.aud !== "wlms-official-api" || claims.iss !== "wlms-owner") {
     return { status: "invalid", claims: null, reason: "wrong_entitlement_scope" };
   }
-  if (typeof claims.license_id !== "string" || claims.license_id.length > 100 ||
-      typeof claims.deployment_id !== "string" || claims.deployment_id.length > 100 ||
+  if (typeof claims.license_id !== "string" || !claims.license_id.length || claims.license_id.length > 100 ||
+      typeof claims.deployment_id !== "string" || !claims.deployment_id.length || claims.deployment_id.length > 100 ||
       !Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) ||
-      !Number.isInteger(claims.grace_until) || claims.exp <= claims.iat ||
+      !Number.isInteger(claims.grace_until) || claims.exp <= claims.iat || claims.exp - claims.iat > 3650 * 86400 ||
       claims.grace_until < claims.exp || claims.grace_until > claims.exp + 7 * 86400 ||
       !Array.isArray(claims.capabilities) || claims.capabilities.length > 30 ||
       claims.capabilities.some((item) => typeof item !== "string" || item.length > 80)) {
