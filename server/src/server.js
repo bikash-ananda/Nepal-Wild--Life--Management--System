@@ -94,8 +94,11 @@ async function recordDeploymentSecurityEvent(authorization, request = null) {
   const recipient = String(process.env.WLMS_SECURITY_ALERT_EMAIL).trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return;
   const transport = nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587), secure: process.env.SMTP_SECURE === "true", auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD || "" } : undefined });
-  try { await transport.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to: recipient, subject: "WLMS deployment authorization alert: " + authorization.status, text: "A WLMS deployment authorization event was recorded. Status: " + authorization.status + ". Deployment: " + (authorization.claims?.deployment_id || "unknown") + ". Reason: " + (authorization.reason || "not supplied") + ". Time UTC: " + new Date().toISOString() + ". This is a signal, not proof of infringement." }); }
-  finally { transport.close(); }
+  try {
+    await transport.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to: recipient, subject: "WLMS deployment authorization alert: " + authorization.status, text: "A WLMS deployment authorization event was recorded. Status: " + authorization.status + ". Deployment: " + (authorization.claims?.deployment_id || "unknown") + ". Reason: " + (authorization.reason || "not supplied") + ". Time UTC: " + new Date().toISOString() + ". This is a signal, not proof of infringement." });
+  } catch (error) {
+    app.log.warn({ code: error.code || "mail_delivery_failed" }, "WLMS owner security alert could not be delivered");
+  } finally { transport.close(); }
 }
 
 app.addHook("preHandler", deploymentAuthorizationGuard(() => loadDeploymentAuthorization(), recordDeploymentSecurityEvent));
