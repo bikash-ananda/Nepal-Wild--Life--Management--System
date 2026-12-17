@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/use-toast";
-import { createOfflineReportId, createReportAccessToken, enqueueOfflineReport, saveCaptureDraft, deleteOfflineReport, getOfflineReport, getOfflineReports, updateOfflineReport, syncOfflineReports, requestOfflineReportSync, requestOfflineStoragePersistence } from "@/lib/offlinePublicReports";
+import { createOfflineReportId, createReportAccessToken, enqueueOfflineReport, saveCaptureDraft, deleteOfflineReport, getOfflineReport, getOfflineReports, updateOfflineReport, syncOfflineReports, requestOfflineReportSync, requestOfflineStoragePersistence, isTerminalPhotoReportStatus } from "@/lib/offlinePublicReports";
 
 const labels = {
   en: {
@@ -57,7 +57,7 @@ export default function PublicCapture() {
       if (latest) {
         const savedReport = latest.server_report || null;
         setReportResult(savedReport || { status: "queued" });
-        if (!savedReport || !["ai_identified_unverified", "expert_review_required", "expert_verified", "failed"].includes(savedReport.status)) {
+        if (!savedReport || !isTerminalPhotoReportStatus(savedReport.status)) {
           setReportPoll({ captureId: latest.id, token: latest.payload.report_access_token });
         }
       }
@@ -121,7 +121,6 @@ export default function PublicCapture() {
     let stopped = false;
     let timer = null;
     let attempts = 0;
-    const terminalStatuses = ["ai_identified_unverified", "expert_review_required", "expert_verified", "failed"];
     const poll = async () => {
       if (stopped) return;
       attempts += 1;
@@ -136,7 +135,7 @@ export default function PublicCapture() {
           if (body?.report) {
             setReportResult(body.report);
             await updateOfflineReport(reportPoll.captureId, { server_report: body.report }).catch(() => {});
-            if (terminalStatuses.includes(body.report.status)) {
+            if (isTerminalPhotoReportStatus(body.report.status)) {
               setReportPoll(null);
               return;
             }
