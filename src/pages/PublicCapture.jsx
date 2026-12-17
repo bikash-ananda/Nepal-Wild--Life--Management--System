@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/use-toast";
-import { createOfflineReportId, enqueueOfflineReport, saveCaptureDraft, deleteOfflineReport, getOfflineReport, getOfflineReports, updateOfflineReport, syncOfflineReports, requestOfflineReportSync, requestOfflineStoragePersistence } from "@/lib/offlinePublicReports";
+import { createOfflineReportId, createReportAccessToken, enqueueOfflineReport, saveCaptureDraft, deleteOfflineReport, getOfflineReport, getOfflineReports, updateOfflineReport, syncOfflineReports, requestOfflineReportSync, requestOfflineStoragePersistence } from "@/lib/offlinePublicReports";
 
 const labels = {
   en: {
@@ -42,6 +42,7 @@ export default function PublicCapture() {
   const [notes, setNotes] = useState("");
   const [pendingPhoto, setPendingPhoto] = useState(null);
   const [audioNote, setAudioNote] = useState(null);
+  const [reportResult, setReportResult] = useState(null);
 
   useEffect(() => {
     requestOfflineStoragePersistence().catch(() => {});
@@ -171,6 +172,10 @@ export default function PublicCapture() {
     if (!consent || !consentAt) return;
     const capturedAt = new Date().toISOString();
     const captureId = createOfflineReportId();
+    let reportAccessToken;
+    try { reportAccessToken = createReportAccessToken(); }
+    catch (error) { toast({ title: lang === "np" ? "सुरक्षित रिपोर्ट तयार भएन" : "Secure report could not be prepared", description: error.message, variant: "destructive" }); return; }
+    setReportResult(null);
     setPendingPhoto(photoDataUrl);
     const fixAge = coords?.timestamp ? Date.now() - Number(coords.timestamp) : Infinity;
     const freshFix = coords && fixAge >= 0 && fixAge <= 30000 ? { ...coords } : null;
@@ -183,6 +188,7 @@ export default function PublicCapture() {
       consent: true,
       consent_at: consentAt,
       consent_text_version: "wlms-public-capture-v1",
+      report_access_token: reportAccessToken,
     };
     setCaptureMetadata({ capture_id: captureId, captured_at: capturedAt, coords: freshFix });
     try {
