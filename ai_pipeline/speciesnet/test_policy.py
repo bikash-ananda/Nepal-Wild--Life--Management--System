@@ -59,10 +59,19 @@ class SpeciesNetPolicyTests(unittest.TestCase):
         result = evaluate_prediction({
             "prediction": "human", "prediction_score": 0.999,
             "prediction_source": "detector",
-            "detections": [{"category": "2", "label": "human", "conf": 0.999}],
+            "detections": [{"category": "2", "label": "human", "conf": 0.999,
+                "processed_classification": {"class": TIGER, "score": 0.999, "source": "classifier"}}],
         })
         self.assertEqual(result["status"], "expert_review_required")
         self.assertEqual(result["reason"], "detector_output_not_species_identification")
+
+    def test_human_detection_is_not_used_by_processed_output_fallback(self):
+        result = evaluate_prediction({"detections": [{
+            "category": "2", "label": "human", "conf": 0.999,
+            "processed_classification": {"class": TIGER, "score": 0.999, "source": "classifier"},
+        }]})
+        self.assertEqual(result["status"], "expert_review_required")
+        self.assertEqual(result["reason"], "no_species_level_ensemble_prediction")
 
     def test_raw_classifier_candidates_alone_never_pass_threshold(self):
         result = evaluate_prediction({
