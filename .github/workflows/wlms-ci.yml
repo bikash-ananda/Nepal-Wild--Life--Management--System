@@ -73,6 +73,8 @@ jobs:
         run: python -m unittest discover -s ai_pipeline/speciesnet -p "test_*.py"
       - name: Run dependency-free AI resource policy tests
         run: python -m unittest discover -s tests -p "test_ai_resource_policy.py" -v
+      - name: Run wildlife AI adapter and consensus tests
+        run: python -m unittest discover -s tests -p "test_wildlife_ai.py" -v
 
   deploy:
     name: Deploy WLMS to Azure VM
