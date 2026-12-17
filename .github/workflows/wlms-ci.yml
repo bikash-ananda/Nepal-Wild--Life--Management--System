@@ -32,7 +32,7 @@ jobs:
       - name: Build frontend
         run: npm run build
       - name: Run frontend tests
-        run: npm test
+        run: npm test && node --test src/lib/offlinePublicReports.test.js
       - name: Run lint
         run: npm run lint
 
@@ -83,7 +83,7 @@ jobs:
 
   deploy:
     name: Deploy WLMS to Azure VM
-    needs: [frontend, backend, python-ai]
+    needs: [frontend, backend, python-ai, photo-ai-policy]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
