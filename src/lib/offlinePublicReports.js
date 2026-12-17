@@ -279,6 +279,7 @@ export async function retryFailedOfflineReports() {
 }
 
 export async function syncOfflineReports({ onProgress } = {}) {
+  await pruneSyncedOfflineReports();
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     return { synced: 0, pending: (await getOfflineReports()).filter((item) => item.status !== "synced").length };
   }
