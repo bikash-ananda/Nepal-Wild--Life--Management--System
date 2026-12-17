@@ -21,6 +21,7 @@ document does not authorize production activation.
 | Component | Responsibility | Current status |
 |---|---|---|
 | `wildlife_ai.providers` | Model-independent provider protocols | Present on main |
+| `model_registry` | Metadata-only catalog, provenance and fail-closed eligibility gates | Added on this review branch |
 | `sparrow_adapter` | Normalize existing detector output | Present on main |
 | `speciesnet_adapter` | Normalize SpeciesNet v4 processed detections | Present on main |
 | `consensus` | Conservative spatial multi-model decision | Present on main |
