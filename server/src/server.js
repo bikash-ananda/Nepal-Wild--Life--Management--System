@@ -143,6 +143,11 @@ app.post("/api/admin/agent-tasks/:id/execute",{preHandler:requireAuth},async(req
 });
 
 
+app.get("/api/admin/security/deployment", { preHandler: requireAuth }, async (request, reply) => {
+  if (request.user.role !== "admin") return reply.code(403).send({ error: "Administrator access required." });
+  const events = await pool.query("SELECT id,event_type,severity,deployment_id,metadata,occurrence_count,first_seen_at,last_seen_at FROM deployment_security_events ORDER BY last_seen_at DESC LIMIT 50");
+  return { authorization: safeAuthorizationSummary(loadDeploymentAuthorization()), events: events.rows };
+});
 app.get("/api/admin/database/approvals",{preHandler:requireAuth},async(request,reply)=>{
   if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
   if(!dbaControlPool)return reply.code(503).send({error:"Dedicated DBA approval-control credentials are not configured."});
@@ -161,6 +166,7 @@ app.post("/api/admin/database/approvals/:id/decision",{preHandler:requireAuth},a
 });
 
 await migrate();
+await recordDeploymentSecurityEvent(loadDeploymentAuthorization());
 await pool.query("UPDATE notification_deliveries SET status = 'queued' WHERE status = 'sending'");
 await seedAdmin(app, pool);
 registerAuthRoutes(app, pool);
