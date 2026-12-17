@@ -617,3 +617,22 @@ CREATE TABLE IF NOT EXISTS wildlife_ai_reviews (
 );
 CREATE INDEX IF NOT EXISTS wildlife_ai_reviews_job_idx
   ON wildlife_ai_reviews (job_id, created_at);
+
+
+-- Owner-controlled WLMS deployment authorization and security-event evidence.
+-- The API verifies Ed25519 entitlements; the signing private key is kept offline.
+CREATE TABLE IF NOT EXISTS deployment_security_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_key text NOT NULL UNIQUE,
+  event_type text NOT NULL CHECK (char_length(event_type) BETWEEN 3 AND 120),
+  severity text NOT NULL CHECK (severity IN ('info','low','medium','high','critical')),
+  deployment_id text,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(metadata) = 'object'),
+  occurrence_count integer NOT NULL DEFAULT 1 CHECK (occurrence_count > 0),
+  first_seen_at timestamptz NOT NULL DEFAULT now(),
+  last_seen_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS deployment_security_events_recent_idx
+  ON deployment_security_events (last_seen_at DESC);
+CREATE INDEX IF NOT EXISTS deployment_security_events_severity_idx
+  ON deployment_security_events (severity, last_seen_at DESC);
