@@ -37,13 +37,13 @@ class ModelProfile:
     max_parallel_inferences: int = 1
 
     def __post_init__(self) -> None:
-        if not self.model_id or not self.model_id.strip():
-            raise ValueError("model_id is required")
+        if not isinstance(self.model_id, str) or not self.model_id.strip():
+            raise ValueError("model_id must be a non-empty string")
         if isinstance(self.measured_peak_bytes, bool) or not isinstance(self.measured_peak_bytes, int) or self.measured_peak_bytes <= 0:
             raise ValueError("measured_peak_bytes must be a positive integer byte count")
-        if not 1.0 <= self.safety_multiplier <= 4.0:
-            raise ValueError("safety_multiplier must be between 1 and 4")
-        if self.max_parallel_inferences != 1:
+        if isinstance(self.safety_multiplier, bool) or not isinstance(self.safety_multiplier, (int, float)) or not 1.0 <= self.safety_multiplier <= 4.0:
+            raise ValueError("safety_multiplier must be a number between 1 and 4")
+        if isinstance(self.max_parallel_inferences, bool) or self.max_parallel_inferences != 1:
             raise ValueError("initial WLMS CPU policy permits one inference per worker")
 
     @property
