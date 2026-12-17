@@ -44,6 +44,9 @@ export default function PublicCapture() {
   const [audioNote, setAudioNote] = useState(null);
   const [reportResult, setReportResult] = useState(null);
   const [reportPoll, setReportPoll] = useState(null);
+  const [reportToastDismissed, setReportToastDismissed] = useState(false);
+
+  useEffect(() => { setReportToastDismissed(false); }, [reportResult?.status, reportResult?.updated_at]);
 
   useEffect(() => {
     requestOfflineStoragePersistence().catch(() => {});
@@ -451,6 +454,61 @@ export default function PublicCapture() {
         )}
 
         {pendingPhoto && <p className="mb-3 text-center text-[11px] leading-5 text-slate-500">{t.backgroundSyncNote}</p>}
+        {reportResult && !reportToastDismissed && (
+          <aside
+            role="status"
+            aria-live="polite"
+            className="fixed inset-x-3 bottom-4 z-[100] mx-auto max-w-lg rounded-2xl border border-emerald-200 bg-white/95 p-4 shadow-2xl backdrop-blur-md"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">
+                  {lang === "np" ? "WLMS फोटो प्रतिवेदन" : "WLMS photo report"}
+                </p>
+                <p className="mt-1 text-sm font-semibold text-slate-900">
+                  {reportResult.status === "waiting_for_upload"
+                    ? (lang === "np" ? "फोनमा सुरक्षित — सर्भरमा पठाउन बाँकी" : "Saved on this phone — waiting to upload")
+                    : ["queued", "running", "still_processing"].includes(reportResult.status)
+                      ? (lang === "np" ? "फोटो प्राप्त भयो — AI विश्लेषण हुँदैछ" : "Photo received — AI analysis in progress")
+                      : reportResult.status === "ai_identified_unverified"
+                        ? (lang === "np" ? "AI को प्रारम्भिक पहिचान" : "AI preliminary identification")
+                        : reportResult.status === "expert_verified"
+                          ? (lang === "np" ? "विशेषज्ञबाट प्रमाणित" : "Expert verified")
+                          : (lang === "np" ? "विशेषज्ञ समीक्षा आवश्यक" : "Expert review required")}
+                </p>
+                {reportResult.result?.identification && (
+                  <p className="mt-1 text-sm text-emerald-800">
+                    {reportResult.result.identification}
+                    {reportResult.result.confidence_percent != null
+                      ? " · " + reportResult.result.confidence_percent + "%"
+                      : ""}
+                  </p>
+                )}
+                <p className="mt-2 text-[11px] leading-4 text-slate-600">
+                  {lang === "np" ? "स्थान" : "Location"}: {locationName || district || (captureMetadata?.coords
+                    ? captureMetadata.coords.latitude.toFixed(5) + ", " + captureMetadata.coords.longitude.toFixed(5)
+                    : (lang === "np" ? "उपलब्ध छैन" : "Not available"))}
+                </p>
+                <p className="mt-1 text-[11px] leading-4 text-slate-600">
+                  {lang === "np" ? "सम्बन्धित निकाय" : "Responsible office"}: {reportResult.routing?.agency_name || reportResult.routing?.recipient_label || (lang === "np"
+                    ? "स्थानअनुसार निकाय निर्धारण/पठाउने प्रक्रिया बाँकी"
+                    : "Agency assignment and delivery are not yet confirmed")}
+                </p>
+                <p className="mt-1 text-[10px] text-slate-400">
+                  {lang === "np" ? "AI नतिजा विशेषज्ञबाट प्रमाणित नभएसम्म प्रारम्भिक अनुमान मात्र हो।" : "AI output is preliminary until confirmed by an authorized expert."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportToastDismissed(true)}
+                aria-label={lang === "np" ? "बन्द गर्नुहोस्" : "Dismiss"}
+                className="shrink-0 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </div>
+          </aside>
+        )}
         {reportResult && (
           <section aria-live="polite" className="mb-4 rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
             <h2 className="text-sm font-bold text-slate-900">{lang === "np" ? "तपाईंको फोटो प्रतिवेदन" : "Your photo report"}</h2>
