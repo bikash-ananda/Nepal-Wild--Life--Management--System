@@ -87,7 +87,7 @@ async function recordDeploymentSecurityEvent(authorization, request = null) {
   const eventType = "deployment_authorization_" + String(authorization.status).replace(/[^a-z_]/g, "");
   const severity = authorization.status === "grace" ? "medium" : "high";
   const bucket = Math.floor(Date.now() / 900000);
-  const eventKey = eventType + ":" + bucket;
+  const eventKey = eventType + ":" + (authorization.claims?.deployment_id || "unknown") + ":" + bucket;
   const metadata = { reason: authorization.reason || null, request_method: request ? String(request.method || "").slice(0, 12) : null, request_path: request ? String(request.url || "").split("?")[0].slice(0, 180) : null };
   const result = await pool.query("INSERT INTO deployment_security_events (event_key,event_type,severity,deployment_id,metadata) VALUES ($1,$2,$3,$4,$5::jsonb) ON CONFLICT (event_key) DO UPDATE SET occurrence_count=deployment_security_events.occurrence_count+1,last_seen_at=now(),metadata=EXCLUDED.metadata RETURNING id,occurrence_count", [eventKey,eventType,severity,authorization.claims?.deployment_id || null,JSON.stringify(metadata)]);
   if (result.rows[0]?.occurrence_count !== 1 || !process.env.SMTP_HOST || !process.env.WLMS_SECURITY_ALERT_EMAIL) return;
@@ -95,7 +95,7 @@ async function recordDeploymentSecurityEvent(authorization, request = null) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return;
   const transport = nodemailer.createTransport({ host: process.env.SMTP_HOST, port: Number(process.env.SMTP_PORT || 587), secure: process.env.SMTP_SECURE === "true", auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD || "" } : undefined });
   try {
-    await transport.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to: recipient, subject: "WLMS deployment authorization alert: " + authorization.status, text: "A WLMS deployment authorization event was recorded. Status: " + authorization.status + ". Deployment: " + (authorization.claims?.deployment_id || "unknown") + ". Reason: " + (authorization.reason || "not supplied") + ". Time UTC: " + new Date().toISOString() + ". This is a signal, not proof of infringement." });
+    await transport.sendMail({ from: sender, to: recipient, subject: "WLMS deployment authorization alert: " + authorization.status, text: "A WLMS deployment authorization event was recorded. Status: " + authorization.status + ". Deployment: " + (authorization.claims?.deployment_id || "unknown") + ". Reason: " + (authorization.reason || "not supplied") + ". Time UTC: " + new Date().toISOString() + ". This is a signal, not proof of infringement." });
   } catch (error) {
     app.log.warn({ code: error.code || "mail_delivery_failed" }, "WLMS owner security alert could not be delivered");
   } finally { transport.close(); }
