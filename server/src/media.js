@@ -50,7 +50,7 @@ async function saveUpload(request, pool, visibility, actorId, requireConsent = f
     await addAudit(actorId, "media.upload", "MediaAsset", id, { content_type: contentType, size_bytes: stored.size_bytes });
     return { id, file_uri: "media://" + id, file_url: "/api/media/" + id, sha256: stored.sha256, size_bytes: stored.size_bytes };
   } catch (error) {
-    await objectStorage.delete(storageKey).catch(() => {});
+    await storage.delete(storageKey).catch(() => {});
     if (error.code === "FST_REQ_FILE_TOO_LARGE") {
       throw Object.assign(new Error("File exceeds the upload limit."), { statusCode: 413 });
     }
@@ -59,7 +59,7 @@ async function saveUpload(request, pool, visibility, actorId, requireConsent = f
 }
 
 /** Store a camera-triggered JPEG using the same private media path as field uploads. */
-export async function saveCameraSnapshot(pool, buffer) {
+export async function saveCameraSnapshot(pool, buffer, storage = objectStorage) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer.length > 8 * 1024 * 1024 ||
       buffer[0] !== 0xff || buffer[1] !== 0xd8 || buffer[2] !== 0xff) {
     throw Object.assign(new Error("The camera response was not a valid JPEG snapshot."), { statusCode: 502 });
@@ -67,7 +67,7 @@ export async function saveCameraSnapshot(pool, buffer) {
   const id = randomUUID();
   const storageKey = `${id}.jpg`;
   try {
-    const stored = await objectStorage.put(storageKey, Readable.from(buffer));
+    const stored = await storage.put(storageKey, Readable.from(buffer));
     await pool.query(
       "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by, storage_provider, object_key) VALUES ($1,$2,$3,'image/jpeg',$4,$5,'private',NULL,$6,$2)",
       [id, storageKey, `camera-event-${id}.jpg`, stored.size_bytes, stored.sha256, stored.provider || "local"]
