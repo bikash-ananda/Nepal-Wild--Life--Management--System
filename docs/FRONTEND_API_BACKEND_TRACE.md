@@ -28,6 +28,8 @@ The route list below is taken from `src/App.jsx` and `src/lib/navigation.js`. Au
 
 ## Confirmed entity registry
 
+The registry contains **37** entity names (not 38). The evidence-based field, relationship, validation and role-scope inventory is maintained in [ENTITY_DATA_DICTIONARY.md](./ENTITY_DATA_DICTIONARY.md). That document separates frontend payload fields from server-enforced rules and explicitly marks unresolved contracts.
+
 The backend registry contains: `AIModel`, `Alert`, `AnimalIndividual`, `AuditLog`, `AutomationRule`, `Camera`, `CameraEvent`, `CameraPreset`, `ClassificationVote`, `DatasetRecord`, `DetectionEvent`, `DeterrentDevice`, `DeterrentRule`, `Device`, `DeviceLog`, `DeviceTemplate`, `EdgeDevice`, `HwcCase`, `Incident`, `KnowledgeBase`, `NotificationContact`, `NotificationRule`, `Patrol`, `Prediction`, `ResearchStudy`, `ResponseAction`, `ResponseProtocol`, `Sensor`, `Site`, `Species`, `StreamSession`, `TeamMember`, `TrainingJob`, `User`, `VerificationSample`, `VoiceCallLog`, `WildlifeObservation`.
 
 Most domain entities are stored as `app_records(entity,id,data jsonb)`; this registry does not imply each has a database-enforced field schema. The implementation currently applies common coordinate validation, generic filter validation, pilot-action restrictions and entity/role/site checks. Per-entity strict field schemas and complete relationship validation are not yet implemented.
@@ -48,6 +50,8 @@ Most domain entities are stored as `app_records(entity,id,data jsonb)`; this reg
 - Generic read authorization and database-side pagination predicates must remain equivalent; add regression tests for role/site/owner combinations.
 - `canReadMedia` currently infers access by scanning JSON references and ownership. It should move toward explicit media relationships; unknown references must deny deletion, not imply no references.
 - Current media response is private and no-store. Public gallery publishing is not equivalent to setting a generic visibility flag; requires explicit approval and separate public-display consent.
+- The current `/api/media/signed-url` handler returns an application-relative `/api/media/:id` URL after authorization; it is not a provider-generated time-limited signed URL. Remote object storage must remain disabled until a real private signed-read implementation exists.
+- Camera-event bulk pruning removes aged event records but deliberately does not delete media bytes or metadata. This is conservative; media reclamation needs explicit reference tracking and orphan reconciliation first.
 
 ## Data placement decision
 
