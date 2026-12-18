@@ -69,8 +69,8 @@ export async function saveCameraSnapshot(pool, buffer) {
   try {
     const stored = await objectStorage.put(storageKey, Readable.from(buffer));
     await pool.query(
-      "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by) VALUES ($1,$2,$3,'image/jpeg',$4,$5,'private',NULL,'local',$2)",
-      [id, storageKey, `camera-event-${id}.jpg`, stored.size_bytes, stored.sha256]
+      "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by) VALUES ($1,$2,$3,'image/jpeg',$4,$5,'private',NULL,$6,$2)",
+      [id, storageKey, `camera-event-${id}.jpg`, stored.size_bytes, stored.sha256, stored.provider || "local"]
     );
   } catch (error) {
     await objectStorage.delete(storageKey).catch(() => {});
