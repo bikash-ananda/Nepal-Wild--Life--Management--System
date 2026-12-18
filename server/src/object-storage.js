@@ -38,6 +38,7 @@ export class LocalObjectStorageAdapter extends ObjectStorageAdapter {
     await mkdir(this.root, { recursive: true });
     const hash = createHash("sha256");
     let sizeBytes = 0;
+    let created = false;
     const meter = new Transform({
       transform(chunk, _encoding, callback) {
         sizeBytes += chunk.length;
@@ -45,11 +46,15 @@ export class LocalObjectStorageAdapter extends ObjectStorageAdapter {
         callback(null, chunk);
       },
     });
+    const output = createWriteStream(destination, { flags: "wx" });
+    // Only remove a partial file if this invocation actually created it.
+    // In particular, EEXIST must never unlink a pre-existing object.
+    output.once("open", () => { created = true; });
     try {
-      await pipeline(body, meter, createWriteStream(destination, { flags: "wx" }));
+      await pipeline(body, meter, output);
       return { key: String(key), size_bytes: sizeBytes, sha256: hash.digest("hex"), provider: "local" };
     } catch (error) {
-      await unlink(destination).catch(() => {});
+      if (created) await unlink(destination).catch(() => {});
       throw error;
     }
   }
