@@ -69,7 +69,7 @@ export async function saveCameraSnapshot(pool, buffer) {
   try {
     const stored = await objectStorage.put(storageKey, Readable.from(buffer));
     await pool.query(
-      "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by) VALUES ($1,$2,$3,'image/jpeg',$4,$5,'private',NULL,$6,$2)",
+      "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by, storage_provider, object_key) VALUES ($1,$2,$3,'image/jpeg',$4,$5,'private',NULL,$6,$2)",
       [id, storageKey, `camera-event-${id}.jpg`, stored.size_bytes, stored.sha256, stored.provider || "local"]
     );
   } catch (error) {
@@ -80,10 +80,15 @@ export async function saveCameraSnapshot(pool, buffer) {
 }
 
 export async function deleteCameraSnapshot(pool, id) {
-  const result = await pool.query("SELECT storage_key FROM media_assets WHERE id=$1", [id]);
+  // Persist intent before touching the object store. If deletion fails, the
+  // metadata remains as a retryable tombstone instead of losing its reference.
+  const result = await pool.query(
+    "UPDATE media_assets SET storage_state='delete_pending' WHERE id=$1 AND storage_state <> 'deleted' RETURNING storage_key",
+    [id]
+  );
   if (!result.rowCount) return;
   await objectStorage.delete(result.rows[0].storage_key);
-  await pool.query("DELETE FROM media_assets WHERE id=$1", [id]);
+  await pool.query("UPDATE media_assets SET storage_state='deleted' WHERE id=$1", [id]);
 }
 
 export async function pruneCameraSnapshots(pool, retentionDays = 30) {
@@ -121,14 +126,9 @@ export async function pruneCameraSnapshots(pool, retentionDays = 30) {
         await client.query("COMMIT");
         continue;
       }
-      if (row.media_id && !row.externally_referenced) {
-        try {
-          await objectStorage.delete(row.storage_key);
-        } catch (error) {
-          if (error.code !== "ENOENT") throw error;
-        }
-        await client.query("DELETE FROM media_assets WHERE id=$1", [row.media_id]);
-      }
+      // Retain media bytes and metadata during automatic event pruning.
+      // The current JSONB reference scan is not a complete relationship
+      // inventory; automatic deletion could destroy scientific evidence.
       await client.query("COMMIT");
       deletedEvents += 1;
     } catch (error) {
