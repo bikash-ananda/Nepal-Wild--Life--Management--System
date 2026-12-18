@@ -70,3 +70,38 @@ test("factory keeps local as the default and rejects unconfigured remote provide
   assert.ok(createObjectStorageAdapter({ root: "/tmp/wlms" }) instanceof LocalObjectStorageAdapter);
   assert.throws(() => createObjectStorageAdapter({ provider: "s3-compatible" }), /missing provider driver/);
 });
+
+test("remote adapter cleans up a provider object when upload fails after persistence", async () => {
+  const objects = new Set();
+  const calls = [];
+  const driver = {
+    async putObject({ key, body }) {
+      for await (const _chunk of body) { /* consume upload stream */ }
+      objects.add(key);
+      throw new Error("provider connection lost after object write");
+    },
+    async getObject() { return Readable.from(""); },
+    async deleteObject({ key }) { calls.push(["delete", key]); objects.delete(key); },
+    async headObject() { return { size_bytes: 0 }; },
+  };
+  const store = new RemoteObjectStorageAdapter(driver);
+  await assert.rejects(() => store.put("generated-uuid.jpg", Readable.from("abc")), /provider connection lost/);
+  assert.deepEqual(calls, [["delete", "generated-uuid.jpg"]]);
+  assert.equal(objects.has("generated-uuid.jpg"), false);
+});
+
+test("remote adapter cleans up when provider size metadata is inconsistent", async () => {
+  const deleted = [];
+  const driver = {
+    async putObject({ key, body }) {
+      for await (const _chunk of body) { /* consume upload stream */ }
+      return { size_bytes: 999 };
+    },
+    async getObject() { return Readable.from(""); },
+    async deleteObject({ key }) { deleted.push(key); },
+    async headObject() { return { size_bytes: 0 }; },
+  };
+  const store = new RemoteObjectStorageAdapter(driver);
+  await assert.rejects(() => store.put("generated-uuid.jpg", Readable.from("abc")), /size that does not match/);
+  assert.deepEqual(deleted, ["generated-uuid.jpg"]);
+});
