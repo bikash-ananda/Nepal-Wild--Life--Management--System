@@ -92,6 +92,18 @@ export function asObject(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
+const serverManagedRecordFields = new Set([
+  "created_by", "updated_by", "__created_by",
+  "created_date", "created_at", "updated_date", "updated_at",
+]);
+
+/** Remove client-controlled copies of server-owned audit/clock fields. */
+export function stripServerManagedRecordFields(value) {
+  const data = { ...asObject(value) };
+  for (const field of serverManagedRecordFields) delete data[field];
+  return data;
+}
+
 function sanitizeInventory(entity, value) {
   const fields = inventoryFields[entity];
   if (!fields) return asObject(value);
@@ -378,7 +390,7 @@ export async function listRecords(pool, entity, filter = {}, options = {}, user 
 }
 
 export async function createRecord(pool, entity, payload, actorId = null) {
-  payload = normalizeLocationFields(sanitizeInventory(entity, payload));
+  payload = normalizeLocationFields(sanitizeInventory(entity, stripServerManagedRecordFields(payload)));
   enforcePilotActions(entity, payload);
   const id = String(payload.id || randomUUID());
   const now = new Date().toISOString();
@@ -399,7 +411,8 @@ export async function updateRecord(pool, entity, id, patch, actorId = null) {
   const existing = await getRecord(pool, entity, id);
   if (!existing) return null;
   const now = new Date().toISOString();
-  const merged = { ...existing, ...asObject(patch), id, updated_date: now, updated_at: now };
+  const safePatch = stripServerManagedRecordFields(patch);
+  const merged = { ...existing, ...safePatch, id, updated_date: now, updated_at: now };
   const data = { ...normalizeLocationFields(sanitizeInventory(entity, merged)), id, updated_date: now, updated_at: now };
   enforcePilotActions(entity, data);
   const result = await pool.query(
