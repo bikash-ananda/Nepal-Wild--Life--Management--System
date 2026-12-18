@@ -309,7 +309,9 @@ export async function listRecords(pool, entity, filter = {}, options = {}, user 
     // Sensitive reports use the canonical JavaScript visibility policy.
     // Avoid a narrower SQL pre-filter that can omit owner aliases such as reporter_id/user_id.
     const useDatabasePagination = filterIsEmpty && !options.distinct
-      && sortableKeys.has(sortKey) && !siteSensitiveReportEntities.has(entity);
+      && sortableKeys.has(sortKey)
+      && !((user && !["admin", "researcher", "reviewer"].includes(user.role))
+        && siteSensitiveReportEntities.has(entity));
     let result;
     if (useDatabasePagination) {
       const clauses = ["entity = $1"];
