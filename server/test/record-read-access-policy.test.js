@@ -54,3 +54,17 @@ test("client payloads cannot override server-owned record ownership or timestamp
   };
   assert.deepEqual(stripServerManagedRecordFields(payload), { species: "Leopard", id: "client-id" });
 });
+
+test("database owner identity overrides spoofable legacy owner aliases", () => {
+  const creator = { id: "creator-1", role: "community_reporter", site_ids: [] };
+  const forgedReporter = { id: "victim-1", role: "community_reporter", site_ids: [] };
+  const record = {
+    id: "incident-1",
+    reported_by: "victim-1",
+    reporter_id: "victim-1",
+    user_id: "victim-1",
+    __created_by: "creator-1",
+  };
+  assert.equal(canReadRecord(creator, "Incident", record), true);
+  assert.equal(canReadRecord(forgedReporter, "Incident", record), false);
+});
