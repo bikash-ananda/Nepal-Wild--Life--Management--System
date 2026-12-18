@@ -3,7 +3,7 @@
 **Audited ref:** `work/data-contract-storage-adapter-v1` (PR #35).  
 **Purpose:** establish what the current code demonstrably stores and validates before introducing strict schemas or destructive migrations.
 
-> Important: the backend registry contains **38 entities**, not 37. The generic `app_records.data` JSONB model does not define a strict per-entity schema. This document distinguishes observed frontend payload fields from server-enforced rules; it does not promote UI-only checks into database guarantees. “Not established” means the repository evidence inspected so far does not prove a contract.
+> Important: the backend registry contains **37 entities**. The generic `app_records.data` JSONB model does not define a strict per-entity schema. This document distinguishes observed frontend payload fields from server-enforced rules; it does not promote UI-only checks into database guarantees. “Not established” means the repository evidence inspected so far does not prove a contract.
 
 ## 1. Persistence and common record envelope
 
@@ -143,7 +143,7 @@ The UI navigation role arrays are not authorization. Some UI role names (`super_
 4. Establish canonical `species_id` while preserving existing species labels for old clients and unresolved taxonomy.
 5. Validate `site_id` against the authenticated user's grants on create and update; preserve owner-scoped unassigned public reports.
 6. Add an explicit media-reference registry/relationship table. Unknown or unindexed references must block deletion.
-7. Audit every dedicated endpoint and all 38 entity writers before enabling strict allowlists or required fields.
+7. Audit every dedicated endpoint and all 37 entity writers before enabling strict allowlists or required fields.
 8. Keep migrations additive and reversible; do not backfill/rename/drop columns until legacy rows and running versions have been measured.
 
 ## 8. Source files inspected
