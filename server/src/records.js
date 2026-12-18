@@ -19,8 +19,12 @@ const siteSensitiveReportEntities = new Set([
   "CameraEvent", "DetectionEvent", "HwcCase", "Incident", "Patrol", "WildlifeObservation",
 ]);
 const fieldWriteEntities = new Set([
-  "AuditLog", "DatasetRecord", "HwcCase", "Incident", "Patrol",
-  "ResponseAction", "WildlifeObservation",
+  "HwcCase", "Incident", "Patrol", "ResponseAction", "WildlifeObservation",
+]);
+const protectedDeleteEntities = new Set([
+  "AnimalIndividual", "AuditLog", "CameraEvent", "ClassificationVote", "DatasetRecord",
+  "DetectionEvent", "HwcCase", "Incident", "Patrol", "Prediction", "ResponseAction",
+  "Species", "VerificationSample", "WildlifeObservation",
 ]);
 const technicianInventoryEntities = new Set(["Camera", "Device", "EdgeDevice", "Sensor"]);
 const inventoryFields = {
@@ -218,6 +222,11 @@ function sortRecords(records, sort) {
 }
 
 export function canWrite(user, entity) {
+  // AuditLog is written only through the dedicated append-only audit service.
+  if (entity === "AuditLog") return false;
+  // Dataset curation is restricted to research/admin roles; field reporting
+  // must not directly populate or alter the curated training dataset.
+  if (entity === "DatasetRecord") return ["admin", "researcher"].includes(user.role);
   if (entity === "User") return user.role === "admin";
   if (entity === "VerificationSample") return ["admin", "researcher", "reviewer"].includes(user.role);
   if (["admin", "researcher"].includes(user.role)) return true;
@@ -398,6 +407,9 @@ export async function updateRecord(pool, entity, id, patch, actorId = null) {
 
 export async function deleteRecord(pool, entity, id, actorId = null) {
   if (entity === "User") throw Object.assign(new Error("User accounts must be disabled, not deleted."), { statusCode: 405 });
+  if (protectedDeleteEntities.has(entity)) {
+    throw Object.assign(new Error("This scientific, review, or audit record is protected from generic deletion. Use an approved archive or correction workflow."), { statusCode: 409 });
+  }
   const result = await pool.query("DELETE FROM app_records WHERE entity = $1 AND id = $2 RETURNING id", [entity, id]);
   if (!result.rowCount) return false;
   await addAudit(actorId, "record.delete", entity, id);
