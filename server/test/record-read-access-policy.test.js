@@ -31,3 +31,17 @@ test("site records and site changes respect assigned site grants", () => {
   assert.equal(canChangeRecordSite(user, { site_id: "site-a" }, { site_id: "site-b" }), false);
   assert.equal(canChangeRecordSite(user, { site_id: "site-a" }, { site_id: "site-a" }), true);
 });
+
+test("unscoped sensitive report ownership recognizes every supported owner alias", () => {
+  const user = { id: "reporter-1", role: "community_reporter", site_ids: [] };
+  for (const ownerField of ["reported_by", "reporter_id", "created_by", "user_id", "__created_by"]) {
+    assert.equal(canReadRecord(user, "Incident", { id: "incident-1", [ownerField]: "reporter-1" }), true, ownerField);
+    assert.equal(canReadRecord(user, "Incident", { id: "incident-2", [ownerField]: "another-user" }), false, ownerField);
+  }
+});
+
+test("field roles cannot read or mutate another site's sensitive report", () => {
+  const user = { id: "worker-1", role: "field_worker", site_ids: ["site-a"] };
+  assert.equal(canReadRecord(user, "HwcCase", { id: "case-1", site_id: "site-b", reported_by: "worker-1" }), false);
+  assert.equal(canReadRecord(user, "HwcCase", { id: "case-2", site_id: "site-b", created_by: "worker-1" }), false);
+});
