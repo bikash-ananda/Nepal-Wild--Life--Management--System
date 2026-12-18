@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { canChangeRecordSite, canReadRecord } from "../src/records.js";
+import { canChangeRecordSite, canReadRecord, stripServerManagedRecordFields } from "../src/records.js";
 
 test("site-scoped records are readable only within the user's assigned sites", () => {
   const user = { id: "worker-1", role: "field_worker", site_ids: ["site-a"] };
@@ -44,4 +44,13 @@ test("field roles cannot read or mutate another site's sensitive report", () => 
   const user = { id: "worker-1", role: "field_worker", site_ids: ["site-a"] };
   assert.equal(canReadRecord(user, "HwcCase", { id: "case-1", site_id: "site-b", reported_by: "worker-1" }), false);
   assert.equal(canReadRecord(user, "HwcCase", { id: "case-2", site_id: "site-b", created_by: "worker-1" }), false);
+});
+
+test("client payloads cannot override server-owned record ownership or timestamps", () => {
+  const payload = {
+    species: "Leopard", id: "client-id", created_by: "victim-user", updated_by: "victim-user",
+    __created_by: "victim-user", created_date: "1900-01-01", created_at: "1900-01-01",
+    updated_date: "1900-01-01", updated_at: "1900-01-01",
+  };
+  assert.deepEqual(stripServerManagedRecordFields(payload), { species: "Leopard", id: "client-id" });
 });
