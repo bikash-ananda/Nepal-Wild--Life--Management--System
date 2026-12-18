@@ -84,7 +84,11 @@ Observed form fields:
 
 UI type choices include wildlife harm/rescue, poaching/illegal activity, habitat/fire/encroachment, conflict and other. These choices are UI options, not a server enum guarantee.
 
-### CameraEvent — `server/src/cameras.js`\n\nObserved snapshot references written on camera-triggered events include `photo_uri`, `image_uri`, `photo_url` and `snapshot_asset_id`. The media read authorization predicate now recognizes both URI and URL forms, `snapshot_asset_id`, and `photos[]` URL entries.\n\n### Offline FieldCapture — `src/pages/FieldCapture.jsx`
+### CameraEvent — `server/src/cameras.js`
+
+Observed snapshot references written on camera-triggered events include `photo_uri`, `image_uri`, `photo_url` and `snapshot_asset_id`. The media read authorization predicate now recognizes both URI and URL forms, `snapshot_asset_id`, and `photos[]` URL entries.
+
+### Offline FieldCapture — `src/pages/FieldCapture.jsx`
 
 Observed queued capture fields:
 - `photoDataUrl`, optional `audioBlob`
