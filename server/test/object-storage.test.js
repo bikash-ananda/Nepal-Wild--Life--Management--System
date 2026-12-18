@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { createObjectStorageAdapter, LocalObjectStorageAdapter, RemoteObjectStorageAdapter } from "./object-storage.js";
+
+test("local adapter stores, hashes, reads and deletes an opaque object key", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "wlms-object-store-"));
+  try {
+    const store = new LocalObjectStorageAdapter(root);
+    const result = await store.put("sample.bin", Readable.from(Buffer.from("wildlife")));
+    assert.equal(result.size_bytes, 8);
+    assert.equal(result.sha256, "9d3c4c1a4a2c3c1c9f6d5f0f4f4f8f5e");
+    assert.equal((await readFile(path.join(root, "sample.bin"))).toString(), "wildlife");
+    assert.equal((await store.head("sample.bin")).size_bytes, 8);
+    await store.delete("sample.bin");
+    await assert.rejects(() => store.head("sample.bin"), { code: "ENOENT" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("local adapter rejects path traversal", async () => {
+  const store = new LocalObjectStorageAdapter("/tmp/wlms-object-store-test");
+  assert.throws(() => store.resolveKey("../outside"));
+  assert.throws(() => store.resolveKey("nested/file"));
+});
+
+test("remote adapter delegates to an injected provider driver", async () => {
+  const calls = [];
+  const driver = {
+    async putObject(input) { calls.push(["put", input.key]); return { size_bytes: 3, sha256: "abc" }; },
+    async getObject(input) { calls.push(["get", input.key]); return Readable.from("abc"); },
+    async deleteObject(input) { calls.push(["delete", input.key]); },
+    async headObject(input) { calls.push(["head", input.key]); return { size_bytes: 3 }; },
+  };
+  const store = new RemoteObjectStorageAdapter(driver);
+  assert.equal((await store.put("k", Readable.from("abc"))).size_bytes, 3);
+  assert.equal((await store.head("k")).provider, "s3-compatible");
+  assert.equal((await store.get("k")).readable, true);
+  await store.delete("k");
+  assert.deepEqual(calls.map((item) => item[0]), ["put", "head", "get", "delete"]);
+});
+
+test("factory keeps local as the default and rejects unconfigured remote providers", () => {
+  assert.ok(createObjectStorageAdapter({ root: "/tmp/wlms" }) instanceof LocalObjectStorageAdapter);
+  assert.throws(() => createObjectStorageAdapter({ provider: "s3-compatible" }), /missing provider driver/);
+});
