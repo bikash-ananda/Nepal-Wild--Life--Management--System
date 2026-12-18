@@ -182,7 +182,10 @@ export async function canAccessMedia(pool, user, id, uploadedBy) {
         OR data->>'photo_uri' = $1
         OR data->>'audio_uri' = $1
         OR data->>'image_url' = $2
-        OR data->>'media_asset_id' = $3`,
+        OR data->>'photo_url' = $2
+        OR data->>'media_asset_id' = $3
+        OR data->>'snapshot_asset_id' = $3
+        OR data->'photos' @> jsonb_build_array($2)`,
     [uri, url, id]
   );
   return result.rows.some((row) => {
