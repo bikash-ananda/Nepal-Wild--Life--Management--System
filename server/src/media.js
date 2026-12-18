@@ -91,27 +91,23 @@ export async function deleteCameraSnapshot(pool, id) {
   await pool.query("UPDATE media_assets SET storage_state='deleted' WHERE id=$1", [id]);
 }
 
-export async function pruneCameraSnapshots(pool, retentionDays = 30) {
+export async function pruneCameraSnapshots(pool, retentionDays = 30, options = {}) {
   const requestedDays = Number(retentionDays);
   const days = Number.isFinite(requestedDays) ? Math.max(1, Math.min(365, requestedDays)) : 30;
+  const apply = options.apply === true;
+  const requestedLimit = Number(options.limit ?? 100);
+  const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(500, Math.floor(requestedLimit))) : 100;
   const result = await pool.query(
-    `SELECT r.id AS event_id, m.id AS media_id, m.storage_key,
-       CASE WHEN m.id IS NULL THEN false ELSE EXISTS (
-         SELECT 1 FROM app_records other
-         WHERE (other.entity <> 'CameraEvent' OR other.id <> r.id) AND (
-           other.data->>'image_uri' = 'media://' || m.id::text OR
-           other.data->>'photo_uri' = 'media://' || m.id::text OR
-           other.data->>'image_url' = '/api/media/' || m.id::text OR
-           other.data->>'photo_url' = '/api/media/' || m.id::text OR
-           other.data->>'media_asset_id' = m.id::text OR
-           other.data->'photos' @> jsonb_build_array('media://' || m.id::text) OR
-           other.data->'photos' @> jsonb_build_array('/api/media/' || m.id::text)
-         )
-       ) END AS externally_referenced
-     FROM app_records r LEFT JOIN media_assets m ON m.id::text = r.data->>'snapshot_asset_id'
-     WHERE r.entity='CameraEvent' AND r.created_at < now() - make_interval(days => $1::int)
-     ORDER BY r.created_at ASC`, [days]
+    `SELECT id AS event_id
+     FROM app_records
+     WHERE entity='CameraEvent' AND created_at < now() - make_interval(days => $1::int)
+     ORDER BY created_at ASC
+     LIMIT $2`, [days, limit]
   );
+
+  // Dry-run is the default. Event pruning never deletes media bytes or metadata.
+  if (!apply) return result.rows.length;
+
   let deletedEvents = 0;
   for (const row of result.rows) {
     const client = await pool.connect();
@@ -126,9 +122,6 @@ export async function pruneCameraSnapshots(pool, retentionDays = 30) {
         await client.query("COMMIT");
         continue;
       }
-      // Retain media bytes and metadata during automatic event pruning.
-      // The current JSONB reference scan is not a complete relationship
-      // inventory; automatic deletion could destroy scientific evidence.
       await client.query("COMMIT");
       deletedEvents += 1;
     } catch (error) {
