@@ -45,13 +45,13 @@ Most domain entities are stored as `app_records(entity,id,data jsonb)`; this reg
 
 ## Known correctness risks
 
-- Generic PATCH currently merges a payload and updates the JSONB record; field allowlisting is not universal for domain entities.
-- Generic delete is available to any role that passes `canWrite`; high-value scientific/evidence entities need explicit deletion policy and audit.
+- Generic PATCH still has no per-entity field allowlist. Client-supplied ownership/audit timestamps (`created_by`, `updated_by`, `created_at`, `updated_at`, `created_date`, `updated_date`, `__created_by`) are now stripped; full entity-specific validation remains outstanding.
+- Generic delete remains available to roles that pass `canWrite` for non-protected entities. Scientific, review, taxonomy and evidence entities are blocked from generic deletion; remaining entities need explicit archive/retention policy.
 - Generic read authorization and database-side pagination predicates must remain equivalent; add regression tests for role/site/owner combinations.
-- `canReadMedia` currently infers access by scanning JSON references and ownership. It should move toward explicit media relationships; unknown references must deny deletion, not imply no references.
+- `canReadMedia` currently infers access by scanning JSON references and ownership, now including camera snapshot IDs and URL aliases. This remains a compatibility scan, not an explicit reference registry; any future media reclamation must fail closed when references are unknown.
 - Current media response is private and no-store. Public gallery publishing is not equivalent to setting a generic visibility flag; requires explicit approval and separate public-display consent.
 - The current `/api/media/signed-url` handler returns an application-relative `/api/media/:id` URL after authorization; it is not a provider-generated time-limited signed URL. Remote object storage must remain disabled until a real private signed-read implementation exists.
-- Camera-event bulk pruning removes aged event records but deliberately does not delete media bytes or metadata. This is conservative; media reclamation needs explicit reference tracking and orphan reconciliation first.
+- Camera-event bulk pruning removes aged event records but deliberately does not delete media bytes or metadata. Snapshot cleanup invoked after a failed event creation checks known record and AI-job references before marking an asset delete-pending; a full explicit reference registry and orphan reconciliation are still required before automated bulk media reclamation.
 
 ## Data placement decision
 
