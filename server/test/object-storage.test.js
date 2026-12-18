@@ -46,13 +46,20 @@ test("local adapter rejects path traversal", async () => {
 test("remote adapter delegates to an injected provider driver", async () => {
   const calls = [];
   const driver = {
-    async putObject(input) { calls.push(["put", input.key]); return { size_bytes: 3, sha256: "abc" }; },
+    async putObject(input) {
+      calls.push(["put", input.key]);
+      let size_bytes = 0;
+      for await (const chunk of input.body) size_bytes += chunk.length;
+      return { size_bytes };
+    },
     async getObject(input) { calls.push(["get", input.key]); return Readable.from("abc"); },
     async deleteObject(input) { calls.push(["delete", input.key]); },
     async headObject(input) { calls.push(["head", input.key]); return { size_bytes: 3 }; },
   };
   const store = new RemoteObjectStorageAdapter(driver);
-  assert.equal((await store.put("k", Readable.from("abc"))).size_bytes, 3);
+  const uploaded = await store.put("k", Readable.from("abc"));
+  assert.equal(uploaded.size_bytes, 3);
+  assert.equal(uploaded.sha256, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   assert.equal((await store.head("k")).provider, "s3-compatible");
   assert.equal((await store.get("k")).readable, true);
   await store.delete("k");
