@@ -100,11 +100,11 @@ jobs:
           test -n "$DEPLOY_KEY"
           test -n "$KNOWN_HOSTS"
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/wlms_deploy
+          printf '%s\\n' "$DEPLOY_KEY" > ~/.ssh/wlms_deploy
           chmod 600 ~/.ssh/wlms_deploy
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
-      - name: Install root-owned Azure deployment helper
+      - name: Verify one-time root helper permission
         env:
           DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.WLMS_DEPLOY_USER }}
@@ -113,16 +113,15 @@ jobs:
           test -n "$DEPLOY_HOST"
           test -n "$DEPLOY_USER"
           DEPLOY_HOST_KEY_ALIAS="${DEPLOY_HOST_KEY_ALIAS:-$DEPLOY_HOST}"
-          ssh -i ~/.ssh/wlms_deploy \
-            -o IdentitiesOnly=yes \
-            -o BatchMode=yes \
-            -o ConnectTimeout=15 \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile=~/.ssh/known_hosts \
-            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            "sudo -n tee /usr/local/sbin/wlms-deploy >/dev/null && sudo -n chown root:root /usr/local/sbin/wlms-deploy && sudo -n chmod 700 /usr/local/sbin/wlms-deploy" \
-            < infra/deploy/azure-wlms-deploy.sh
+          ssh -i ~/.ssh/wlms_deploy \\
+            -o IdentitiesOnly=yes \\
+            -o BatchMode=yes \\
+            -o ConnectTimeout=15 \\
+            -o StrictHostKeyChecking=yes \\
+            -o UserKnownHostsFile=~/.ssh/known_hosts \\
+            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \\
+            "$DEPLOY_USER@$DEPLOY_HOST" \\
+            "sudo -n -l /usr/local/sbin/wlms-deploy"
       - name: Deploy and verify exact commit
         env:
           DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
@@ -132,14 +131,14 @@ jobs:
           test "$GITHUB_REF" = "refs/heads/main"
           DEPLOY_HOST_KEY_ALIAS="${DEPLOY_HOST_KEY_ALIAS:-$DEPLOY_HOST}"
           [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
-          DEPLOY_OUTPUT="$(ssh -i ~/.ssh/wlms_deploy \
-            -o IdentitiesOnly=yes \
-            -o BatchMode=yes \
-            -o ConnectTimeout=15 \
-            -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile=~/.ssh/known_hosts \
-            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
+          DEPLOY_OUTPUT="$(ssh -i ~/.ssh/wlms_deploy \\
+            -o IdentitiesOnly=yes \\
+            -o BatchMode=yes \\
+            -o ConnectTimeout=15 \\
+            -o StrictHostKeyChecking=yes \\
+            -o UserKnownHostsFile=~/.ssh/known_hosts \\
+            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \\
+            "$DEPLOY_USER@$DEPLOY_HOST" \\
             "sudo -n /usr/local/sbin/wlms-deploy '$GITHUB_SHA'")"
-          printf '%s\n' "$DEPLOY_OUTPUT"
+          printf '%s\\n' "$DEPLOY_OUTPUT"
           test "$DEPLOY_OUTPUT" = "DEPLOYED_SHA=$GITHUB_SHA"
