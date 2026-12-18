@@ -71,23 +71,23 @@ test("factory keeps local as the default and rejects unconfigured remote provide
   assert.throws(() => createObjectStorageAdapter({ provider: "s3-compatible" }), /missing provider driver/);
 });
 
-test("remote adapter cleans up a provider object when upload fails after persistence", async () => {
-  const objects = new Set();
+test("remote adapter never deletes an existing object when provider rejects a colliding key", async () => {
+  const objects = new Set(["generated-uuid.jpg"]);
   const calls = [];
   const driver = {
-    async putObject({ key, body }) {
-      for await (const _chunk of body) { /* consume upload stream */ }
-      objects.add(key);
-      throw new Error("provider connection lost after object write");
+    async putObject() {
+      const error = new Error("object already exists");
+      error.code = "EEXIST";
+      throw error;
     },
     async getObject() { return Readable.from(""); },
     async deleteObject({ key }) { calls.push(["delete", key]); objects.delete(key); },
     async headObject() { return { size_bytes: 0 }; },
   };
   const store = new RemoteObjectStorageAdapter(driver);
-  await assert.rejects(() => store.put("generated-uuid.jpg", Readable.from("abc")), /provider connection lost/);
-  assert.deepEqual(calls, [["delete", "generated-uuid.jpg"]]);
-  assert.equal(objects.has("generated-uuid.jpg"), false);
+  await assert.rejects(() => store.put("generated-uuid.jpg", Readable.from("abc")), { code: "EEXIST" });
+  assert.deepEqual(calls, []);
+  assert.equal(objects.has("generated-uuid.jpg"), true);
 });
 
 test("remote adapter cleans up when provider size metadata is inconsistent", async () => {
