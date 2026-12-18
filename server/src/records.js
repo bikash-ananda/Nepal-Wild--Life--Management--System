@@ -416,7 +416,7 @@ export async function updateRecord(pool, entity, id, patch, actorId = null) {
   if (!existing) return null;
   const now = new Date().toISOString();
   const safePatch = stripServerManagedRecordFields(patch);
-  const merged = { ...existing, ...safePatch, id, updated_date: now, updated_at: now };
+  const merged = { ...stripServerManagedRecordFields(existing), ...safePatch, id, updated_date: now, updated_at: now };
   const data = { ...normalizeLocationFields(sanitizeInventory(entity, merged)), id, updated_date: now, updated_at: now };
   enforcePilotActions(entity, data);
   const result = await pool.query(
