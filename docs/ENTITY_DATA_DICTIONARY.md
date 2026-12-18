@@ -86,7 +86,7 @@ UI type choices include wildlife harm/rescue, poaching/illegal activity, habitat
 
 ### CameraEvent — `server/src/cameras.js`
 
-Observed snapshot references written on camera-triggered events include `photo_uri`, `image_uri`, `photo_url` and `snapshot_asset_id`. The media read authorization predicate now recognizes both URI and URL forms, `snapshot_asset_id`, and `photos[]` URL entries.
+Observed snapshot references written on camera-triggered events include `photo_uri`, `image_uri`, `photo_url` and `snapshot_asset_id`. The media read authorization predicate now recognizes both URI and URL forms, `snapshot_asset_id`, and `photos[]` URL entries. Camera snapshot cleanup now checks these known references plus `wildlife_ai_jobs.media_asset_id` before deleting object bytes; this is a defensive scan, not a complete explicit media-reference registry.
 
 ### Offline FieldCapture — `src/pages/FieldCapture.jsx`
 
