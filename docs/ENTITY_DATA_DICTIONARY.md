@@ -61,7 +61,6 @@ The names below are copied from `server/src/entities.js`. “Generic JSONB” is
 | 35 | VerificationSample | Human verification sample | Generic JSONB; reviewer/admin/researcher policy; protected delete |
 | 36 | VoiceCallLog | Call workflow evidence | Generic JSONB; no strict schema established |
 | 37 | WildlifeObservation | Wildlife observation | Generic JSONB; field/reviewer write policy; sensitive-location visibility; protected delete |
-| 38 | (count check) | — | Registry count is 37 names in the source list above; numbered list is intentionally 1–37. |
 
 ## 3. Fields directly observed in frontend payloads
 
