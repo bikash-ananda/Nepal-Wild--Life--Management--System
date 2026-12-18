@@ -100,9 +100,9 @@ jobs:
           test -n "$DEPLOY_KEY"
           test -n "$KNOWN_HOSTS"
           install -m 700 -d ~/.ssh
-          printf '%s\\n' "$DEPLOY_KEY" > ~/.ssh/wlms_deploy
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/wlms_deploy
           chmod 600 ~/.ssh/wlms_deploy
-          printf '%s\\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
       - name: Verify one-time root helper permission
         env:
@@ -140,5 +140,5 @@ jobs:
             -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "sudo -n /usr/local/sbin/wlms-deploy '$GITHUB_SHA'")"
-          printf '%s\\n' "$DEPLOY_OUTPUT"
+          printf '%s\n' "$DEPLOY_OUTPUT"
           test "$DEPLOY_OUTPUT" = "DEPLOYED_SHA=$GITHUB_SHA"
