@@ -48,6 +48,15 @@ CREATE TABLE IF NOT EXISTS media_assets (
 );
 CREATE INDEX IF NOT EXISTS media_assets_hash_idx ON media_assets (sha256);
 
+-- Expand-only media storage metadata; legacy storage_key remains valid.
+ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS storage_provider text NOT NULL DEFAULT 'local';
+ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS storage_bucket text;
+ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS object_key text;
+ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS storage_state text NOT NULL DEFAULT 'ready';
+ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS public_display_allowed boolean NOT NULL DEFAULT false;
+ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS ai_training_allowed boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS media_assets_storage_state_idx ON media_assets (storage_state, created_at);
+
 CREATE TABLE IF NOT EXISTS camera_connections (
   camera_entity text NOT NULL DEFAULT 'Camera' CHECK (camera_entity = 'Camera'),
   camera_id text PRIMARY KEY,
