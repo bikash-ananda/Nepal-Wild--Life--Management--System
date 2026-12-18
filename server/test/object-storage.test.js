@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -17,6 +17,21 @@ test("local adapter stores, hashes, reads and deletes an opaque object key", asy
     assert.equal((await store.head("sample.bin")).size_bytes, 8);
     await store.delete("sample.bin");
     await assert.rejects(() => store.head("sample.bin"), { code: "ENOENT" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a key collision never deletes an object created by an earlier upload", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "wlms-object-store-collision-"));
+  try {
+    const store = new LocalObjectStorageAdapter(root);
+    await writeFile(path.join(root, "existing.bin"), "keep-existing-evidence");
+    await assert.rejects(
+      () => store.put("existing.bin", Readable.from("replacement")),
+      { code: "EEXIST" }
+    );
+    assert.equal((await readFile(path.join(root, "existing.bin"))).toString(), "keep-existing-evidence");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
