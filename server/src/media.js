@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { addAudit, objectStorage } from "./db.js";
@@ -44,10 +44,10 @@ async function saveUpload(request, pool, visibility, actorId, requireConsent = f
     const stored = await objectStorage.put(storageKey, part.file);
     if (part.file.truncated) throw Object.assign(new Error("File exceeds the upload limit."), { statusCode: 413 });
     await pool.query(
-      "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-      [id, storageKey, path.basename(part.filename || "upload" + extension).slice(0, 240), contentType, stored.size_bytes, stored.sha256, visibility, actorId || null]
+      "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by, storage_provider, object_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+      [id, storageKey, path.basename(part.filename || "upload" + extension).slice(0, 240), contentType, stored.size_bytes, stored.sha256, visibility, actorId || null, stored.provider || "local", storageKey]
     );
-    await addAudit(actorId, "media.upload", "MediaAsset", id, { content_type: contentType, size_bytes: fileStat.size });
+    await addAudit(actorId, "media.upload", "MediaAsset", id, { content_type: contentType, size_bytes: stored.size_bytes });
     return { id, file_uri: "media://" + id, file_url: "/api/media/" + id, sha256: stored.sha256, size_bytes: stored.size_bytes };
   } catch (error) {
     await objectStorage.delete(storageKey).catch(() => {});
@@ -69,7 +69,7 @@ export async function saveCameraSnapshot(pool, buffer) {
   try {
     const stored = await objectStorage.put(storageKey, Readable.from(buffer));
     await pool.query(
-      "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by) VALUES ($1,$2,$3,'image/jpeg',$4,$5,'private',NULL)",
+      "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by) VALUES ($1,$2,$3,'image/jpeg',$4,$5,'private',NULL,'local',$2)",
       [id, storageKey, `camera-event-${id}.jpg`, stored.size_bytes, stored.sha256]
     );
   } catch (error) {
@@ -164,7 +164,7 @@ export function registerMediaRoutes(app, pool, requireAuth, checkOrigin) {
   });
 
   app.get("/api/media/:id", { preHandler: requireAuth }, async (request, reply) => {
-    const result = await pool.query("SELECT storage_key, content_type, uploaded_by FROM media_assets WHERE id = $1", [request.params.id]);
+    const result = await pool.query("SELECT COALESCE(object_key, storage_key) AS storage_key, content_type, uploaded_by FROM media_assets WHERE id = $1", [request.params.id]);
     if (!result.rowCount || !(await canAccessMedia(pool, request.user, request.params.id, result.rows[0].uploaded_by))) {
       return reply.code(404).send({ error: "File not found." });
     }
