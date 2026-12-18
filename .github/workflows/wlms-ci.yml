@@ -113,14 +113,14 @@ jobs:
           test -n "$DEPLOY_HOST"
           test -n "$DEPLOY_USER"
           DEPLOY_HOST_KEY_ALIAS="${DEPLOY_HOST_KEY_ALIAS:-$DEPLOY_HOST}"
-          ssh -i ~/.ssh/wlms_deploy \\
-            -o IdentitiesOnly=yes \\
-            -o BatchMode=yes \\
-            -o ConnectTimeout=15 \\
-            -o StrictHostKeyChecking=yes \\
-            -o UserKnownHostsFile=~/.ssh/known_hosts \\
-            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \\
-            "$DEPLOY_USER@$DEPLOY_HOST" \\
+          ssh -i ~/.ssh/wlms_deploy \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
             "sudo -n -l /usr/local/sbin/wlms-deploy"
       - name: Deploy and verify exact commit
         env:
@@ -131,14 +131,14 @@ jobs:
           test "$GITHUB_REF" = "refs/heads/main"
           DEPLOY_HOST_KEY_ALIAS="${DEPLOY_HOST_KEY_ALIAS:-$DEPLOY_HOST}"
           [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
-          DEPLOY_OUTPUT="$(ssh -i ~/.ssh/wlms_deploy \\
-            -o IdentitiesOnly=yes \\
-            -o BatchMode=yes \\
-            -o ConnectTimeout=15 \\
-            -o StrictHostKeyChecking=yes \\
-            -o UserKnownHostsFile=~/.ssh/known_hosts \\
-            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \\
-            "$DEPLOY_USER@$DEPLOY_HOST" \\
+          DEPLOY_OUTPUT="$(ssh -i ~/.ssh/wlms_deploy \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
             "sudo -n /usr/local/sbin/wlms-deploy '$GITHUB_SHA'")"
           printf '%s\\n' "$DEPLOY_OUTPUT"
           test "$DEPLOY_OUTPUT" = "DEPLOYED_SHA=$GITHUB_SHA"
