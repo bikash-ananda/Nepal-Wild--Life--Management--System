@@ -156,7 +156,7 @@ export function registerMediaRoutes(app, pool, requireAuth, checkOrigin) {
   app.post("/api/media/signed-url", { preHandler: requireAuth }, async (request, reply) => {
     const id = mediaIdFromUri(request.body?.file_uri);
     if (!id) return reply.code(400).send({ error: "Invalid file reference." });
-    const result = await pool.query("SELECT id, uploaded_by FROM media_assets WHERE id = $1", [id]);
+    const result = await pool.query("SELECT id, uploaded_by FROM media_assets WHERE id = $1 AND storage_state = 'ready'", [id]);
     if (!result.rowCount || !(await canAccessMedia(pool, request.user, id, result.rows[0].uploaded_by))) {
       return reply.code(404).send({ error: "File not found." });
     }
@@ -164,7 +164,7 @@ export function registerMediaRoutes(app, pool, requireAuth, checkOrigin) {
   });
 
   app.get("/api/media/:id", { preHandler: requireAuth }, async (request, reply) => {
-    const result = await pool.query("SELECT COALESCE(object_key, storage_key) AS storage_key, content_type, uploaded_by FROM media_assets WHERE id = $1", [request.params.id]);
+    const result = await pool.query("SELECT COALESCE(object_key, storage_key) AS storage_key, content_type, uploaded_by FROM media_assets WHERE id = $1 AND storage_state = 'ready'", [request.params.id]);
     if (!result.rowCount || !(await canAccessMedia(pool, request.user, request.params.id, result.rows[0].uploaded_by))) {
       return reply.code(404).send({ error: "File not found." });
     }
