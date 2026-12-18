@@ -1,9 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { pipeline } from "node:stream/promises";
-import { addAudit, mediaRoot } from "./db.js";
+import { Readable } from "node:stream";
+import { addAudit, objectStorage } from "./db.js";
 import { canReadSite } from "./records.js";
 
 const extensions = new Map([
@@ -42,21 +40,17 @@ async function saveUpload(request, pool, visibility, actorId, requireConsent = f
   }
   const id = randomUUID();
   const storageKey = id + extension;
-  const destination = path.join(mediaRoot, storageKey);
   try {
-    await mkdir(mediaRoot, { recursive: true });
-    await pipeline(part.file, createWriteStream(destination, { flags: "wx" }));
+    const stored = await objectStorage.put(storageKey, part.file);
     if (part.file.truncated) throw Object.assign(new Error("File exceeds the upload limit."), { statusCode: 413 });
-    const fileStat = await stat(destination);
-    const sha256 = createHash("sha256").update(await readFile(destination)).digest("hex");
     await pool.query(
       "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-      [id, storageKey, path.basename(part.filename || "upload" + extension).slice(0, 240), contentType, fileStat.size, sha256, visibility, actorId || null]
+      [id, storageKey, path.basename(part.filename || "upload" + extension).slice(0, 240), contentType, stored.size_bytes, stored.sha256, visibility, actorId || null]
     );
     await addAudit(actorId, "media.upload", "MediaAsset", id, { content_type: contentType, size_bytes: fileStat.size });
-    return { id, file_uri: "media://" + id, file_url: "/api/media/" + id, sha256, size_bytes: fileStat.size };
+    return { id, file_uri: "media://" + id, file_url: "/api/media/" + id, sha256: stored.sha256, size_bytes: stored.size_bytes };
   } catch (error) {
-    await unlink(destination).catch(() => {});
+    await objectStorage.delete(storageKey).catch(() => {});
     if (error.code === "FST_REQ_FILE_TOO_LARGE") {
       throw Object.assign(new Error("File exceeds the upload limit."), { statusCode: 413 });
     }
@@ -72,16 +66,14 @@ export async function saveCameraSnapshot(pool, buffer) {
   }
   const id = randomUUID();
   const storageKey = `${id}.jpg`;
-  const destination = path.join(mediaRoot, storageKey);
-  await mkdir(mediaRoot, { recursive: true });
   try {
-    await writeFile(destination, buffer, { flag: "wx" });
+    const stored = await objectStorage.put(storageKey, Readable.from(buffer));
     await pool.query(
       "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by) VALUES ($1,$2,$3,'image/jpeg',$4,$5,'private',NULL)",
-      [id, storageKey, `camera-event-${id}.jpg`, buffer.length, createHash("sha256").update(buffer).digest("hex")]
+      [id, storageKey, `camera-event-${id}.jpg`, stored.size_bytes, stored.sha256]
     );
   } catch (error) {
-    await unlink(destination).catch(() => {});
+    await objectStorage.delete(storageKey).catch(() => {});
     throw error;
   }
   return { id, file_uri: `media://${id}`, file_url: `/api/media/${id}`, size_bytes: buffer.length };
@@ -90,7 +82,7 @@ export async function saveCameraSnapshot(pool, buffer) {
 export async function deleteCameraSnapshot(pool, id) {
   const result = await pool.query("SELECT storage_key FROM media_assets WHERE id=$1", [id]);
   if (!result.rowCount) return;
-  await unlink(path.join(mediaRoot, path.basename(result.rows[0].storage_key))).catch(() => {});
+  await objectStorage.delete(result.rows[0].storage_key);
   await pool.query("DELETE FROM media_assets WHERE id=$1", [id]);
 }
 
@@ -131,7 +123,7 @@ export async function pruneCameraSnapshots(pool, retentionDays = 30) {
       }
       if (row.media_id && !row.externally_referenced) {
         try {
-          await unlink(path.join(mediaRoot, path.basename(row.storage_key)));
+          await objectStorage.delete(row.storage_key);
         } catch (error) {
           if (error.code !== "ENOENT") throw error;
         }
@@ -176,10 +168,9 @@ export function registerMediaRoutes(app, pool, requireAuth, checkOrigin) {
     if (!result.rowCount || !(await canAccessMedia(pool, request.user, request.params.id, result.rows[0].uploaded_by))) {
       return reply.code(404).send({ error: "File not found." });
     }
-    const filePath = path.join(mediaRoot, path.basename(result.rows[0].storage_key));
     reply.header("Cache-Control", "private, no-store");
     reply.type(result.rows[0].content_type);
-    return reply.send(createReadStream(filePath));
+    return reply.send(await objectStorage.get(result.rows[0].storage_key));
   });
 }
 
