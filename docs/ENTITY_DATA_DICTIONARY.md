@@ -121,7 +121,7 @@ No general foreign-key integrity is established for arbitrary IDs embedded in `a
 - Active `DeterrentRule` types are restricted to human-review/notification/draft/escalation types.
 - Generic `AuditLog` writes are blocked; `DatasetRecord` writes are admin/researcher only; `User` writes admin-only; `VerificationSample` writes admin/researcher/reviewer.
 - Field/reviewer write roles for `HwcCase`, `Incident`, `Patrol`, `ResponseAction`, `WildlifeObservation` are explicit.
-- Sensitive report reads use owner/site checks; privileged entity reads are restricted to approved roles and/or site scope.
+- Sensitive report reads use owner/site checks; when relational `app_records.created_by` exists it is authoritative over client-supplied legacy aliases such as `reported_by`/`user_id`. Legacy aliases are fallback-only for rows without a relational owner. Privileged entity reads are restricted to approved roles and/or site scope.
 
 ## 6. Access-control matrix (generic entity API)
 
@@ -142,7 +142,7 @@ The UI navigation role arrays are not authorization. Some UI role names (`super_
 ## 7. Required contract gaps before a schema migration
 
 1. Define per-entity JSON Schema/Zod validators from observed write paths, including old-client compatibility.
-2. Server-own immutable fields (`id`, `created_by`, timestamps, review decision provenance); reject or ignore client attempts to spoof them.
+2. Server-own immutable fields (`id`, `created_by`, timestamps, review decision provenance); reject or ignore client attempts to spoof them. Relational `created_by` is the authoritative owner when available.
 3. Add typed review state and provenance fields; never rely on a single client-controlled `verified` boolean.
 4. Establish canonical `species_id` while preserving existing species labels for old clients and unresolved taxonomy.
 5. Validate `site_id` against the authenticated user's grants on create and update; preserve owner-scoped unassigned public reports.
