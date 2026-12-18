@@ -56,7 +56,7 @@ ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS storage_state text NOT NULL DE
 ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS public_display_allowed boolean NOT NULL DEFAULT false;
 ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS ai_training_allowed boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS media_assets_storage_state_idx ON media_assets (storage_state, created_at);
-DO $$
+DO $wlms$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'media_assets_storage_provider_check' AND conrelid = 'media_assets'::regclass) THEN
     ALTER TABLE media_assets ADD CONSTRAINT media_assets_storage_provider_check CHECK (storage_provider IN ('local', 's3-compatible'));
@@ -64,7 +64,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'media_assets_storage_state_check' AND conrelid = 'media_assets'::regclass) THEN
     ALTER TABLE media_assets ADD CONSTRAINT media_assets_storage_state_check CHECK (storage_state IN ('ready', 'pending', 'quarantined', 'delete_pending', 'deleted'));
   END IF;
-END $$;
+END $wlms$ LANGUAGE plpgsql;
 
 CREATE TABLE IF NOT EXISTS camera_connections (
   camera_entity text NOT NULL DEFAULT 'Camera' CHECK (camera_entity = 'Camera'),
