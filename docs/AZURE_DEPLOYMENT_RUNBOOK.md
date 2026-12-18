@@ -46,7 +46,18 @@ The production environment requires these repository/environment secrets:
 - `WLMS_DEPLOY_KNOWN_HOSTS`: verified `known_hosts` line(s) for the exact SSH host. Obtain fingerprints from the Azure VM through a trusted channel; never use `ssh-keyscan` output as the sole trust source.
 - `WLMS_DEPLOY_HOST_KEY_ALIAS` (optional): the exact host-key name used in the verified `known_hosts` entry. If omitted, the workflow uses `WLMS_DEPLOY_HOST`.
 
-The SSH account must be able to run the root-owned deployment helper non-interactively with `sudo -n`. The helper is installed root:root with mode 0700. Do not grant broad passwordless root access.\n\n### One-time helper and sudoers installation\n\nAfter the reviewed commit is present in `/opt/wlms`, an administrator runs this once on the Azure VM (replace the account with the exact `WLMS_DEPLOY_USER` GitHub secret):\n\n```bash\ncd /opt/wlms\nsudo bash infra/deploy/install-azure-wlms-deploy.sh <deploy-user>\n```\n\nThe installer copies the helper as root:root mode 0700 and creates `/etc/sudoers.d/wlms-deploy` granting that account permission to invoke only this helper. The helper itself accepts exactly one 40-character commit SHA and validates repository, branch, fast-forward, running services, and health checks. The installer validates the sudoers file with `visudo`. Verify with `sudo -u <deploy-user> sudo -n -l /usr/local/sbin/wlms-deploy`. If the host uses a different checkout or compose layout, do not run it until the runbook and helper are reconciled with a fresh host inspection.
+The SSH account must be able to run the root-owned deployment helper non-interactively with `sudo -n`. The helper is installed root:root with mode 0700. Do not grant broad passwordless root access.
+
+### One-time helper and sudoers installation
+
+After the reviewed commit is present in `/opt/wlms`, an administrator runs this once on the Azure VM (replace the account with the exact `WLMS_DEPLOY_USER` GitHub secret):
+
+```bash
+cd /opt/wlms
+sudo bash infra/deploy/install-azure-wlms-deploy.sh <deploy-user>
+```
+
+The installer copies the helper as root:root mode 0700 and creates `/etc/sudoers.d/wlms-deploy` granting that account permission to invoke only this helper. The helper itself accepts exactly one 40-character commit SHA and validates repository, branch, fast-forward, running services, and health checks. The installer validates the sudoers file with `visudo`. Verify with `sudo -u <deploy-user> sudo -n -l /usr/local/sbin/wlms-deploy`. If the host uses a different checkout or compose layout, do not run it until the runbook and helper are reconciled with a fresh host inspection.
 
 ## First-run preflight
 
