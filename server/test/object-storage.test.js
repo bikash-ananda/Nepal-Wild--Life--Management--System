@@ -12,7 +12,7 @@ test("local adapter stores, hashes, reads and deletes an opaque object key", asy
     const store = new LocalObjectStorageAdapter(root);
     const result = await store.put("sample.bin", Readable.from(Buffer.from("wildlife")));
     assert.equal(result.size_bytes, 8);
-    assert.equal(result.sha256, "9d3c4c1a4a2c3c1c9f6d5f0f4f4f8f5e");
+    assert.equal(result.sha256, "33445260df1bc49114eeeda3d7e30ea3b4ac318f5e6bb7ad339e6a5a03be9336");
     assert.equal((await readFile(path.join(root, "sample.bin"))).toString(), "wildlife");
     assert.equal((await store.head("sample.bin")).size_bytes, 8);
     await store.delete("sample.bin");
