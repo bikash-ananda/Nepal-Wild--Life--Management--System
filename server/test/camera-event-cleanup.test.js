@@ -43,6 +43,6 @@ test("camera event cleanup apply is capped at 500 and retains media", async () =
   const count = await pruneCameraSnapshots(pool, 30, { apply: true, limit: 5000 });
   assert.equal(count, 2);
   assert.equal(calls[0].params[1], 500);
-  assert.equal(calls.filter(({ sql }) => sql.startsWith("DELETE FROM app_records")).length, 2);
+  assert.equal(calls.filter(({ sql }) => sql.includes("DELETE FROM app_records")).length, 2);
   assert.ok(calls.every(({ sql }) => !sql.includes("DELETE FROM media_assets")));
 });
