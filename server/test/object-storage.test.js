@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { createObjectStorageAdapter, LocalObjectStorageAdapter, RemoteObjectStorageAdapter } from "./object-storage.js";
+import { createObjectStorageAdapter, LocalObjectStorageAdapter, RemoteObjectStorageAdapter } from "../src/object-storage.js";
 
 test("local adapter stores, hashes, reads and deletes an opaque object key", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "wlms-object-store-"));
