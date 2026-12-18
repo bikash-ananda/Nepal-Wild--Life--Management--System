@@ -306,7 +306,10 @@ export async function listRecords(pool, entity, filter = {}, options = {}, user 
     const descending = requestedSort.startsWith("-");
     const sortKey = descending ? requestedSort.slice(1) : requestedSort;
     const sortableKeys = new Set(["", "created_date", "created_at", "updated_date", "updated_at", "id"]);
-    const useDatabasePagination = filterIsEmpty && !options.distinct && sortableKeys.has(sortKey);
+    // Sensitive reports use the canonical JavaScript visibility policy.
+    // Avoid a narrower SQL pre-filter that can omit owner aliases such as reporter_id/user_id.
+    const useDatabasePagination = filterIsEmpty && !options.distinct
+      && sortableKeys.has(sortKey) && !siteSensitiveReportEntities.has(entity);
     let result;
     if (useDatabasePagination) {
       const clauses = ["entity = $1"];
@@ -477,7 +480,7 @@ export function registerRecordRoutes(app, pool, requireAuth, checkOrigin) {
     if (!checkOrigin(request, reply)) return;
     const current = await getRecord(pool, entity, id);
     if (!current) return reply.code(404).send({ error: "Record not found." });
-    if (!canReadSite(request.user, current)) return reply.code(403).send({ error: "You do not have access to this site." });
+    if (!canReadRecord(request.user, entity, current)) return reply.code(403).send({ error: "You do not have access to this record." });
     const patch = asObject(request.body);
     if (!canChangeRecordSite(request.user, current, patch)) return reply.code(403).send({ error: "You cannot change this record’s site assignment." });
     if (patch.site_id && !canReadSite(request.user, patch)) return reply.code(403).send({ error: "You do not have access to this site." });
@@ -492,7 +495,7 @@ export function registerRecordRoutes(app, pool, requireAuth, checkOrigin) {
     if (!checkOrigin(request, reply)) return;
     const current = await getRecord(pool, entity, id);
     if (!current) return reply.code(404).send({ error: "Record not found." });
-    if (!canReadSite(request.user, current)) return reply.code(403).send({ error: "You do not have access to this site." });
+    if (!canReadRecord(request.user, entity, current)) return reply.code(403).send({ error: "You do not have access to this record." });
     if (entity === "Camera") {
       const connection = await pool.query("SELECT 1 FROM camera_connections WHERE camera_id=$1", [id]);
       if (connection.rowCount) return reply.code(409).send({ error: "Remove this camera's server connection first so its media stream path is cleaned up." });
