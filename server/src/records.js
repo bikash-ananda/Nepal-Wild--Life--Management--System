@@ -276,8 +276,12 @@ export function canReadRecord(user, entity, record) {
     const isSensitiveLocation = siteSensitiveReportEntities.has(entity) || hasCoordinates;
     if (isSensitiveLocation) {
       const userId = String(user.id);
-      const owners = [record.reported_by, record.reporter_id, record.created_by, record.user_id, record.__created_by]
-        .filter((id) => id != null).map(String);
+      // Relational app_records.created_by is authoritative when present.
+      // Legacy owner aliases are fallback-only for older rows without it.
+      const owners = record.__created_by != null
+        ? [String(record.__created_by)]
+        : [record.reported_by, record.reporter_id, record.created_by, record.user_id]
+          .filter((id) => id != null).map(String);
       if (!owners.includes(userId)) return false;
     }
   }
