@@ -105,12 +105,21 @@ export class RemoteObjectStorageAdapter extends ObjectStorageAdapter {
         callback(null, chunk);
       },
     });
-    const result = await this.driver.putObject({ key: String(key), body: body.pipe(meter) });
-    const reportedSize = Number(result?.size_bytes);
-    if (Number.isFinite(reportedSize) && reportedSize !== sizeBytes) {
-      throw new Error("Object storage provider reported a size that does not match the uploaded stream.");
+    let putCompleted = false;
+    try {
+      const result = await this.driver.putObject({ key: String(key), body: body.pipe(meter) });
+      putCompleted = true;
+      const reportedSize = Number(result?.size_bytes);
+      if (Number.isFinite(reportedSize) && reportedSize !== sizeBytes) {
+        throw new Error("Object storage provider reported a size that does not match the uploaded stream.");
+      }
+      return { key: String(key), size_bytes: sizeBytes, sha256: hash.digest("hex"), provider: this.providerName };
+    } catch (error) {
+      // Keys are server-generated UUID names. Best-effort cleanup also covers
+      // providers that persist an object before surfacing a stream/validation error.
+      await this.driver.deleteObject({ key: String(key) }).catch(() => {});
+      throw error;
     }
-    return { key: String(key), size_bytes: sizeBytes, sha256: hash.digest("hex"), provider: this.providerName };
   }
   get(key) { return this.driver.getObject({ key: String(key) }); }
   delete(key) { return this.driver.deleteObject({ key: String(key) }); }
