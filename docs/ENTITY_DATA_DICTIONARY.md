@@ -137,7 +137,7 @@ No general foreign-key integrity is established for arbitrary IDs embedded in `a
 | technical_operator | Selected unscoped AIModel/CameraPreset/DeviceTemplate reads | No generic write grant established by `canWrite` |
 | other/legacy roles | No generic write unless explicitly matched | No generic write grant established |
 
-The UI navigation role arrays are not authorization. Some UI role names (`super_admin`, `wildlife_admin`, `government_officer`, `farm_owner`, `farm_worker`, `user`) do not appear in the generic `canWrite` role branches; dedicated endpoints may define different role checks. This mismatch needs a separate role-normalization and endpoint-by-endpoint review before granting privileges.
+The UI navigation role arrays are not authorization. `server/src/auth.js:allowedRoles` accepts only `admin`, `researcher`, `reviewer`, `field_officer`, `field_worker`, `community_reporter`, and `technician`. UI navigation additionally lists `super_admin`, `wildlife_admin`, `government_officer`, `farm_owner`, `farm_worker`, `technical_operator`, and `user`; these are not assignable through the current account-role allowlist. Some dedicated handlers also use their own exact role checks. Keep the UI aliases out of backend authorization until a deliberate, tested role migration maps them to canonical roles.
 
 ## 7. Required contract gaps before a schema migration
 
