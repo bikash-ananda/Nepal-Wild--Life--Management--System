@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { PawPrint, Plus, Loader2, Trash2 } from "lucide-react";
+import { PawPrint, Plus, Loader2, Archive } from "lucide-react";
 import { api } from "@/api/apiClient";
 import PageHeader from "@/components/PageHeader";
 import EmptyState from "@/components/EmptyState";
@@ -66,15 +66,15 @@ export default function SpeciesLearning() {
     setForm(f => ({ ...f, assigned_deterrents: f.assigned_deterrents.includes(d) ? f.assigned_deterrents.filter(x => x !== d) : [...f.assigned_deterrents, d] }));
   };
 
-  const handleDelete = async (s) => {
-    if (!window.confirm("Delete the species profile for “" + s.name + "”? This cannot be undone.")) return;
+  const handleDeactivate = async (s) => {
+    if (!window.confirm("Deactivate the species profile for “" + s.name + "”? The scientific reference record will be retained.")) return;
     setPendingId(s.id);
     try {
-      await api.entities.Species.delete(s.id);
-      toast({ title: "Species profile deleted" });
-      await load();
+      await api.entities.Species.update(s.id, { active: false });
+      setSpecies((current) => current.map((item) => item.id === s.id ? { ...item, active: false } : item));
+      toast({ title: "Species profile deactivated", description: "The scientific reference record was retained." });
     } catch (requestError) {
-      toast({ title: "Species profile could not be deleted", description: requestError.message, variant: "destructive" });
+      toast({ title: "Species profile could not be deactivated", description: requestError.message, variant: "destructive" });
     } finally {
       setPendingId("");
     }
@@ -119,7 +119,7 @@ export default function SpeciesLearning() {
               <div className="flex items-center justify-between gap-2 border-t border-slate-50 pt-3">
                 <span className="text-[10px] text-slate-500">Saved status: {(s.model_status || "not_trained").replaceAll("_", " ")} · metadata only</span>
                 <div className="flex gap-1">
-                  <Button size="sm" variant="ghost" disabled={pendingId === s.id} aria-label={"Delete " + s.name + " profile"} onClick={() => handleDelete(s)} className="h-7 text-red-400 hover:text-red-600"><Trash2 className="w-3 h-3" /></Button>
+                  {s.active !== false ? <Button size="sm" variant="ghost" disabled={pendingId === s.id} aria-label={"Deactivate " + s.name + " profile"} onClick={() => handleDeactivate(s)} className="h-7 text-amber-600 hover:text-amber-700"><Archive className="w-3 h-3" /></Button> : <span className="text-[10px] text-slate-400">Inactive</span>}
                 </div>
               </div>
             </div>
