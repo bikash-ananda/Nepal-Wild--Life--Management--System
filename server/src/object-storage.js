@@ -105,10 +105,8 @@ export class RemoteObjectStorageAdapter extends ObjectStorageAdapter {
         callback(null, chunk);
       },
     });
-    let putCompleted = false;
     try {
       const result = await this.driver.putObject({ key: String(key), body: body.pipe(meter) });
-      putCompleted = true;
       const reportedSize = Number(result?.size_bytes);
       if (Number.isFinite(reportedSize) && reportedSize !== sizeBytes) {
         throw new Error("Object storage provider reported a size that does not match the uploaded stream.");
