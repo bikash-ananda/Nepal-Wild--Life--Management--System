@@ -40,8 +40,10 @@ async function saveUpload(request, pool, visibility, actorId, requireConsent = f
   }
   const id = randomUUID();
   const storageKey = id + extension;
+  let objectStored = false;
   try {
     const stored = await objectStorage.put(storageKey, part.file);
+    objectStored = true;
     if (part.file.truncated) throw Object.assign(new Error("File exceeds the upload limit."), { statusCode: 413 });
     await pool.query(
       "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by, storage_provider, object_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
@@ -50,7 +52,7 @@ async function saveUpload(request, pool, visibility, actorId, requireConsent = f
     await addAudit(actorId, "media.upload", "MediaAsset", id, { content_type: contentType, size_bytes: stored.size_bytes });
     return { id, file_uri: "media://" + id, file_url: "/api/media/" + id, sha256: stored.sha256, size_bytes: stored.size_bytes };
   } catch (error) {
-    await objectStorage.delete(storageKey).catch(() => {});
+    if (objectStored) await objectStorage.delete(storageKey).catch(() => {});
     if (error.code === "FST_REQ_FILE_TOO_LARGE") {
       throw Object.assign(new Error("File exceeds the upload limit."), { statusCode: 413 });
     }
@@ -66,14 +68,16 @@ export async function saveCameraSnapshot(pool, buffer, storage = objectStorage) 
   }
   const id = randomUUID();
   const storageKey = `${id}.jpg`;
+  let objectStored = false;
   try {
     const stored = await storage.put(storageKey, Readable.from(buffer));
+    objectStored = true;
     await pool.query(
       "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by, storage_provider, object_key) VALUES ($1,$2,$3,'image/jpeg',$4,$5,'private',NULL,$6,$2)",
       [id, storageKey, `camera-event-${id}.jpg`, stored.size_bytes, stored.sha256, stored.provider || "local"]
     );
   } catch (error) {
-    await storage.delete(storageKey).catch(() => {});
+    if (objectStored) await storage.delete(storageKey).catch(() => {});
     throw error;
   }
   return { id, file_uri: `media://${id}`, file_url: `/api/media/${id}`, size_bytes: buffer.length };
