@@ -83,16 +83,38 @@ export async function saveCameraSnapshot(pool, buffer, storage = objectStorage) 
   return { id, file_uri: `media://${id}`, file_url: `/api/media/${id}`, size_bytes: buffer.length };
 }
 
-export async function deleteCameraSnapshot(pool, id) {
+export async function deleteCameraSnapshot(pool, id, storage = objectStorage) {
+  // Camera event creation may fail after a snapshot upload. Never remove bytes
+  // if any record or AI job has already adopted this asset reference.
+  const references = await pool.query(
+    `SELECT 1
+     WHERE EXISTS (
+       SELECT 1 FROM app_records r
+       WHERE r.data->>'image_uri' = 'media://' || $1::text
+          OR r.data->>'photo_uri' = 'media://' || $1::text
+          OR r.data->>'audio_uri' = 'media://' || $1::text
+          OR r.data->>'image_url' = '/api/media/' || $1::text
+          OR r.data->>'photo_url' = '/api/media/' || $1::text
+          OR r.data->>'media_asset_id' = $1::text
+          OR r.data->>'snapshot_asset_id' = $1::text
+          OR r.data->'photos' @> jsonb_build_array('media://' || $1::text)
+          OR r.data->'photos' @> jsonb_build_array('/api/media/' || $1::text)
+     )
+     OR EXISTS (SELECT 1 FROM wildlife_ai_jobs WHERE media_asset_id=$1::uuid)`,
+    [id]
+  );
+  if (references.rowCount) return false;
+
   // Persist intent before touching the object store. If deletion fails, the
   // metadata remains as a retryable tombstone instead of losing its reference.
   const result = await pool.query(
     "UPDATE media_assets SET storage_state='delete_pending' WHERE id=$1 AND storage_state <> 'deleted' RETURNING storage_key",
     [id]
   );
-  if (!result.rowCount) return;
-  await objectStorage.delete(result.rows[0].storage_key);
+  if (!result.rowCount) return false;
+  await storage.delete(result.rows[0].storage_key);
   await pool.query("UPDATE media_assets SET storage_state='deleted' WHERE id=$1", [id]);
+  return true;
 }
 
 export async function pruneCameraSnapshots(pool, retentionDays = 30, options = {}) {
