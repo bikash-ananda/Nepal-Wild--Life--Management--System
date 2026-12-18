@@ -13,7 +13,7 @@ ALTER TABLE media_assets
 ALTER TABLE media_assets
   ADD COLUMN IF NOT EXISTS ai_training_allowed boolean NOT NULL DEFAULT false;
 
-DO $$
+DO $wlms$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
@@ -31,7 +31,7 @@ BEGIN
     ALTER TABLE media_assets ADD CONSTRAINT media_assets_storage_state_check
       CHECK (storage_state IN ('ready', 'pending', 'quarantined', 'delete_pending', 'deleted'));
   END IF;
-END $$;
+END $wlms$ LANGUAGE plpgsql;
 
 -- Keep legacy references intact. New object keys are optional until a remote
 -- provider is configured and an explicitly approved migration is performed.
