@@ -76,7 +76,7 @@ gzip -t "$backup_file" || fail "PostgreSQL dump validation failed; no applicatio
 log "Fast-forwarding the WLMS checkout to $requested_sha."
 git -C "$repo_dir" merge --ff-only "$requested_sha" || fail "Fast-forward failed; database dump preserved at $backup_file."
 log "Building and updating only the API and web services (database, MediaMTX, Caddy and camera services are not recreated)."
-"${compose[@]}" up -d --build --no-deps api web || fail "API/web update failed; database dump preserved at $backup_file. No automatic rollback was attempted."
+"${compose[@]}" up -d --build --no-deps api web >&2 || fail "API/web update failed; database dump preserved at $backup_file. No automatic rollback was attempted."
 
 healthy=0
 for attempt in $(seq 1 60); do
