@@ -18,15 +18,21 @@ readonly media_override="$repo_dir/mediamtx.azure.yml"
 readonly backup_root="/var/backups/wlms/deploy"
 readonly lock_file="/run/lock/wlms-deploy.lock"
 
+# This root-owned helper operates on a fixed checkout owned by the deploy account.
+# Trust only that path for these Git commands; do not alter root's global Git config.
+git_repo() {
+  command git -c safe.directory="$repo_dir" -C "$repo_dir" "$@"
+}
+
 install -d -o root -g root -m 755 /run/lock
 exec 9>"$lock_file"
 flock -n 9 || fail "Another WLMS deployment is already running."
 
 [[ -d "$repo_dir/.git" ]] || fail "Expected Azure checkout /opt/wlms is missing."
 [[ -f "$compose_base" && -f "$compose_override" && -f "$media_override" ]] || fail "Expected Azure Compose files are missing; no files were changed."
-[[ "$(git -C "$repo_dir" branch --show-current)" == "main" ]] || fail "The production checkout is not on main."
+[[ "$(git_repo branch --show-current)" == "main" ]] || fail "The production checkout is not on main."
 
-origin_url="$(git -C "$repo_dir" remote get-url origin)" || fail "Could not read the Git origin."
+origin_url="$(git_repo remote get-url origin)" || fail "Could not read the Git origin."
 origin_path="$origin_url"
 origin_path="${origin_path#https://github.com/}"
 origin_path="${origin_path#http://github.com/}"
@@ -44,13 +50,13 @@ while IFS= read -r status_line; do
     continue
   fi
   fail "Unexpected local change in /opt/wlms ($status $path); refusing to deploy."
-done < <(git -C "$repo_dir" status --porcelain=v1 --untracked-files=all)
+done < <(git_repo status --porcelain=v1 --untracked-files=all)
 
-git -C "$repo_dir" fetch --quiet --no-tags origin main || fail "Could not fetch origin/main."
-remote_sha="$(git -C "$repo_dir" rev-parse --verify refs/remotes/origin/main)" || fail "Could not resolve origin/main."
+git_repo fetch --quiet --no-tags origin main || fail "Could not fetch origin/main."
+remote_sha="$(git_repo rev-parse --verify refs/remotes/origin/main)" || fail "Could not resolve origin/main."
 [[ "$remote_sha" == "$requested_sha" ]] || fail "Requested commit is not the current origin/main head."
-current_sha="$(git -C "$repo_dir" rev-parse --verify HEAD)" || fail "Could not resolve current checkout."
-git -C "$repo_dir" merge-base --is-ancestor "$current_sha" "$requested_sha" || fail "origin/main is not a fast-forward from the production checkout."
+current_sha="$(git_repo rev-parse --verify HEAD)" || fail "Could not resolve current checkout."
+git_repo merge-base --is-ancestor "$current_sha" "$requested_sha" || fail "origin/main is not a fast-forward from the production checkout."
 
 compose=(docker compose -p "$compose_project" -f "$compose_base" -f "$compose_override")
 "${compose[@]}" config --quiet || fail "Azure Docker Compose configuration is invalid."
@@ -74,7 +80,7 @@ chmod 600 "$backup_file"
 gzip -t "$backup_file" || fail "PostgreSQL dump validation failed; no application code was changed."
 
 log "Fast-forwarding the WLMS checkout to $requested_sha."
-git -C "$repo_dir" merge --ff-only "$requested_sha" || fail "Fast-forward failed; database dump preserved at $backup_file."
+git_repo merge --ff-only "$requested_sha" || fail "Fast-forward failed; database dump preserved at $backup_file."
 log "Building and updating only the API and web services (database, MediaMTX, Caddy and camera services are not recreated)."
 "${compose[@]}" up -d --build --no-deps api web >&2 || fail "API/web update failed; database dump preserved at $backup_file. No automatic rollback was attempted."
 
