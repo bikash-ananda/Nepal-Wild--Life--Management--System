@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, Bot, CircleAlert, Clock3, ListChecks, Play, Plus, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, Bot, CircleAlert, Clock3, History, ListChecks, Play, Plus, RefreshCw, RotateCcw, ShieldCheck } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import { useAuth } from "@/lib/AuthContext";
 import { useToast } from "@/components/ui/use-toast";
@@ -38,6 +38,8 @@ export default function AgentOperations() {
   const [capability, setCapability] = useState("");
   const [message, setMessage] = useState("");
   const [siteId, setSiteId] = useState("");
+  const [taskDetails, setTaskDetails] = useState({});
+  const [expandedTasks, setExpandedTasks] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -109,6 +111,41 @@ export default function AgentOperations() {
     }
   };
 
+  const toggleTaskHistory = async (task) => {
+    const expanded = !expandedTasks[task.id];
+    setExpandedTasks((current) => ({ ...current, [task.id]: expanded }));
+    if (!expanded || taskDetails[task.id] || busy) return;
+
+    setBusy(`history:${task.id}`);
+    setError("");
+    try {
+      const response = await api.agents.getTask(task.id);
+      setTaskDetails((current) => ({ ...current, [task.id]: response.task }));
+    } catch (err) {
+      setError(err.message || "Task audit history could not be loaded.");
+      setExpandedTasks((current) => ({ ...current, [task.id]: false }));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const retryTask = async (task) => {
+    if (!["failed", "blocked"].includes(task.status) || Number(task.attempts || 0) >= 3) return;
+    setBusy(task.id);
+    setError("");
+    try {
+      const response = await api.agents.retryTask(task.id);
+      const detail = await api.agents.getTask(task.id);
+      setTaskDetails((current) => ({ ...current, [task.id]: detail.task }));
+      toast({ title: "Agent task re-queued", description: `Attempt ${response.task?.attempts || task.attempts || 0} of 3. Execution remains explicit.` });
+      await load();
+    } catch (err) {
+      setError(err.message || "Agent task could not be retried.");
+    } finally {
+      setBusy("");
+    }
+  };
+
   if (user?.role !== "admin") {
     return <div className="rounded-2xl border border-rose-200 bg-white p-6"><ShieldCheck className="mb-2 h-6 w-6 text-rose-600" /><h2 className="font-semibold text-slate-900">Administrator access required</h2><p className="mt-1 text-sm text-slate-600">Agent task creation and execution are restricted to administrators.</p></div>;
   }
@@ -153,12 +190,27 @@ export default function AgentOperations() {
       </section>
       <section className="space-y-3">
         <div className="flex items-center gap-2"><ListChecks className="h-5 w-5 text-slate-600" /><h2 className="font-semibold text-slate-900">Recent Agent tasks</h2></div>
-        {!loading && tasks.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">No Agent tasks have been created yet.</div> : tasks.map((task) => <article key={task.id} className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-semibold text-slate-900">{task.assigned_agent_id} <span className="font-normal text-slate-500">/ {task.requested_capability}</span></h3><p className="mt-1 break-all text-xs text-slate-400">{task.id}</p></div><Status value={task.status} /></div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span>Created {task.created_at ? new Date(task.created_at).toLocaleString() : "—"}</span>{task.site_id && <span>Site: {task.site_id}</span>}{task.error_code && <span className="font-semibold text-rose-700">Error: {task.error_code}</span>}</div>
-          {task.result && <details className="mt-3"><summary className="cursor-pointer text-sm font-medium text-slate-700">View task result</summary><pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-slate-950 p-3 text-xs text-slate-100">{pretty(task.result)}</pre></details>}
-          {task.status === "queued" && <div className="mt-3"><button type="button" onClick={() => executeTask(task)} disabled={!!busy} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><Play className="h-4 w-4" />{busy === task.id ? "Running…" : "Execute task"}</button></div>}
-        </article>)}
+        {!loading && tasks.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">No Agent tasks have been created yet.</div> : tasks.map((task) => {
+          const attempts = Number(task.attempts || 0);
+          const canRetry = ["failed", "blocked"].includes(task.status) && attempts < 3;
+          const detail = taskDetails[task.id];
+          const events = Array.isArray(detail?.events) ? detail.events : [];
+          return <article key={task.id} className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-semibold text-slate-900">{task.assigned_agent_id} <span className="font-normal text-slate-500">/ {task.requested_capability}</span></h3><p className="mt-1 break-all text-xs text-slate-400">{task.id}</p></div><Status value={task.status} /></div>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span>Created {task.created_at ? new Date(task.created_at).toLocaleString() : "—"}</span><span>Attempts {attempts}/3</span>{task.site_id && <span>Site: {task.site_id}</span>}{task.error_code && <span className="font-semibold text-rose-700">Error: {task.error_code}</span>}</div>
+            {task.result && <details className="mt-3"><summary className="cursor-pointer text-sm font-medium text-slate-700">View task result</summary><pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-slate-950 p-3 text-xs text-slate-100">{pretty(task.result)}</pre></details>}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {task.status === "queued" && <button type="button" onClick={() => executeTask(task)} disabled={!!busy} className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"><Play className="h-4 w-4" />{busy === task.id ? "Running…" : "Execute task"}</button>}
+              {canRetry && <button type="button" onClick={() => retryTask(task)} disabled={!!busy} className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 disabled:opacity-50"><RotateCcw className="h-4 w-4" />{busy === task.id ? "Re-queuing…" : "Retry task"}</button>}
+              {["failed", "blocked"].includes(task.status) && attempts >= 3 && <span className="self-center text-xs font-medium text-slate-500">Retry limit reached.</span>}
+              <button type="button" onClick={() => toggleTaskHistory(task)} disabled={!!busy} aria-expanded={!!expandedTasks[task.id]} aria-controls={`agent-task-history-${task.id}`} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 disabled:opacity-50"><History className="h-4 w-4" />{expandedTasks[task.id] ? "Hide audit history" : "Audit history"}</button>
+            </div>
+            {expandedTasks[task.id] && <div id={`agent-task-history-${task.id}`} className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <div className="grid gap-2 text-xs text-slate-600 sm:grid-cols-2"><p className="break-all"><span className="font-semibold">Correlation:</span> {detail?.correlation_id || task.correlation_id || "—"}</p><p className="break-all"><span className="font-semibold">Parent task:</span> {detail?.parent_task_id || task.parent_task_id || "None"}</p></div>
+              {!detail ? <p className="mt-3 text-sm text-slate-500">Loading task history…</p> : events.length === 0 ? <p className="mt-3 text-sm text-slate-500">No audit events recorded for this task.</p> : <ol className="mt-3 space-y-3 border-l border-slate-300 pl-4">{events.map((event, index) => <li key={`${event.event_type}-${event.created_at}-${index}`} className="relative"><span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-emerald-600" /><p className="text-sm font-semibold text-slate-800">{String(event.event_type || "event").replaceAll("_", " ")}</p><p className="mt-0.5 text-xs text-slate-500">{event.created_at ? new Date(event.created_at).toLocaleString() : "—"} · {event.actor_type || "system"}{event.from_status || event.to_status ? ` · ${event.from_status || "start"} → ${event.to_status || "unchanged"}` : ""}</p>{event.details && <details className="mt-1"><summary className="cursor-pointer text-xs font-medium text-slate-600">Event details</summary><pre className="mt-1 max-h-48 overflow-auto rounded bg-slate-900 p-2 text-xs text-slate-100">{pretty(event.details)}</pre></details>}</li>)}</ol>}
+            </div>}
+          </article>;
+        })}
       </section>
       <p className="text-xs leading-5 text-slate-500">Safety: execution is explicit and admin-only. External calls, WhatsApp sends, physical device control, destructive database operations, code merges and production deployments remain unavailable unless their separate provider, approval and safety gates are implemented.</p>
     </div>
