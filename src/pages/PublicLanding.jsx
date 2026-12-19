@@ -6,6 +6,7 @@ import {
   UsersRound, ThumbsDown, ThumbsUp, Sparkles, X,
 } from "lucide-react";
 import { api } from "@/api/apiClient";
+import VoiceReportAssistant from "@/components/VoiceReportAssistant";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/LanguageContext";
 import { createOfflineReportId, enqueueOfflineReport, getOfflineReport, getOfflineReports, syncOfflineReports, retryFailedOfflineReports, requestOfflineReportSync, requestOfflineStoragePersistence } from "@/lib/offlinePublicReports";
