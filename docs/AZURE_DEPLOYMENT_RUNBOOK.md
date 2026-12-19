@@ -15,7 +15,7 @@ A successful SSH login alone is not a successful deployment.
 
 ## Expected Azure host layout
 
-The root-owned helper runs Git as root and uses command-scoped `safe.directory=/opt/wlms`; this trusts only the fixed checkout path for each helper command and does not change root's global Git trust settings. Root-run Git may leave `.git/index` and branch refs owned by root with restrictive modes. The SSH deploy account may therefore be unable to run `git status` or `git rev-parse` directly even though the checkout is valid. CI inspects ownership only; the root helper is the authoritative validator for repository, branch, origin, worktree, fast-forward and deployment checks. The helper must be reinstalled from the reviewed checkout after helper-code changes.
+The privileged helper is installed as root:root mode 0700 and is invoked through a narrowly scoped sudoers rule. It runs Git commands as the non-root owner of `/opt/wlms`, not as root, so normal deployments do not create root-owned Git index, refs, or objects. The one-time installer repairs ownership recursively inside `/opt/wlms/.git` only, using the checkout directory's owner and group; it does not recursively change ownership of application files or the operator-managed Azure Compose overrides. CI inspects ownership only; the root helper remains the authoritative validator for repository, branch, origin, worktree, fast-forward and deployment checks. After helper or installer changes land on `main`, an administrator must fast-forward the checkout and rerun the one-time installer.
 
 The helper is deliberately tied to the last operator-verified host layout:
 
@@ -59,7 +59,7 @@ cd /opt/wlms
 sudo bash infra/deploy/install-azure-wlms-deploy.sh <deploy-user>
 ```
 
-The installer copies the helper as root:root mode 0700 and creates `/etc/sudoers.d/wlms-deploy` granting that account permission to invoke only this helper. The helper itself accepts exactly one 40-character commit SHA and validates repository, branch, fast-forward, running services, and health checks. The installer validates the sudoers file with `visudo`. Verify with `sudo -u <deploy-user> sudo -n -l /usr/local/sbin/wlms-deploy`. If the host uses a different checkout or compose layout, do not run it until the runbook and helper are reconciled with a fresh host inspection.
+The installer first repairs ownership of `/opt/wlms/.git` only, assigning it to the non-root owner/group of `/opt/wlms`; it then copies the helper as root:root mode 0700 and creates `/etc/sudoers.d/wlms-deploy` granting that account permission to invoke only this helper. The helper itself accepts exactly one 40-character commit SHA, runs Git as the checkout owner, and validates repository, branch, fast-forward, running services, and health checks. The installer validates the sudoers file with `visudo`. Verify with `sudo -u <deploy-user> sudo -n -l /usr/local/sbin/wlms-deploy`. If the host uses a different checkout or compose layout, do not run it until the runbook and helper are reconciled with a fresh host inspection.
 
 ## First-run preflight
 
