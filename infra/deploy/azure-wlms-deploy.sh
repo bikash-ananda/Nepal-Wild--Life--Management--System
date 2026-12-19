@@ -18,17 +18,25 @@ readonly media_override="$repo_dir/mediamtx.azure.yml"
 readonly backup_root="/var/backups/wlms/deploy"
 readonly lock_file="/run/lock/wlms-deploy.lock"
 
-# This root-owned helper operates on a fixed checkout owned by the deploy account.
-# Trust only that path for these Git commands; do not alter root's global Git config.
+[[ -d "$repo_dir/.git" ]] || fail "Expected Azure checkout /opt/wlms is missing."
+repo_owner="$(stat -c '%U' "$repo_dir")"
+repo_group="$(stat -c '%G' "$repo_dir")"
+[[ "$repo_owner" != "root" ]] || fail "The /opt/wlms checkout must be owned by its non-root operator account."
+id "$repo_owner" >/dev/null 2>&1 || fail "Checkout owner '$repo_owner' is not a local account."
+[[ "$(stat -c '%U' "$repo_dir/.git")" == "$repo_owner" ]] || fail "Git metadata owner differs from checkout owner; run the one-time installer to repair .git ownership."
+runuser -u "$repo_owner" -- test -w "$repo_dir/.git/index" || fail "Git index is not writable by checkout owner '$repo_owner'; run the one-time installer to repair .git ownership."
+
+# The privileged helper remains root-owned, but every Git operation runs as
+# the non-root owner of the fixed production checkout. This prevents root-owned
+# index, refs, and objects from being created during normal deployments.
 git_repo() {
-  command git -c safe.directory="$repo_dir" -C "$repo_dir" "$@"
+  runuser -u "$repo_owner" -- env PATH="$PATH" git -c safe.directory="$repo_dir" -C "$repo_dir" "$@"
 }
 
 install -d -o root -g root -m 755 /run/lock
 exec 9>"$lock_file"
 flock -n 9 || fail "Another WLMS deployment is already running."
 
-[[ -d "$repo_dir/.git" ]] || fail "Expected Azure checkout /opt/wlms is missing."
 [[ -f "$compose_base" && -f "$compose_override" && -f "$media_override" ]] || fail "Expected Azure Compose files are missing; no files were changed."
 [[ "$(git_repo branch --show-current)" == "main" ]] || fail "The production checkout is not on main."
 
@@ -79,7 +87,7 @@ fi
 chmod 600 "$backup_file"
 gzip -t "$backup_file" || fail "PostgreSQL dump validation failed; no application code was changed."
 
-log "Fast-forwarding the WLMS checkout to $requested_sha."
+log "Fast-forwarding the WLMS checkout to $requested_sha as $repo_owner."
 git_repo merge --ff-only "$requested_sha" || fail "Fast-forward failed; database dump preserved at $backup_file."
 log "Building and updating only the API and web services (database, MediaMTX, Caddy and camera services are not recreated)."
 "${compose[@]}" up -d --build --no-deps api web >&2 || fail "API/web update failed; database dump preserved at $backup_file. No automatic rollback was attempted."
