@@ -126,9 +126,10 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       if (!current.rowCount) throw Object.assign(new Error("Task not found."), { statusCode: 404 });
       const task = current.rows[0];
       if (!transitions[task.status]?.has(nextStatus)) throw Object.assign(new Error("Invalid task lifecycle transition."), { statusCode: 409 });
+      if (nextStatus === "running" && Number(task.attempts || 0) >= 3) throw Object.assign(new Error("Task attempt limit has been reached."), { statusCode: 409, code: "attempt_limit_reached" });
       if (new Date(task.deadline) <= new Date() && nextStatus !== "expired") throw Object.assign(new Error("Task deadline has expired."), { statusCode: 409 });
       const result = await client.query(
-        "UPDATE agent_tasks SET status=$2,updated_at=now(),started_at=CASE WHEN $2='running' THEN COALESCE(started_at,now()) ELSE started_at END,finished_at=CASE WHEN $2 IN ('succeeded','failed','cancelled','expired') THEN now() ELSE NULL END,result=CASE WHEN $2 IN ('succeeded','blocked','waiting_human') AND $3 IS NOT NULL THEN $3::jsonb ELSE result END,error_code=CASE WHEN $2 IN ('failed','blocked') THEN $4 ELSE NULL END WHERE id=$1 RETURNING *",
+        "UPDATE agent_tasks SET status=$2,attempts=CASE WHEN $2='running' THEN attempts+1 ELSE attempts END,updated_at=now(),started_at=CASE WHEN $2='running' THEN COALESCE(started_at,now()) ELSE started_at END,finished_at=CASE WHEN $2 IN ('succeeded','failed','cancelled','expired') THEN now() ELSE NULL END,result=CASE WHEN $2='queued' THEN NULL WHEN $2 IN ('succeeded','blocked','waiting_human') AND $3 IS NOT NULL THEN $3::jsonb ELSE result END,error_code=CASE WHEN $2 IN ('failed','blocked') THEN $4 ELSE NULL END WHERE id=$1 RETURNING *",
         [taskId,nextStatus,safeJson(details.result),details.errorCode || null]
       );
       await event(client,taskId,"task.status_changed",actor,task.status,nextStatus,{...details,result:undefined});
@@ -137,6 +138,14 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       return result.rows[0];
     } catch(error) { await client.query("ROLLBACK"); throw error; }
     finally { client.release(); }
+  }
+
+  async function retryTask(taskId, actor) {
+    const current = await getTask(taskId);
+    if (!current) throw Object.assign(new Error("Task not found."), { statusCode: 404 });
+    if (!["failed", "blocked"].includes(current.status)) throw Object.assign(new Error("Only failed or blocked tasks can be retried."), { statusCode: 409 });
+    if (Number(current.attempts || 0) >= 3) throw Object.assign(new Error("Task attempt limit has been reached."), { statusCode: 409, code: "attempt_limit_reached" });
+    return transition(taskId, "queued", actor, { retryRequested: true, previousError: current.error_code || null });
   }
 
   async function handoff(parentTaskId, input, actor) {
@@ -314,7 +323,7 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
     const boundedLimit = Math.max(1, Math.min(100, Number.isInteger(Number(limit)) ? Number(limit) : 50));
     const result = await pool.query(
       `SELECT id,correlation_id,parent_task_id,requested_capability,assigned_agent_id,
-              requester_type,site_id,purpose,language,status,attempt,created_at,updated_at,
+              requester_type,site_id,purpose,language,status,attempts,created_at,updated_at,
               started_at,finished_at,result,error_code
        FROM agent_tasks
        WHERE ($1::text IS NULL OR assigned_agent_id=$1)
@@ -333,5 +342,5 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
     const events = await pool.query("SELECT event_type,actor_type,from_status,to_status,details,created_at FROM agent_task_events WHERE task_id=$1 ORDER BY created_at,id",[taskId]);
     return {...task.rows[0],events:events.rows};
   }
-  return { createTask, transition, handoff, execute, getTask, listTasks, recordHumanReviewOutcome };
+  return { createTask, transition, handoff, execute, retryTask, getTask, listTasks, recordHumanReviewOutcome };
 }
