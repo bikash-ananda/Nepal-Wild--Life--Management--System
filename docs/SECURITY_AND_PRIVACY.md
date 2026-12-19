@@ -9,6 +9,7 @@
 - Camera password encryption at rest with a deployment key; one-time webhook/publish secrets stored as hashes; camera target validation to reduce SSRF risk.
 - Admin-only alert-subscription and WhatsApp settings views; no live WhatsApp delivery.
 - Agent task permissions, bounded capability adapters, audit records and unverified claims.
+- Current feature branch adds admin-only, origin-checked retry for failed/blocked tasks, a three-attempt cap, and admin-only task event/lineage visibility. No autonomous provider send, device actuation, database execution, merge or deploy authority is added.
 - Research policy in AGENTS.md: no public camera/farm data, disable audio for image-only study, no autonomous deterrents, do not overstate AI or notification outcomes.
 
 These controls have automated source tests. Run #819 deployed commit 7e750c29f6f476ac3e4d965afa7c34b916c99f87 and verified API, web and domain health; adversarial acceptance and live endpoint rejection tests remain open. The VoiceBot page is a local speech preview only; it does not place calls or deliver alerts.
