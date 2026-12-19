@@ -5,6 +5,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { addAudit, mediaRoot } from "./db.js";
 import { canReadSite } from "./records.js";
+import { audioEvidenceEnabled } from "./audio-policy.js";
 
 const extensions = new Map([
   ["image/jpeg", ".jpg"], ["image/png", ".png"], ["image/webp", ".webp"], ["image/gif", ".gif"],
@@ -26,6 +27,10 @@ async function saveUpload(request, pool, visibility, actorId, requireConsent = f
     throw Object.assign(new Error("Consent is required before uploading public wildlife photos."), { statusCode: 400 });
   }
   const contentType = String(part.mimetype || "").split(";")[0].toLowerCase();
+  if (contentType.startsWith("audio/") && !audioEvidenceEnabled()) {
+    part.file.resume();
+    throw Object.assign(new Error("Audio evidence is disabled for the current image-only pilot."), { statusCode: 415 });
+  }
   if (requireConsent) {
     const isImage = ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(contentType);
     const isConsentedAudio = ["audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg"].includes(contentType)
