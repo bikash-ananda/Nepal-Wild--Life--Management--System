@@ -15,7 +15,7 @@ These controls have automated source tests, but production configuration and ful
 
 ## Material gaps
 
-1. Audio evidence is disabled by default for the image-only Ward 21 pilot. The current guard rejects audio uploads and capture references with HTTP 415, and camera configurations requesting audio are rejected with HTTP 409 unless WLMS_AUDIO_EVIDENCE_ENABLED=true. Keep the setting false until the study protocol and consent are approved; production deployment and route-level acceptance are still pending.
+1. Audio evidence is disabled by default for the image-only Ward 21 pilot. The current guard rejects audio uploads and capture references with HTTP 415, camera configurations requesting audio with HTTP 409, and suppresses live camera audio unless WLMS_AUDIO_EVIDENCE_ENABLED=true. The camera setup and live-view UI no longer expose audio controls. Keep the setting false until the study protocol and consent are approved; production deployment and route-level acceptance are still pending. Legacy audio records are retained and remain private; this change does not delete them.
 2. Helmet CSP is disabled in server/src/server.js; review a strict CSP before enabling it, accounting for camera playback and inline assets.
 3. Generic JSONB records lack complete entity-level schemas. Validate every write per entity and role before trusting reports/exports.
 4. Site authorization and exact-coordinate restrictions have unit coverage but need DB-backed cross-site tests and review of media references.
