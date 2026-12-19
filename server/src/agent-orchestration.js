@@ -11,7 +11,7 @@ const transitions = Object.freeze({
   succeeded: new Set(), failed: new Set(["queued"]), cancelled: new Set(), expired: new Set(),
 });
 const registry = new Map(AGENT_REGISTRY.map((agent) => [agent.id, agent]));
-const allowedHandoffs = Object.freeze({ orchestrator: new Set(AGENT_REGISTRY.filter((agent) => agent.id !== "orchestrator").map((agent) => agent.id)), "database-management": new Set(["orchestrator"]) });
+const allowedHandoffs = Object.freeze({ orchestrator: new Set(AGENT_REGISTRY.filter((agent) => agent.id !== "orchestrator").map((agent) => agent.id)), "database-management": new Set(["orchestrator", "project-director"]) });
 
 function digest(value) { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }
 function safeJson(value) { return value == null ? null : JSON.stringify(value); }
