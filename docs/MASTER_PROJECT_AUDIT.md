@@ -15,7 +15,7 @@ This was a GitHub source and workflow-log audit. No direct SSH shell or live dat
 - Main and deployed revision reported by the successful Azure deploy workflow: c390d18493e93ccf82e3437460e4b6ff0e52bb69.
 - Workflow run 50492829275 (#797) succeeded for frontend build/tests/lint, backend tests, Python AI contract tests, SpeciesNet worker/policy tests, and Azure deployment.
 - Deployment log reports the web and API containers running, deployment health verification complete, and a PostgreSQL pre-update dump at /var/backups/wlms/deploy/postgres-20261219T132621Z-c390d18493e9.sql.gz. This proves dump creation and the deploy helper's health result; it does not prove off-host retention, dump integrity, or a restore.
-- The read-only deployment checkout diagnostic logged “.git/index … Permission denied” while the step still passed. The command's trailing “|| true” masks earlier diagnostic failures. The root deploy helper separately verifies the fixed checkout. Fix the diagnostic and verify it in a later P0 change.
+- The baseline read-only deployment checkout diagnostic logged “.git/index … Permission denied” while the step still passed because trailing “|| true” masked earlier diagnostic failures. PR #40 removes the unreadable index/status query and the failure mask; a merge-triggered deployment must still verify the fix. The root deploy helper remains responsible for checking worktree cleanliness.
 - The repository has 36 branches (main plus 35 feature/work branches) and 35 PR records: 10 open, 21 closed/merged, and 4 closed without merge. No branch was deleted and no open PR was merged during this audit.
 
 ## Verified current capabilities and limits
