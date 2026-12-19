@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createRecord, getRecord, listRecords, updateRecord, canReadSite } from "./records.js";
 import { mediaIdFromUri } from "./media.js";
+import { ensureAudioEvidenceEnabled } from "./audio-policy.js";
 import { enqueueSitePush } from "./notifications.js";
 
 const monkeyLabels = new Set(["monkey", "macaque", "rhesus macaque", "rhesus monkey"]);
@@ -84,6 +85,7 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
   const media = await pool.query("SELECT id FROM media_assets WHERE id = $1 AND content_type LIKE 'image/%'", [mediaId]);
   if (!media.rowCount) throw Object.assign(new Error("Uploaded photo was not found."), { statusCode: 404 });
   const audioUri = String(body.audio_uri || "");
+  if (audioUri) ensureAudioEvidenceEnabled();
   if (isPublic && audioUri && body.audio_consent !== true) {
     throw Object.assign(new Error("Separate consent is required before sharing a voice recording."), { statusCode: 400 });
   }

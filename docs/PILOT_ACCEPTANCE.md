@@ -113,6 +113,17 @@ week does not start until every P0 item passes.
 
 **Evidence:** push subscription row, delivery row status, message body.
 
+### 13. Image-only pilot policy
+
+- [ ] With WLMS_AUDIO_EVIDENCE_ENABLED=false, audio media uploads return HTTP 415 and store no media asset.
+- [ ] A capture request containing audio_uri returns HTTP 415 and creates no observation or AI job.
+- [ ] Camera configuration with audio_enabled=true is rejected with HTTP 409; audio_enabled=false remains accepted.
+- [ ] Live camera view does not negotiate or play audio while the feature flag is false; the setup and live-view UI show no audio-enable control.
+- [ ] Existing authorized audio records remain intact and access-controlled; the change does not delete legacy evidence.
+- [ ] Production configuration keeps audio disabled until the study protocol and consent are approved.
+
+**Evidence:** API status/body, before/after media and observation counts, and redacted deployment configuration evidence (never include secret values).
+
 ## P1 — before expanding beyond one site
 
 - [ ] Export of reviewed records with a data dictionary and privacy-aware coordinates.

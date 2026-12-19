@@ -122,7 +122,7 @@ jobs:
             -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "sudo -n -l /usr/local/sbin/wlms-deploy"
-      - name: Inspect production checkout metadata
+      - name: Inspect production checkout ownership (read-only)
         env:
           DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.WLMS_DEPLOY_USER }}
@@ -134,7 +134,7 @@ jobs:
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts \
             -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
             "$DEPLOY_USER@$DEPLOY_HOST" \
-            "stat -c '%U:%G %a %n' /opt/wlms /opt/wlms/.git && git -c safe.directory=/opt/wlms -C /opt/wlms rev-parse --show-toplevel && git -c safe.directory=/opt/wlms -C /opt/wlms rev-parse --short HEAD && git -c safe.directory=/opt/wlms -C /opt/wlms branch --show-current && git -c safe.directory=/opt/wlms -C /opt/wlms remote get-url origin"
+            "stat -c '%U:%G %a %n' /opt/wlms /opt/wlms/.git /opt/wlms/.git/HEAD /opt/wlms/.git/index /opt/wlms/.git/refs/heads/main && printf 'HEAD=' && cat /opt/wlms/.git/HEAD"
       - name: Deploy and verify exact commit
         env:
           DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}

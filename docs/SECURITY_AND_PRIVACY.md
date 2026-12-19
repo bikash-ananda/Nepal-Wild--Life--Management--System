@@ -11,11 +11,11 @@
 - Agent task permissions, bounded capability adapters, audit records and unverified claims.
 - Research policy in AGENTS.md: no public camera/farm data, disable audio for image-only study, no autonomous deterrents, do not overstate AI or notification outcomes.
 
-These controls have automated source tests, but production configuration and full adversarial acceptance remain unverified.
+These controls have automated source tests, but production configuration and full adversarial acceptance remain unverified. The VoiceBot page is a local speech preview only; it does not place calls or deliver alerts.
 
 ## Material gaps
 
-1. Public/field UI is image-only after PR #36, but createCapture still accepts optional audio references and offline storage has audio fields. Enforce the pilot rule server-side.
+1. Audio evidence is disabled by default for the image-only Ward 21 pilot. The current guard rejects audio uploads and capture references with HTTP 415, camera configurations requesting audio with HTTP 409, and suppresses live camera audio unless WLMS_AUDIO_EVIDENCE_ENABLED=true. The camera setup and live-view UI no longer expose audio controls. Keep the setting false until the study protocol and consent are approved; production deployment and route-level acceptance are still pending. Legacy audio records are retained and remain private; this change does not delete them.
 2. Helmet CSP is disabled in server/src/server.js; review a strict CSP before enabling it, accounting for camera playback and inline assets.
 3. Generic JSONB records lack complete entity-level schemas. Validate every write per entity and role before trusting reports/exports.
 4. Site authorization and exact-coordinate restrictions have unit coverage but need DB-backed cross-site tests and review of media references.

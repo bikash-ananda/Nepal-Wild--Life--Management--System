@@ -5,7 +5,7 @@
 
 ## P0 — operations, safety and pilot stability
 
-1. **Close audit drift and immediate privacy issues.** PR #40 removes the masked Azure checkout diagnostic; verify it during the merge-triggered deployment. Make the image-only pilot policy enforceable at the API boundary, not only in UI; correct VoiceBot copy that could be read as real phone calling. Add regression tests.
+1. **Close audit drift and immediate privacy issues.** PR #40 removed the masked Azure checkout diagnostic. The merge-triggered run #803 still stopped before deployment because the production Git checkout cannot resolve HEAD. Read-only `sudo` inspection confirms root sees a clean `main` at c390d18 with only the expected Azure override files; the failure came from running Git as azureuser against root-owned mode-600 index/ref files. CI will inspect ownership only and let the root deploy helper perform its guarded Git checks. The image-only API guard and truthful local-preview wording are implemented on the follow-up branch; run CI, then deploy and verify the 415/409 behavior while keeping audio disabled.
 2. **Prove the deployed foundation.** Gather a safe read-only Azure service/resource inventory; compare deployed SHA; run API, frontend, DB connectivity, RBAC/site-boundary and private-media checks using authorized test accounts. Do not inspect or print secrets.
 3. **Database integrity/recovery.** Inspect live schema and migration state; verify least-privilege runtime/observer/migrator identities; run bounded data-quality scans; verify backup integrity and restore to an isolated target. Record RPO/RTO. No production reset or destructive cleanup.
 4. **Complete the pilot workflow.** Test public/field photo + consent + GPS + offline queue + retry/idempotency + private media + human review on real phones, with a second site/role denial test.
@@ -40,7 +40,7 @@ Measure performance and service cost, refine observability and retention, verify
 
 ## Current blockers
 
-- Direct SSH/database diagnostic access and production resource/record inventory are unavailable in this audit session.
+- Production is still at c390d18 because run #803 stopped in the unprivileged diagnostic before calling the root deploy helper. The checkout is clean and root can resolve main; rerun deployment after CI ownership-check changes merge. Direct database/resource inventory and production record checks remain outstanding.
 - Real camera, exact firmware, test phones, ESP32, network path and farm acceptance operator are required.
 - VAPID, email, telephony, Meta/WhatsApp and SMS provider onboarding is not verified.
 - Full data-contract migration and restore/retention decisions require production schema evidence and a rehearsed non-destructive plan.
