@@ -81,10 +81,44 @@ jobs:
       - name: Test SpeciesNet policy and durable worker contract (no model download)
         run: python -m unittest discover -s ai_pipeline/speciesnet -p "test_*.py" -v
 
+  deployment-scope:
+    name: Decide whether an Azure deployment is needed
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      required: ${{ steps.scope.outputs.required }}
+    steps:
+      - name: Checkout commits for path comparison
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect runtime changes
+        id: scope
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ ]] || [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed_paths="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA")"
+          if [[ -z "$changed_paths" ]]; then
+            echo "required=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          while IFS= read -r changed_path; do
+            case "$changed_path" in
+              docs/*|*.md|AGENTS.md|.github/*) ;;
+              *) echo "required=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+            esac
+          done <<< "$changed_paths"
+          echo "required=false" >> "$GITHUB_OUTPUT"
+
   deploy:
     name: Deploy WLMS to Azure VM
-    needs: [frontend, backend, python-ai, photo-ai-policy]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [frontend, backend, python-ai, photo-ai-policy, deployment-scope]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.deployment-scope.outputs.required == 'true'
     runs-on: ubuntu-latest
     environment: production
     steps:
