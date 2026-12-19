@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/components/ui/use-toast";
 
 const blankCamera = { name: "", camera_id: "", brand: "Dahua", model: "DH-P31-PV", serial_number: "", site_id: "", ward: "21", latitude: "", longitude: "", installation_description: "" };
-const blankConnection = { network_mode: "public_forward", network_label: "Farm router 1", protocol: "rtsp", host: "", port: "554", stream_path: "", username: "", password: "", rtsp_transport: "tcp", ptz_enabled: false, event_listener_enabled: false, audio_enabled: false, siren_control_enabled: false, light_control_enabled: false, control_port: "80" };
+const blankConnection = { network_mode: "public_forward", network_label: "Farm router 1", protocol: "rtsp", host: "", port: "554", stream_path: "", username: "", password: "", rtsp_transport: "tcp", ptz_enabled: false, event_listener_enabled: false, siren_control_enabled: false, light_control_enabled: false, control_port: "80" };
 
 const steps = ["Camera", "Network route", "Stream & test"];
 
@@ -49,7 +49,6 @@ export default function CameraSetupWizard({ open, onOpenChange, sites = [], onCr
           rtsp_transport: saved.rtsp_transport || "tcp",
           ptz_enabled: saved.ptz_enabled === true, control_port: String(saved.control_port || 80),
           event_listener_enabled: saved.event_listener_enabled === true,
-          audio_enabled: saved.audio_enabled === true,
           siren_control_enabled: saved.siren_control_enabled === true,
           light_control_enabled: saved.light_control_enabled === true,
         });
@@ -319,7 +318,6 @@ export default function CameraSetupWizard({ open, onOpenChange, sites = [], onCr
           <div className="space-y-3">
             <ControlOption checked={connection.ptz_enabled} disabled={connection.network_mode !== "vpn_routed"} onChange={(checked) => { setConnectionField("ptz_enabled", checked); setConnectionField("control_port", "80"); }} title="Manual pan and tilt" description="Authorized technicians can move the camera. Movement stops automatically after a short safety timeout." />
             <ControlOption checked={connection.event_listener_enabled} disabled={connection.network_mode !== "vpn_routed"} onChange={(checked) => setConnectionField("event_listener_enabled", checked)} title="Live camera events and private snapshots" description="Listen for supported Dahua motion/person/vehicle events. Save an event snapshot privately for a human review; this does not identify monkeys." />
-            <ControlOption checked={connection.audio_enabled} onChange={(checked) => setConnectionField("audio_enabled", checked)} title="Allow camera audio in live view" description="Audio is opt-in and starts muted in the browser. Audio is not recorded by this feature." />
             <ControlOption checked={connection.siren_control_enabled} disabled={connection.network_mode !== "vpn_routed"} onChange={(checked) => setConnectionField("siren_control_enabled", checked)} title="Allow manual siren button" description="Admin/technician click only. It is never triggered by AI or an event rule and has a 10-second server safety timeout." />
             <ControlOption checked={connection.light_control_enabled} disabled={connection.network_mode !== "vpn_routed"} onChange={(checked) => setConnectionField("light_control_enabled", checked)} title="Allow manual warning light button" description="Admin/technician click only. It is never triggered automatically by a detection." />
           </div>
