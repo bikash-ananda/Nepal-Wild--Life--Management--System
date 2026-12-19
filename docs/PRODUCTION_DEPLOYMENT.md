@@ -11,7 +11,11 @@ Main uses .github/workflows/wlms-ci.yml and infra/deploy/azure-wlms-deploy.sh. T
 - Frontend build/tests/lint, backend tests, wildlife AI contract tests, SpeciesNet policy tests, and Azure deployment all succeeded.
 - The deployment workflow ran its exact-SHA helper and reported successful API, web and configured-domain health checks.
 
-This verifies the named release and those health checks; it does not prove field acceptance, camera event ingestion, or data recovery.
+This verifies the named release and those health checks; it does not prove field acceptance, camera event ingestion, or data recovery. The production application remains at this SHA until PR #45 passes merge and deployment verification.
+
+## Agent PR validation
+
+PR #45 head `f6ecb76856d34a2b8e6ba6dbd53d796b1bd99cd0` passed [CI run #835](${run}) and [isolated PostgreSQL gate #206](${stage}). These are branch checks only; they do not change the deployed SHA.
 
 ## Production audit limits and follow-up
 
