@@ -82,6 +82,7 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
             assignedAgentId: routing.agent_id,
             capability,
             payload: { message },
+            inputRefs: task.input_refs || [],
           },
           execution: "delegation_requested",
           note: "The shared task orchestrator will create a scoped child task and execute the selected specialist adapter.",
