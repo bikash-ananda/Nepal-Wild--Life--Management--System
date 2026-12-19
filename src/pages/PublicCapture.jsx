@@ -81,9 +81,12 @@ export default function PublicCapture() {
     if (!captureMetadata?.capture_id) return;
     updateOfflineReport(captureMetadata.capture_id, { audio_blob: audioNote }).catch(() => {});
   }, [audioNote, captureMetadata?.capture_id]);
-  const [consent, setConsent] = useState(false);
-  const [consentAt, setConsentAt] = useState(null);
+  const CONSENT_STORAGE_KEY = "wlms-photo-location-consent-v2";
+  const [consent, setConsent] = useState(() => { try { return window.localStorage.getItem(CONSENT_STORAGE_KEY) === "accepted"; } catch { return false; } });
+  const [consentAt, setConsentAt] = useState(() => { try { return window.localStorage.getItem("wlms-photo-location-consent-at-v2") || null; } catch { return null; } });
+  const [consentPromptOpen, setConsentPromptOpen] = useState(() => { try { return window.localStorage.getItem(CONSENT_STORAGE_KEY) !== "accepted"; } catch { return true; } });
   const [captureLocationBusy, setCaptureLocationBusy] = useState(false);
+  const acceptPhotoLocationTerms = () => { const acceptedAt = new Date().toISOString(); try { window.localStorage.setItem(CONSENT_STORAGE_KEY, "accepted"); window.localStorage.setItem("wlms-photo-location-consent-at-v2", acceptedAt); } catch {} setConsent(true); setConsentAt(acceptedAt); setConsentPromptOpen(false); };
 
   useEffect(() => {
     let restoredUrl = null;
