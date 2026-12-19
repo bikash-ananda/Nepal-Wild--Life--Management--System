@@ -5,7 +5,7 @@
 
 ## P0 — operations, safety and pilot stability
 
-1. **Close audit drift and immediate privacy issues.** Correct the masked Azure checkout diagnostic; make the image-only pilot policy enforceable at the API boundary, not only in UI; correct VoiceBot copy that could be read as real phone calling. Add regression tests.
+1. **Close audit drift and immediate privacy issues.** PR #40 removes the masked Azure checkout diagnostic; verify it during the merge-triggered deployment. Make the image-only pilot policy enforceable at the API boundary, not only in UI; correct VoiceBot copy that could be read as real phone calling. Add regression tests.
 2. **Prove the deployed foundation.** Gather a safe read-only Azure service/resource inventory; compare deployed SHA; run API, frontend, DB connectivity, RBAC/site-boundary and private-media checks using authorized test accounts. Do not inspect or print secrets.
 3. **Database integrity/recovery.** Inspect live schema and migration state; verify least-privilege runtime/observer/migrator identities; run bounded data-quality scans; verify backup integrity and restore to an isolated target. Record RPO/RTO. No production reset or destructive cleanup.
 4. **Complete the pilot workflow.** Test public/field photo + consent + GPS + offline queue + retry/idempotency + private media + human review on real phones, with a second site/role denial test.
