@@ -4,7 +4,7 @@
 
 - This is the Nepal Wildlife Management System.
 - First study: human–monkey crop-raiding in Pokhara Metropolitan City, Ward 21.
-- First deployment target: Contabo VPS at `169.58.25.131`, domain `bikasheng.com.np`.
+- Current deployment: Azure Ubuntu VM checkout at `/opt/wlms`, domain `bikasheng.com.np`. Use `.github/workflows/wlms-ci.yml` and `docs/AZURE_DEPLOYMENT_RUNBOOK.md` as the deployment source of truth; production changes must pass through the guarded deployment workflow.
 - Personal mobile cameras, GPS, and offline sync are supported. Camera streaming uses an optional, separate connection profile per camera; event-triggered evidence collection is a later phase.
 
 ## Architecture
