@@ -15,7 +15,7 @@ A successful SSH login alone is not a successful deployment.
 
 ## Expected Azure host layout
 
-The root-owned helper uses command-scoped `safe.directory=/opt/wlms` for Git operations, because the checkout belongs to the deploy account. This trusts only the fixed `/opt/wlms` path for each helper command and does not change root's global Git trust settings. The helper must be reinstalled from the reviewed checkout after this change.
+The root-owned helper runs Git as root and uses command-scoped `safe.directory=/opt/wlms`; this trusts only the fixed checkout path for each helper command and does not change root's global Git trust settings. Root-run Git may leave `.git/index` and branch refs owned by root with restrictive modes. The SSH deploy account may therefore be unable to run `git status` or `git rev-parse` directly even though the checkout is valid. CI inspects ownership only; the root helper is the authoritative validator for repository, branch, origin, worktree, fast-forward and deployment checks. The helper must be reinstalled from the reviewed checkout after helper-code changes.
 
 The helper is deliberately tied to the last operator-verified host layout:
 
@@ -80,9 +80,9 @@ If any preflight item fails, do not enable automatic deployment. The workflow is
 ## Manual read-only diagnostics
 
 ```bash
-git -C /opt/wlms status --short --branch
-git -C /opt/wlms rev-parse HEAD
-git -C /opt/wlms remote get-url origin
+sudo git -c safe.directory=/opt/wlms -C /opt/wlms status --short --branch
+sudo git -c safe.directory=/opt/wlms -C /opt/wlms rev-parse --verify 'HEAD^{commit}'
+sudo git -c safe.directory=/opt/wlms -C /opt/wlms remote get-url origin
 docker compose -p wlms -f /opt/wlms/docker-compose.yml -f /opt/wlms/compose.azure.yml ps
 curl -fsS http://127.0.0.1:13000/api/health
 curl -fsSI http://127.0.0.1:18080/
