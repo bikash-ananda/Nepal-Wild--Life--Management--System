@@ -25,4 +25,4 @@ docs/PILOT_ACCEPTANCE.md contains 45 unchecked criteria; none is marked with ret
 
 ## Next milestone
 
-Begin P0 remediation and evidence collection per docs/MASTER_COMPLETION_ROADMAP.md. First fix the misleading deploy diagnostic and server-side audio-policy mismatch, then perform authorized read-only production inventory and real P0 acceptance. Preserve production data and require explicit approval for destructive migrations, cleanup, provider spend, secret/firewall changes or physical actuation.
+Continue P0 remediation and evidence collection per docs/MASTER_COMPLETION_ROADMAP.md. PR #40 includes the deploy-diagnostic fix; verify it after merge. Next enforce the image-only capture policy server-side, correct VoiceBot wording, then perform authorized read-only production inventory and real P0 acceptance. Preserve production data and require explicit approval for destructive migrations, cleanup, provider spend, secret/firewall changes or physical actuation.
