@@ -15,4 +15,6 @@ This is release evidence for the named SHA only, not full production inventory o
 
 ## Production audit limits and follow-up
 
-Direct SSH, PostgreSQL queries, disk/RAM/CPU, Docker volume/image inventory, live TLS/browser probe, exact camera/MediaMTX status and restore test were unavailable in this audit. The public website/API probe through the browsing tool was also inaccessible. The workflow diagnostic logged a .git/index permission error that was hidden by 
+Direct SSH, PostgreSQL queries, disk/RAM/CPU, Docker volume/image inventory, live TLS/browser probe, exact camera/MediaMTX status and restore test were unavailable in this audit. The public website/API probe through the browsing tool was also inaccessible. The baseline workflow diagnostic logged a Git index permission error because the deployment user cannot read the index. PR #40 removes that status query and stops masking diagnostic failures; verify the revised command in the merge-triggered production workflow before closing the blocker.
+
+Authorized operator follow-up should collect only read-only service health, resource totals, migration version, backup age/size/checksum and sanitized error counts. Never print environment variables, passwords, tokens, camera URLs/credentials, report details or precise coordinates. Do not run database migrations or cleanup as part of inventory.
