@@ -11,9 +11,19 @@ export function AuthProvider({ children }) {
   const checkUserAuth = useCallback(async () => {
     setIsLoadingAuth(true);
     try {
-      setUser(await api.auth.me());
-    } catch {
-      setUser(null);
+      const currentUser = await api.auth.me();
+      setUser(currentUser);
+      try { localStorage.setItem("wlms-offline-user", JSON.stringify({ id: currentUser.id, role: currentUser.role, full_name: currentUser.full_name })); } catch {}
+    } catch (error) {
+      if (error?.status === 401 || error?.status === 403) {
+        try { localStorage.removeItem("wlms-offline-user"); } catch {}
+        setUser(null);
+      } else {
+        try {
+          const cachedUser = JSON.parse(localStorage.getItem("wlms-offline-user") || "null");
+          setUser(cachedUser?.id && cachedUser?.role ? cachedUser : null);
+        } catch { setUser(null); }
+      }
     } finally {
       setIsLoadingAuth(false);
       setAuthChecked(true);
@@ -24,6 +34,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async (shouldRedirect = true) => {
     await api.auth.logout();
+    try { localStorage.removeItem("wlms-offline-user"); } catch {}
     setUser(null);
     if (shouldRedirect && typeof window !== "undefined") window.location.assign("/login");
   }, []);

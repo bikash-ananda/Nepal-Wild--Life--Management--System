@@ -78,6 +78,41 @@ function entityApi(entity) {
         })}`
       ),
 
+    count: async (filter = {}) => {
+      const records = await request(`${root}${queryString({ filter, limit: 5000 })}`);
+      return records.filter((record) => record?.is_demo !== true).length;
+    },
+
+    aggregate: async ({ query = {}, groupBy, dateBucket, sort, limit = 5000 } = {}) => {
+      const records = await request(`${root}${queryString({ filter: query, limit: 5000 })}`);
+      const researchRecords = records.filter((record) => record?.is_demo !== true);
+      const buckets = new Map();
+      const dateField = dateBucket?.field;
+      const keyFor = (record) => {
+        if (dateField) {
+          const date = new Date(record?.[dateField]);
+          if (Number.isNaN(date.getTime())) return null;
+          const unit = dateBucket.unit;
+          if (unit === "month") date.setDate(1);
+          if (unit === "week") {
+            const day = (date.getDay() + 6) % 7;
+            date.setDate(date.getDate() - day);
+          }
+          date.setHours(0, 0, 0, 0);
+          return date.toISOString();
+        }
+        return record?.[groupBy] ?? "Unknown";
+      };
+      for (const record of researchRecords) {
+        const key = keyFor(record);
+        if (key == null) continue;
+        buckets.set(key, (buckets.get(key) || 0) + 1);
+      }
+      const rows = [...buckets].map(([key, count]) => ({ ...(dateField ? { [dateField]: key } : { [groupBy]: key }), count }));
+      if (sort === "-count") rows.sort((a, b) => b.count - a.count);
+      return { rows: rows.slice(0, limit) };
+    },
+
     get: (id) => request(`${root}/${encodeURIComponent(id)}`),
 
     create: (payload) =>
@@ -414,11 +449,10 @@ export const api = {
 
       UploadPrivateFile: ({ file }) => upload("/api/uploads", { file }),
 
-      UploadPublicFile: ({ file }) =>
-        upload("/api/public/uploads", {
-          file,
-          fields: { consent: true },
-        }),
+      UploadPublicFile: ({ file, consent }) => {
+        if (consent !== true) throw new Error("Explicit public upload consent is required.");
+        return upload("/api/public/uploads", { file, fields: { consent: true } });
+      },
 
       CreateFileSignedUrl: ({ file_uri }) =>
         request("/api/media/signed-url", {

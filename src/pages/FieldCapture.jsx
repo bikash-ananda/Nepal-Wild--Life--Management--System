@@ -4,7 +4,6 @@ import { Satellite, WifiOff, Wifi, MapPin, Loader2, NotebookPen, Camera, History
 import { api } from "@/api/apiClient";
 import PageHeader from "@/components/PageHeader";
 import CameraViewfinder from "@/components/field/CameraViewfinder";
-import VoiceRecorder from "@/components/VoiceRecorder";
 import CaptureResultCard from "@/components/field/CaptureResultCard";
 import { useGeolocation } from "@/hooks/useGeolocation";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -28,7 +27,6 @@ export default function FieldCapture() {
   const [sites, setSites] = useState([]);
   const [siteId, setSiteId] = useState("");
   const [photoConsent, setPhotoConsent] = useState(null);
-  const [audioNote, setAudioNote] = useState(null);
   const [liveAiReady, setLiveAiReady] = useState(false);
 
   useEffect(() => {
@@ -83,7 +81,6 @@ export default function FieldCapture() {
     try {
       await enqueue({
         photoDataUrl,
-        audioBlob: audioNote || undefined,
         latitude: location.latitude,
         longitude: location.longitude,
         accuracy: location.accuracy ?? null,
@@ -98,7 +95,6 @@ export default function FieldCapture() {
     }
     setLastCaptureAt(Date.now());
     setNotes("");
-    setAudioNote(null);
     if (online) flush();
   };
 
@@ -180,7 +176,6 @@ export default function FieldCapture() {
           {photoConsent === true ? (
             <>
               <CameraViewfinder onCapture={handleCapture} disabled={Boolean(storageError) || loadingQueue || (syncing && online)} liveAiEnabled={liveAiReady} online={online} />
-              <VoiceRecorder value={audioNote} onChange={setAudioNote} disabled={Boolean(storageError) || syncing} />
             </>
           ) : (
             <section role="dialog" aria-modal="true" aria-labelledby="photo-consent-title" className="relative overflow-hidden rounded-3xl border-2 border-emerald-200 bg-white p-5 shadow-2xl sm:p-7">

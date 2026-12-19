@@ -100,12 +100,10 @@ export default function Analytics() {
   useEffect(() => {
     (async () => {
       try {
-        const [{ items: provs }, { items: specs }] = await Promise.all([
-          api.entities.WildlifeObservation.filter({}, { distinct: "province", limit: 100 }),
-          api.entities.WildlifeObservation.filter({}, { distinct: "species_name", limit: 100 }),
-        ]);
-        setProvinces(provs.filter(Boolean).sort());
-        setSpeciesOptions(specs.filter(Boolean).sort());
+        const observations = await api.entities.WildlifeObservation.filter({}, { limit: 5000 });
+        const research = observations.filter((record) => record?.is_demo !== true);
+        setProvinces([...new Set(research.map((record) => record.province).filter(Boolean))].sort());
+        setSpeciesOptions([...new Set(research.map((record) => record.species_name).filter(Boolean))].sort());
       } catch (e) {
         // non-fatal: dropdowns just stay empty
       }

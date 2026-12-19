@@ -221,6 +221,9 @@ async function postJson(path, payload) {
 }
 
 async function sendCapture(record) {
+  if (record.payload?.consent !== true || !record.payload?.consent_at || record.payload?.consent_text_version !== "wlms-public-capture-v2") {
+    throw new Error("Please review and accept the current photo and location consent before uploading.");
+  }
   const reportToken = record.payload?.report_access_token || createReportAccessToken();
   const reportPayload = { ...record.payload, report_access_token: reportToken };
   await updateOfflineReport(record.id, { payload: reportPayload });
@@ -244,30 +247,9 @@ async function sendCapture(record) {
     photoUri = upload.file_uri;
     await updateOfflineReport(record.id, { photo_uri: photoUri });
   }
-  let audioUri = record.audio_uri || "";
-  if (record.audio_blob instanceof Blob && !audioUri) {
-    const audioForm = new FormData();
-    audioForm.append("consent", "true");
-    audioForm.append("audio_consent", "true");
-    audioForm.append("file", record.audio_blob, "wams-voice-note.webm");
-    const audioResponse = await fetch("/api/public/uploads", {
-      method: "POST",
-      credentials: "include",
-      body: audioForm,
-    });
-    const audioUpload = await audioResponse.json().catch(() => ({}));
-    if (!audioResponse.ok || !audioUpload.file_uri) {
-      const error = new Error(audioUpload.error || "The voice recording could not be uploaded.");
-      error.status = audioResponse.status;
-      throw error;
-    }
-    audioUri = audioUpload.file_uri;
-    await updateOfflineReport(record.id, { audio_uri: audioUri });
-  }
   return postJson("/api/functions/publicCapture", {
     ...reportPayload,
     photo_uri: photoUri,
-    audio_uri: audioUri || undefined,
     capture_id: record.id,
     report_access_token: reportToken,
     consent: true,

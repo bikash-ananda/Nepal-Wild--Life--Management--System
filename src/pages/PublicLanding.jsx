@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowDown, ArrowRight, BellRing, BookOpen, Camera, ChevronDown, Download,
@@ -6,13 +6,10 @@ import {
   UsersRound, ThumbsDown, ThumbsUp, Sparkles, X,
 } from "lucide-react";
 import { api } from "@/api/apiClient";
-import VoiceReportAssistant from "@/components/VoiceReportAssistant";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/LanguageContext";
 import { createOfflineReportId, enqueueOfflineReport, getOfflineReport, getOfflineReports, syncOfflineReports, retryFailedOfflineReports, requestOfflineReportSync, requestOfflineStoragePersistence } from "@/lib/offlinePublicReports";
 
-
-const WildlifeHero3D = lazy(() => import("@/components/3d/WildlifeHero3D"));
 
 const copy = {
   en: {
@@ -253,60 +250,19 @@ function explainLocationError(error, t) {
   return t.gpsTryAgain;
 }
 
-function MonkeyCursor() {
-  const cursorRef = useRef(null);
-
-  useEffect(() => {
-    const canHover = window.matchMedia("(pointer: fine) and (hover: hover)");
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (!canHover.matches || prefersReducedMotion.matches) return undefined;
-
-    let frame = 0;
-    let lastX = 0;
-    let lastY = 0;
-    const move = (event) => {
-      lastX = event.clientX;
-      lastY = event.clientY;
-      if (frame) return;
-      frame = window.requestAnimationFrame(() => {
-        const node = cursorRef.current;
-        if (node) {
-          node.style.transform = `translate3d(${lastX + 18}px, ${lastY + 16}px, 0)`;
-          node.style.opacity = "1";
-        }
-        frame = 0;
-      });
-    };
-
-    window.addEventListener("pointermove", move, { passive: true });
-    return () => {
-      window.removeEventListener("pointermove", move);
-      if (frame) window.cancelAnimationFrame(frame);
-    };
-  }, []);
-
-  return <span ref={cursorRef} className="monkey-cursor" aria-hidden="true"><span>🐒</span></span>;
-}
-
 function PilotIllustration({ t }) {
   const photo = species[0];
   return (
-    <figure className="hero-photo-frame relative aspect-[.96/1] min-h-[330px] overflow-hidden rounded-[1.7rem] border border-white/15 shadow-[0_38px_110px_-46px_rgba(0,0,0,.9)] sm:aspect-[1.12/1] sm:min-h-[480px]">
-      <img src={photo.image} alt={t.artAlt} loading="eager" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#071b16]/95 via-[#071b16]/5 to-[#071b16]/20" aria-hidden="true" />
-      <div className="hero-photo-orbit" aria-hidden="true"><Suspense fallback={null}><WildlifeHero3D /></Suspense></div>
-      <div className="absolute inset-x-4 top-4 z-10 flex justify-end sm:inset-x-6 sm:top-6">
-        <span className="rounded-full border border-white/20 bg-[#0b231d]/65 px-3 py-2 text-[10px] font-semibold text-white backdrop-blur">{t.illustration}</span>
-      </div>
-      <figcaption className="absolute inset-x-4 bottom-4 z-10 rounded-2xl border border-white/15 bg-[#081e18]/75 p-4 text-white shadow-xl backdrop-blur-xl sm:inset-x-6 sm:bottom-6 sm:p-5">
-        <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.14em] text-lime-200"><MapPin className="h-3.5 w-3.5" />{t.locationLabel}</div>
-        <p className="mt-1 text-lg font-semibold tracking-tight sm:text-xl">{t.areaLabel}</p>
-        <p className="mt-1 text-xs leading-5 text-white/75">{t.focusLabel}</p>
-        <a href={photo.source} target="_blank" rel="noreferrer" className="mt-2 inline-flex text-[10px] leading-4 text-white/65 underline decoration-white/35 underline-offset-2 hover:text-white">{t.photoCredit}: {photo.credit}</a>
+    <figure className="hero-photo-frame relative aspect-[.96/1] min-h-[330px] overflow-hidden rounded-[1.7rem] border border-white/15 shadow-[0_38px_110px_-46px_rgba(0,0,0,.55)] sm:aspect-[1.12/1] sm:min-h-[480px]">
+      <img src={photo.image} alt={t.artAlt} fetchPriority="high" loading="eager" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#071b16]/95 via-[#071b16]/15 to-transparent" aria-hidden="true" />
+      <figcaption className="absolute inset-x-4 bottom-4 rounded-xl bg-[#0b241b]/75 px-3 py-2 text-xs text-white/90 backdrop-blur-sm">
+        <a href={photo.source} target="_blank" rel="noreferrer" className="underline underline-offset-2">{t.photoCredit}: {photo.credit}</a>
       </figcaption>
     </figure>
   );
 }
+
 export default function PublicLanding() {
   const { lang: appLanguage, setLang } = useLanguage();
   const lang = appLanguage === "ne" ? "np" : "en";
@@ -868,7 +824,8 @@ export default function PublicLanding() {
                   <div className="p-5 sm:p-6">
                     <p className="text-[10px] font-bold uppercase tracking-[.14em] text-emerald-800">{animal.group}</p>
                     <h3 className="mt-2 text-xl font-semibold text-slate-950">{animal.name}</h3>
-                    <p className="mt-1 text-xs italic text-slate-500">{animal.scientific}</p>\n                    {animal.photoSource && <a href={animal.photoSource} target="_blank" rel="noreferrer" className="mt-1 inline-flex text-[10px] font-medium text-emerald-800 underline underline-offset-2">{lang === "np" ? "तस्बिर श्रेय" : "Photo credit"}: {animal.photoCredit}</a>}
+                    <p className="mt-1 text-xs italic text-slate-500">{animal.scientific}</p>
+                    {animal.photoSource && <a href={animal.photoSource} target="_blank" rel="noreferrer" className="mt-1 inline-flex text-[10px] font-medium text-emerald-800 underline underline-offset-2">{lang === "np" ? "तस्बिर श्रेय" : "Photo credit"}: {animal.photoCredit}</a>}
                     <div className="mt-4 space-y-3 text-sm leading-6">
                       <div><p className="font-semibold text-slate-900">{lang === "np" ? "कसरी चिन्ने" : "How to identify"}</p><p className="text-slate-600">{animal.identify}</p></div>
                       <div><p className="font-semibold text-slate-900">{lang === "np" ? "व्यवहार र सम्भावित असर" : "Behaviour and possible impact"}</p><p className="text-slate-600">{animal.behaviour}</p></div>
@@ -942,7 +899,6 @@ export default function PublicLanding() {
         <a href="#report" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-emerald-900/15 bg-emerald-50 px-3 text-center text-sm font-semibold text-emerald-950 active:scale-[.98]">{t.reportShort}<ArrowDown className="h-4 w-4 shrink-0" /></a>
       </div>
       {!isAppInstalled && <div className="fixed bottom-28 right-4 z-[60] sm:bottom-6 sm:right-6"><button type="button" onClick={handleInstallApp} className="inline-flex min-h-12 items-center gap-2 rounded-full border border-lime-300/30 bg-emerald-950 px-4 py-3 text-sm font-bold text-white shadow-[0_12px_35px_-10px_rgba(6,78,59,.65)] transition hover:-translate-y-0.5 hover:bg-emerald-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700" aria-label={t.installApp}><Download className="h-4 w-4" /><span>{t.installApp}</span></button></div>}
-      <MonkeyCursor />
       {activeNotice && <NoticeBanner notice={activeNotice} lang={lang} onDismiss={dismissNotice} />}
     </div>
   );
