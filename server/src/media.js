@@ -1,9 +1,7 @@
-import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { pipeline } from "node:stream/promises";
-import { addAudit, mediaRoot } from "./db.js";
+import { Readable } from "node:stream";
+import { addAudit, objectStorage } from "./db.js";
 import { canReadSite } from "./records.js";
 
 const extensions = new Map([
@@ -42,21 +40,19 @@ async function saveUpload(request, pool, visibility, actorId, requireConsent = f
   }
   const id = randomUUID();
   const storageKey = id + extension;
-  const destination = path.join(mediaRoot, storageKey);
+  let objectStored = false;
   try {
-    await mkdir(mediaRoot, { recursive: true });
-    await pipeline(part.file, createWriteStream(destination, { flags: "wx" }));
+    const stored = await objectStorage.put(storageKey, part.file);
+    objectStored = true;
     if (part.file.truncated) throw Object.assign(new Error("File exceeds the upload limit."), { statusCode: 413 });
-    const fileStat = await stat(destination);
-    const sha256 = createHash("sha256").update(await readFile(destination)).digest("hex");
     await pool.query(
-      "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-      [id, storageKey, path.basename(part.filename || "upload" + extension).slice(0, 240), contentType, fileStat.size, sha256, visibility, actorId || null]
+      "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by, storage_provider, object_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+      [id, storageKey, path.basename(part.filename || "upload" + extension).slice(0, 240), contentType, stored.size_bytes, stored.sha256, visibility, actorId || null, stored.provider || "local", storageKey]
     );
-    await addAudit(actorId, "media.upload", "MediaAsset", id, { content_type: contentType, size_bytes: fileStat.size });
-    return { id, file_uri: "media://" + id, file_url: "/api/media/" + id, sha256, size_bytes: fileStat.size };
+    await addAudit(actorId, "media.upload", "MediaAsset", id, { content_type: contentType, size_bytes: stored.size_bytes });
+    return { id, file_uri: "media://" + id, file_url: "/api/media/" + id, sha256: stored.sha256, size_bytes: stored.size_bytes };
   } catch (error) {
-    await unlink(destination).catch(() => {});
+    if (objectStored) await objectStorage.delete(storageKey).catch(() => {});
     if (error.code === "FST_REQ_FILE_TOO_LARGE") {
       throw Object.assign(new Error("File exceeds the upload limit."), { statusCode: 413 });
     }
@@ -65,56 +61,79 @@ async function saveUpload(request, pool, visibility, actorId, requireConsent = f
 }
 
 /** Store a camera-triggered JPEG using the same private media path as field uploads. */
-export async function saveCameraSnapshot(pool, buffer) {
+export async function saveCameraSnapshot(pool, buffer, storage = objectStorage) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 4 || buffer.length > 8 * 1024 * 1024 ||
       buffer[0] !== 0xff || buffer[1] !== 0xd8 || buffer[2] !== 0xff) {
     throw Object.assign(new Error("The camera response was not a valid JPEG snapshot."), { statusCode: 502 });
   }
   const id = randomUUID();
   const storageKey = `${id}.jpg`;
-  const destination = path.join(mediaRoot, storageKey);
-  await mkdir(mediaRoot, { recursive: true });
+  let objectStored = false;
   try {
-    await writeFile(destination, buffer, { flag: "wx" });
+    const stored = await storage.put(storageKey, Readable.from(buffer));
+    objectStored = true;
     await pool.query(
-      "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by) VALUES ($1,$2,$3,'image/jpeg',$4,$5,'private',NULL)",
-      [id, storageKey, `camera-event-${id}.jpg`, buffer.length, createHash("sha256").update(buffer).digest("hex")]
+      "INSERT INTO media_assets (id, storage_key, original_name, content_type, size_bytes, sha256, visibility, uploaded_by, storage_provider, object_key) VALUES ($1,$2,$3,'image/jpeg',$4,$5,'private',NULL,$6,$2)",
+      [id, storageKey, `camera-event-${id}.jpg`, stored.size_bytes, stored.sha256, stored.provider || "local"]
     );
   } catch (error) {
-    await unlink(destination).catch(() => {});
+    if (objectStored) await storage.delete(storageKey).catch(() => {});
     throw error;
   }
   return { id, file_uri: `media://${id}`, file_url: `/api/media/${id}`, size_bytes: buffer.length };
 }
 
-export async function deleteCameraSnapshot(pool, id) {
-  const result = await pool.query("SELECT storage_key FROM media_assets WHERE id=$1", [id]);
-  if (!result.rowCount) return;
-  await unlink(path.join(mediaRoot, path.basename(result.rows[0].storage_key))).catch(() => {});
-  await pool.query("DELETE FROM media_assets WHERE id=$1", [id]);
+export async function deleteCameraSnapshot(pool, id, storage = objectStorage) {
+  // Camera event creation may fail after a snapshot upload. Never remove bytes
+  // if any record or AI job has already adopted this asset reference.
+  const references = await pool.query(
+    `SELECT 1
+     WHERE EXISTS (
+       SELECT 1 FROM app_records r
+       WHERE r.data->>'image_uri' = 'media://' || $1::text
+          OR r.data->>'photo_uri' = 'media://' || $1::text
+          OR r.data->>'audio_uri' = 'media://' || $1::text
+          OR r.data->>'image_url' = '/api/media/' || $1::text
+          OR r.data->>'photo_url' = '/api/media/' || $1::text
+          OR r.data->>'media_asset_id' = $1::text
+          OR r.data->>'snapshot_asset_id' = $1::text
+          OR r.data->'photos' @> jsonb_build_array('media://' || $1::text)
+          OR r.data->'photos' @> jsonb_build_array('/api/media/' || $1::text)
+     )
+     OR EXISTS (SELECT 1 FROM wildlife_ai_jobs WHERE media_asset_id=$1::uuid)`,
+    [id]
+  );
+  if (references.rowCount) return false;
+
+  // Persist intent before touching the object store. If deletion fails, the
+  // metadata remains as a retryable tombstone instead of losing its reference.
+  const result = await pool.query(
+    "UPDATE media_assets SET storage_state='delete_pending' WHERE id=$1 AND storage_state <> 'deleted' RETURNING COALESCE(object_key, storage_key) AS storage_key",
+    [id]
+  );
+  if (!result.rowCount) return false;
+  await storage.delete(result.rows[0].storage_key);
+  await pool.query("UPDATE media_assets SET storage_state='deleted' WHERE id=$1", [id]);
+  return true;
 }
 
-export async function pruneCameraSnapshots(pool, retentionDays = 30) {
+export async function pruneCameraSnapshots(pool, retentionDays = 30, options = {}) {
   const requestedDays = Number(retentionDays);
   const days = Number.isFinite(requestedDays) ? Math.max(1, Math.min(365, requestedDays)) : 30;
+  const apply = options.apply === true;
+  const requestedLimit = Number(options.limit ?? 100);
+  const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(500, Math.floor(requestedLimit))) : 100;
   const result = await pool.query(
-    `SELECT r.id AS event_id, m.id AS media_id, m.storage_key,
-       CASE WHEN m.id IS NULL THEN false ELSE EXISTS (
-         SELECT 1 FROM app_records other
-         WHERE (other.entity <> 'CameraEvent' OR other.id <> r.id) AND (
-           other.data->>'image_uri' = 'media://' || m.id::text OR
-           other.data->>'photo_uri' = 'media://' || m.id::text OR
-           other.data->>'image_url' = '/api/media/' || m.id::text OR
-           other.data->>'photo_url' = '/api/media/' || m.id::text OR
-           other.data->>'media_asset_id' = m.id::text OR
-           other.data->'photos' @> jsonb_build_array('media://' || m.id::text) OR
-           other.data->'photos' @> jsonb_build_array('/api/media/' || m.id::text)
-         )
-       ) END AS externally_referenced
-     FROM app_records r LEFT JOIN media_assets m ON m.id::text = r.data->>'snapshot_asset_id'
-     WHERE r.entity='CameraEvent' AND r.created_at < now() - make_interval(days => $1::int)
-     ORDER BY r.created_at ASC`, [days]
+    `SELECT id AS event_id
+     FROM app_records
+     WHERE entity='CameraEvent' AND created_at < now() - make_interval(days => $1::int)
+     ORDER BY created_at ASC
+     LIMIT $2`, [days, limit]
   );
+
+  // Dry-run is the default. Event pruning never deletes media bytes or metadata.
+  if (!apply) return result.rows.length;
+
   let deletedEvents = 0;
   for (const row of result.rows) {
     const client = await pool.connect();
@@ -128,14 +147,6 @@ export async function pruneCameraSnapshots(pool, retentionDays = 30) {
       if (!deleted.rowCount) {
         await client.query("COMMIT");
         continue;
-      }
-      if (row.media_id && !row.externally_referenced) {
-        try {
-          await unlink(path.join(mediaRoot, path.basename(row.storage_key)));
-        } catch (error) {
-          if (error.code !== "ENOENT") throw error;
-        }
-        await client.query("DELETE FROM media_assets WHERE id=$1", [row.media_id]);
       }
       await client.query("COMMIT");
       deletedEvents += 1;
@@ -164,7 +175,7 @@ export function registerMediaRoutes(app, pool, requireAuth, checkOrigin) {
   app.post("/api/media/signed-url", { preHandler: requireAuth }, async (request, reply) => {
     const id = mediaIdFromUri(request.body?.file_uri);
     if (!id) return reply.code(400).send({ error: "Invalid file reference." });
-    const result = await pool.query("SELECT id, uploaded_by FROM media_assets WHERE id = $1", [id]);
+    const result = await pool.query("SELECT id, uploaded_by FROM media_assets WHERE id = $1 AND storage_state = 'ready'", [id]);
     if (!result.rowCount || !(await canAccessMedia(pool, request.user, id, result.rows[0].uploaded_by))) {
       return reply.code(404).send({ error: "File not found." });
     }
@@ -172,14 +183,13 @@ export function registerMediaRoutes(app, pool, requireAuth, checkOrigin) {
   });
 
   app.get("/api/media/:id", { preHandler: requireAuth }, async (request, reply) => {
-    const result = await pool.query("SELECT storage_key, content_type, uploaded_by FROM media_assets WHERE id = $1", [request.params.id]);
+    const result = await pool.query("SELECT COALESCE(object_key, storage_key) AS storage_key, content_type, uploaded_by FROM media_assets WHERE id = $1 AND storage_state = 'ready'", [request.params.id]);
     if (!result.rowCount || !(await canAccessMedia(pool, request.user, request.params.id, result.rows[0].uploaded_by))) {
       return reply.code(404).send({ error: "File not found." });
     }
-    const filePath = path.join(mediaRoot, path.basename(result.rows[0].storage_key));
     reply.header("Cache-Control", "private, no-store");
     reply.type(result.rows[0].content_type);
-    return reply.send(createReadStream(filePath));
+    return reply.send(await objectStorage.get(result.rows[0].storage_key));
   });
 }
 
@@ -194,7 +204,10 @@ export async function canAccessMedia(pool, user, id, uploadedBy) {
         OR data->>'photo_uri' = $1
         OR data->>'audio_uri' = $1
         OR data->>'image_url' = $2
-        OR data->>'media_asset_id' = $3`,
+        OR data->>'photo_url' = $2
+        OR data->>'media_asset_id' = $3
+        OR data->>'snapshot_asset_id' = $3
+        OR data->'photos' @> jsonb_build_array($2)`,
     [uri, url, id]
   );
   return result.rows.some((row) => {
