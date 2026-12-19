@@ -105,7 +105,7 @@ This was a GitHub source and workflow-log audit. No direct SSH shell or live dat
 
 ## Validation of this audit package
 
-PR #40 at head 80ac3dfabdf69352b5edbfde0dcaec72b45da6e5 passed CI workflow #798; its Azure deploy job was skipped as expected. Separate staging workflow #179 passed schema idempotency, least-privilege/approval tests and a disposable PostgreSQL backup/restore. These checks validate this PR's automated contracts, not live production grants or recovery.
+PR #40 at head 80ac3dfabdf69352b5edbfde0dcaec72b45da6e5 passed CI workflow #798; its Azure deploy job was skipped as expected. Separate staging workflow #179 passed schema idempotency, least-privilege/approval tests and a disposable PostgreSQL backup/restore. These checks validate that earlier audit-doc revision, not live production grants or recovery. The current PR head also removes the masked diagnostic failure; rerun checks and verify after merge.
 
 ## Required next evidence
 
