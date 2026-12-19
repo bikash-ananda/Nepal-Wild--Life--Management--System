@@ -1,8 +1,8 @@
 # WLMS audit milestone handover
 
 **Updated:** 2026-12-19  
-**Current main commit:** `2933d47deb49338403ab6888697ff995fb9c5e81` (documentation/workflow-only follow-up; no runtime redeploy required)  
 **Production application SHA:** `7e750c29f6f476ac3e4d965afa7c34b916c99f87` (deployed and health-verified by run #819)  
+**Main/runtime relationship:** main has documentation/workflow-only commits after that release; the deployment scope gate skipped redeployment, so the running application remains at the SHA above.  
 **Readiness:** This milestone fixes and deploys the image-only pilot policy and Azure deployment diagnostic. WLMS is not yet signed off for field use or national scale.
 
 ## Completed and evidenced
