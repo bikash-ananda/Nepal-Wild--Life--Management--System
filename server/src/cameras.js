@@ -4,7 +4,7 @@ import net from "node:net";
 import { addAudit } from "./db.js";
 import { canReadRecord, canReadSite, createRecord, getRecord } from "./records.js";
 import { deleteCameraSnapshot, saveCameraSnapshot } from "./media.js";
-import { audioEvidenceEnabled } from "./audio-policy.js";
+import { audioEvidenceEnabled, cameraAudioAvailable } from "./audio-policy.js";
 import { deterrenceAllowed, normalizeTunnelProfile, p2pEnabled, p2pTarget, parsePortRange, privateControlRoute } from "./p2p-tunnel.js";
 
 const managerRoles = new Set(["admin", "technician"]);
@@ -590,7 +590,7 @@ function safeConnection(row, online = null) {
     rtsp_transport: row?.rtsp_transport || "tcp",
     ptz_enabled: row?.ptz_enabled === true,
     event_listener_enabled: row?.event_listener_enabled === true,
-    audio_enabled: audioEvidenceEnabled() && row?.audio_enabled === true,
+    audio_enabled: cameraAudioAvailable(row),
     siren_control_enabled: row?.siren_control_enabled === true,
     light_control_enabled: row?.light_control_enabled === true,
     control_port: row?.control_port || 80,
@@ -1464,7 +1464,7 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
       hls_url: `/hls/${pathName}/index.m3u8`,
       token,
       expires_in: 1800,
-      audio_enabled: !publisher.rowCount && audioEvidenceEnabled() && connection.audio_enabled === true,
+      audio_enabled: !publisher.rowCount && cameraAudioAvailable(connection),
     };
   });
 
