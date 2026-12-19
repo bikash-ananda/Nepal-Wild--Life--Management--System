@@ -383,12 +383,17 @@ export default function PublicCapture() {
           </div>
         </div>
 
-        {/* Explicit consent is collected before the camera can capture or persist a photo. */}
-        {!pendingPhoto && (
-          <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-200 bg-white p-3 text-xs leading-5 text-slate-700">
-            <input type="checkbox" checked={consent} onChange={(event) => { setConsent(event.target.checked); setConsentAt(event.target.checked ? new Date().toISOString() : null); }} className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-700" />
-            <span>{t.consent}<span className="mt-1 block text-[11px] text-slate-500">{t.consentBeforeCapture}</span></span>
-          </label>
+        {!pendingPhoto && consentPromptOpen && (
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="photo-location-consent-title">
+            <div className="w-full max-w-lg rounded-3xl border border-emerald-200 bg-white p-6 shadow-2xl sm:p-8">
+              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800"><MapPin className="h-7 w-7" /></div>
+              <h2 id="photo-location-consent-title" className="text-2xl font-extrabold leading-tight text-slate-950 sm:text-3xl">{lang === "np" ? "तस्बिरको समय र स्थान प्रयोगसम्बन्धी सहमति" : "Photo time and location permission"}</h2>
+              <p className="mt-4 text-base font-medium leading-7 text-slate-800 sm:text-lg">{t.consent}</p>
+              <p className="mt-3 text-sm leading-6 text-slate-600 sm:text-base">{t.consentBeforeCapture}</p>
+              <button type="button" onClick={acceptPhotoLocationTerms} className="mt-6 min-h-14 w-full rounded-2xl bg-emerald-800 px-5 py-4 text-lg font-extrabold text-white shadow-lg">{lang === "np" ? "सर्त स्वीकार गर्छु — क्यामेरा खोल्नुहोस्" : "I agree — open camera"}</button>
+              <p className="mt-3 text-center text-xs leading-5 text-slate-500">{lang === "np" ? "स्वीकार नगरेसम्म क्यामेरा खुल्दैन।" : "The camera will remain closed until you accept."}</p>
+            </div>
+          </div>
         )}
 
         {/* Camera or pending preview */}
@@ -405,9 +410,15 @@ export default function PublicCapture() {
               </button>
             </div>
           </div>
-        ) : (
+        ) : consent ? (
           <div className="mb-4">
-            <CameraViewfinder onCapture={handleCapture} disabled={submitting || !consent} />
+            <CameraViewfinder onCapture={handleCapture} disabled={submitting} />
+          </div>
+        ) : (
+          <div className="mb-4 flex min-h-64 flex-col items-center justify-center rounded-3xl border-2 border-dashed border-emerald-200 bg-white p-6 text-center">
+            <Camera className="mb-3 h-12 w-12 text-emerald-800" />
+            <p className="text-lg font-bold text-slate-900">{lang === "np" ? "क्यामेरा खोल्न सहमति आवश्यक छ" : "Consent required to open camera"}</p>
+            <p className="mt-2 text-sm leading-6 text-slate-600">{lang === "np" ? "माथिको सूचना पढेर एकपटक स्वीकार गर्नुहोस्।" : "Read and accept the notice above once to continue."}</p>
           </div>
         )}
         <div className="mb-4">
