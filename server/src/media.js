@@ -108,7 +108,7 @@ export async function deleteCameraSnapshot(pool, id, storage = objectStorage) {
   // Persist intent before touching the object store. If deletion fails, the
   // metadata remains as a retryable tombstone instead of losing its reference.
   const result = await pool.query(
-    "UPDATE media_assets SET storage_state='delete_pending' WHERE id=$1 AND storage_state <> 'deleted' RETURNING storage_key",
+    "UPDATE media_assets SET storage_state='delete_pending' WHERE id=$1 AND storage_state <> 'deleted' RETURNING COALESCE(object_key, storage_key) AS storage_key",
     [id]
   );
   if (!result.rowCount) return false;
