@@ -784,7 +784,7 @@ export default function PublicLanding() {
         <section id="about" className="scroll-mt-20 border-y border-emerald-950/5 bg-white py-14 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-3xl">
-              <p className="text-xs font-bold uppercase tracking-[.16em] text-emerald-800">{t.pilot}</p>
+              <p className="text-xs font-bold uppercase tracking-[.16em] text-emerald-800">{lang === "np" ? "WLMS बारेमा" : "ABOUT WLMS"}</p>
               <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">{t.aboutTitle}</h2>
               <p className="mt-4 text-[15px] leading-7 text-slate-600 sm:text-base sm:leading-8">{t.aboutBody}</p>
             </div>
@@ -803,30 +803,6 @@ export default function PublicLanding() {
               <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 px-4 py-3 text-sm font-semibold text-slate-800 sm:px-5"><span>{t.noticeSetup}</span><ChevronDown className="h-4 w-4 transition group-open:rotate-180" /></summary>
               <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 px-4 py-4 sm:px-5"><span className="text-xs font-semibold text-slate-500">{t.noticeScope}:</span><label className="grid flex-1 gap-1 text-xs text-slate-600 sm:max-w-xs">{t.noticeMunicipality}<input aria-label={t.noticeMunicipality} value={noticeMunicipality} onChange={(event) => setNoticeMunicipality(event.target.value)} className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800" /></label><label className="grid w-36 gap-1 text-xs text-slate-600">{t.noticeWard}<input aria-label={t.noticeWard} list="notice-ward-list" value={noticeWard} onChange={(event) => setNoticeWard(event.target.value.slice(0, 40))} className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-800" /></label><datalist id="notice-ward-list">{isPokhara(noticeMunicipality) && POKHARA_WARDS.map((ward) => <option key={ward} value={ward} />)}</datalist></div>
             </details>
-          </div>
-        </section>
-
-        <section id="wildlife-gallery" className="border-y border-emerald-950/5 bg-[#fafbf8] py-14 sm:py-20">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl">
-              <p className="text-xs font-bold uppercase tracking-[.16em] text-emerald-800">{lang === "np" ? "नेपालका वन्यजन्तु" : "WILDLIFE OF NEPAL"}</p>
-              <h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">{lang === "np" ? "विविध वन्यजन्तु, साझा सहअस्तित्व" : "Diverse wildlife. Shared landscapes."}</h2>
-              <p className="mt-3 text-sm leading-7 text-slate-600">{lang === "np" ? "यी तस्बिरहरू वन्यजन्तु परिचयका लागि हुन्। कुनै तस्बिरले आफैँ घटना वा प्रजातिको पुष्टि गर्दैन।" : "These photographs introduce wildlife relevant to human–wildlife coexistence. An image alone does not verify a reported incident or species identification."}</p>
-            </div>
-            <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-              {species.map((animal) => (
-                <article key={animal.key} className="group overflow-hidden rounded-2xl border border-emerald-950/10 bg-white shadow-[0_16px_36px_-30px_rgba(15,45,32,.45)]">
-                  <div className="aspect-[4/5] overflow-hidden bg-emerald-950/5">
-                    <img src={animal.image} alt={t[animal.key]} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
-                  </div>
-                  <div className="p-3 sm:p-4">
-                    <h3 className="font-semibold text-slate-950">{t[animal.key]}</h3>
-                    <p className="mt-1 text-xs leading-5 text-slate-600">{t[animal.key + "Body"]}</p>
-                    <a href={animal.source} target="_blank" rel="noreferrer" className="mt-3 inline-flex text-[10px] font-semibold text-emerald-800 underline underline-offset-2">{lang === "np" ? "तस्बिर स्रोत" : "Photo source"} · {animal.credit}</a>
-                  </div>
-                </article>
-              ))}
-            </div>
           </div>
         </section>
 
@@ -880,9 +856,6 @@ export default function PublicLanding() {
             </div>
           </div>
         </section>
-
-        <section id="guides" className="scroll-mt-24 py-16 sm:py-20"><div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"><div className="max-w-2xl"><p className="text-xs font-bold uppercase tracking-[.16em] text-emerald-800">{t.knowledgeEyebrow}</p><h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">{t.knowledgeTitle}</h2><p className="mt-4 text-sm leading-7 text-slate-600">{t.knowledgeBody}</p><Link to={"/species-library?lang=" + lang} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-emerald-900 px-5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">{t.viewLibrary}<ArrowRight className="h-4 w-4" /></Link></div><div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{species.map(({ key, image, source, credit }) => <article key={key} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:-translate-y-1 hover:shadow-lg"><img src={image} alt={t[key]} loading="lazy" decoding="async" className="h-44 w-full bg-slate-100 object-cover transition duration-500 group-hover:scale-[1.03]" /><div className="p-5"><h3 className="text-lg font-semibold">{t[key]}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{t[`${key}Body`]}</p><a href={source} target="_blank" rel="noreferrer" className="mt-3 inline-flex text-[10px] leading-4 text-slate-500 underline decoration-slate-300 underline-offset-2">{t.photoCredit}: {credit}</a></div></article>)}</div><p className="mt-3 text-xs text-slate-500">{lang === "np" ? "यी जानकारीमूलक तस्बिर हुन्; प्रयोगकर्ताले पठाएका प्रमाण होइनन्।" : "These are educational reference photos, not user-submitted evidence."}</p></div></section>
-
 
         <section id="field-guides" className="scroll-mt-24 bg-[#f3f6f0] py-14 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
