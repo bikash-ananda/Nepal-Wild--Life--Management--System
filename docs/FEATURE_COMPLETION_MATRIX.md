@@ -1,0 +1,38 @@
+# WLMS feature completion matrix
+
+**As of main c390d18493e93ccf82e3437460e4b6ff0e52bb69 (2026-12-19).**  
+“Automated tests pass” is not equivalent to field or production acceptance.
+
+| Capability | Status | Current evidence | Missing acceptance |
+|---|---|---|---|
+| Premium public experience, local fonts, paper/forest palette | Implemented on main | src/pages/PublicLanding.jsx, src/index.css, local font/contour/grain assets; PR #36 merged; build/lint pass | Manual contrast, reduced-motion, screen-reader and slow-network review |
+| Authentication, sessions, roles | Implemented; production workflow passes | server/src/auth.js, server/src/records.js, backend unit suite | Fresh DB, cookie flags, lockout/session invalidation with actual API and DB |
+| Site/farm isolation | Implemented in API checks | records.js authorization and tests | Two real accounts/sites, media/API denial evidence in production-like DB |
+| Public/field photo reports | Implemented, acceptance incomplete | server/src/functions.js, public.js, media.js; indexedDB queues and idempotency tests | Real phones, offline/restart/retry, actual DB/media state and consent audit |
+| Nepali/English | Partial | src/lib/translations.js and focused language tests | Authentication and remaining page coverage; fluent Nepali review |
+| Camera registration/live view | Implemented, hardware unverified | server/src/cameras.js; camera UI; MediaMTX and deployment configuration | Exact camera/firmware/network test, reconnection, site access, deployed restart |
+| Camera event/snapshot | Partial | Dahua listener and authenticated JPEG webhook persist pending-review CameraEvent | Durable event dedupe, event review UI, AI handoff, observation linkage, outage alert |
+| General animal detector | Optional, unverified operationally | server/src/ai.js; general-animal capability explicitly returns unverified | Configured provider, real images, latency/precision/recall and degradation test |
+| Species identification | Experimental/partial | Optional SpeciesNet job/worker contract and conservative policy tests | Worker/model enabled, weights integrity/license, local dataset evaluation, expert review |
+| Human verification | Partial workflow | VerificationSample/review records and user actions | Full camera-event lifecycle, audit sample, reviewer usability and corrected-label provenance |
+| Master biodiversity data | Partial/read-only | server/src/master-data.js and static src/data/speciesLibrary.js | Admin curation, taxonomy/synonym synchronization, licence/retrieval/review fields |
+| Conflict risk forecast | Not validated | conflict summary adapters/UI exist | Sufficient reliable history, transparent calibrated method, held-out/site-stratified validation |
+| Farmer alerts | Partial | in-app site alerts; browser push outbox; pending subscriptions and safe match preview | Contact verification, configured VAPID/provider, recorded delivery, retry/escalation, real recipients |
+| Call bot / WhatsApp / SMS | Not connected | VoiceBot is local speech preview; WhatsApp panel is settings-only and delivery locked | Provider onboarding, consent/verification, callback, actual delivery and escalation tests |
+| Database Management Agent | Partial, mostly read-only | observer/quality/master-data routes and scoped agent adapter | Production role provisioning, DB-backed test, health history, backup integrity/restore, safe executor gates |
+| Agent orchestration | Foundation/partial | durable task records, idempotency, audit, capability adapters | Provider/task completion for every specialist; authorization, failure and human approval acceptance |
+| IoT / ESP32 | Inventory only on main | generic device entities/pages and metadata-only agent adapter | Device enrollment API/firmware, secure telemetry, heartbeat, real ESP32 tests |
+| Android offline mesh | Not implemented on main | no native Wi-Fi Direct bridge in main; PR #31 branch is not accepted evidence | Enrolled Android devices, encrypted SOS, ACK/retry, two-device and multi-hop real-device tests |
+| Analytics/maps/research exports | Partial | pages and source-backed research content exist | Reproducible validated data, sensitive-location privacy and export review |
+| Backups/recovery | Unverified | one pre-deployment PostgreSQL dump logged | checksum/restore on isolated target, media backup, off-host retention, RPO/RTO |
+| CI/deploy | Verified for one release | workflow run #797 succeeds at exact main SHA | Add typecheck/DB integration gates; repeated deployments/rollback and production acceptance |
+
+## Required status vocabulary
+
+- **Implemented:** code path exists.
+- **Automated tests pass:** CI verifies a bounded contract.
+- **Production verified:** exact deployed environment and workflow has evidence.
+- **Hardware/provider verified:** real device/provider flow has evidence.
+- **Not verified / blocked:** acceptance evidence or dependency is absent.
+
+Do not derive a completion percentage from routes, files, commits or agent registry entries.
