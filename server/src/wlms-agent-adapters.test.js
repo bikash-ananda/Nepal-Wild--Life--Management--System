@@ -22,7 +22,7 @@ test("DBA roadmap intent delegates to Project Director through shared Orchestrat
   const result = await adapters["database-management"]({
     task: { requested_capability: "dba_intent_dispatch", payload: { message: "show project roadmap" }, language: "en", input_refs: [] },
   });
-  assert.equal(result.handoff.assignedAgentId, "orchestrator");
+  assert.equal(result.handoff.assignedAgentId, "project-director");
   assert.equal(result.handoff.capability, "project_roadmap");
 });
 
@@ -47,7 +47,7 @@ test("Orchestrator task-routing adapter rejects an empty message without side ef
 });
 test("Project Director returns evidence-gated roadmap without trusting client completion claims", async () => {
   const adapters = createWlmsAgentAdapters({});
-  const result = await adapters.orchestrator({
+  const result = await adapters["project-director"]({
     task: { requested_capability: "project_roadmap", payload: { gates: { foundation: true }, milestones: { foundation: { status: "complete" } } } },
   });
   assert.equal(result.mode, "evidence_gated_advisory");
@@ -200,4 +200,23 @@ test("Field Research observation assist asks for a linked record instead of inve
   assert.equal(result.status, "needs_observation_reference");
   assert.equal(result.checked, false);
   assert.equal(result.saved, false);
+});
+
+test("Orchestrator leaves unclassified requests for an operator instead of recursively delegating", async () => {
+  const result = await createWlmsAgentAdapters({}).orchestrator({
+    task: { requested_capability: "task_routing", payload: { message: "Hello" } },
+  });
+  assert.equal(result.status, "needs_human_routing");
+  assert.equal(result.routing.agent_id, "orchestrator");
+  assert.equal(result.execution, "not_started");
+  assert.equal(Object.hasOwn(result, "handoff"), false);
+});
+
+test("Project Director adapter returns an evidence-gated roadmap without accepting client completion claims", async () => {
+  const result = await createWlmsAgentAdapters({})["project-director"]({
+    task: { requested_capability: "project_roadmap", payload: { gates: { foundation: true }, evidence: [{ milestoneId: "foundation", ref: "fake://proof" }], milestones: { foundation: { status: "complete" } } } },
+  });
+  assert.equal(result.mode, "evidence_gated_advisory");
+  assert.equal(result.summary.verified, 0);
+  assert.equal(result.milestones[0].status, "not_started");
 });
