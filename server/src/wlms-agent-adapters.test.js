@@ -22,7 +22,7 @@ test("DBA roadmap intent delegates to Project Director through shared Orchestrat
   const result = await adapters["database-management"]({
     task: { requested_capability: "dba_intent_dispatch", payload: { message: "show project roadmap" }, language: "en", input_refs: [] },
   });
-  assert.equal(result.handoff.assignedAgentId, "orchestrator");
+  assert.equal(result.handoff.assignedAgentId, "project-director");
   assert.equal(result.handoff.capability, "project_roadmap");
 });
 
@@ -47,7 +47,7 @@ test("Orchestrator task-routing adapter rejects an empty message without side ef
 });
 test("Project Director returns evidence-gated roadmap without trusting client completion claims", async () => {
   const adapters = createWlmsAgentAdapters({});
-  const result = await adapters.orchestrator({
+  const result = await adapters["project-director"]({
     task: { requested_capability: "project_roadmap", payload: { gates: { foundation: true }, milestones: { foundation: { status: "complete" } } } },
   });
   assert.equal(result.mode, "evidence_gated_advisory");
@@ -166,4 +166,66 @@ test("Communications Agent drafts but does not send messages without provider in
   assert.equal(draft.status, "draft_ready");
   assert.equal(draft.sent, false);
   assert.equal(delivery.status, "provider_not_connected");
+});
+
+
+test("Field Research observation assist checks a linked site-scoped record without writing or classifying", async () => {
+  let sql = "";
+  let values = [];
+  const pool = { async query(statement, params) {
+    sql = statement;
+    values = params;
+    return { rowCount: 1, rows: [{ id: "observation-1", data: { species_name: "unverified candidate", observed_at: "2026-12-01T10:00:00Z", latitude: 28.2, longitude: 83.9, media_uri: "private://observation-1", animal_count: 2 }, created_at: "2026-12-01T10:00:00Z" }] };
+  } };
+  const result = await createWlmsAgentAdapters(pool)["field-research"]({ task: {
+    requested_capability: "observation_assist",
+    site_id: "site-21",
+    input_refs: [{ type: "observation", id: "observation-1" }],
+    payload: {},
+  } });
+  assert.match(sql, /entity='WildlifeObservation'/);
+  assert.match(sql, /data->>'site_id'=?\$2/);
+  assert.deepEqual(values, ["observation-1", "site-21"]);
+  assert.equal(result.status, "ready_for_human_review");
+  assert.equal(result.classificationPerformed, false);
+  assert.equal(result.saved, false);
+  assert.deepEqual(result.requiredFieldsMissing, []);
+});
+
+test("Field Research observation assist asks for a linked record instead of inventing one", async () => {
+  const result = await createWlmsAgentAdapters({})["field-research"]({ task: {
+    requested_capability: "observation_assist",
+    payload: {},
+  } });
+  assert.equal(result.status, "needs_observation_reference");
+  assert.equal(result.checked, false);
+  assert.equal(result.saved, false);
+});
+
+test("Orchestrator leaves unclassified requests for an operator instead of recursively delegating", async () => {
+  const result = await createWlmsAgentAdapters({}).orchestrator({
+    task: { requested_capability: "task_routing", payload: { message: "Hello" } },
+  });
+  assert.equal(result.status, "needs_human_routing");
+  assert.equal(result.routing.agent_id, "orchestrator");
+  assert.equal(result.execution, "not_started");
+  assert.equal(result.requiresHumanReview, true);
+  assert.equal(Object.hasOwn(result, "handoff"), false);
+});
+
+test("Project Director adapter returns an evidence-gated roadmap without accepting client completion claims", async () => {
+  const result = await createWlmsAgentAdapters({})["project-director"]({
+    task: { requested_capability: "project_roadmap", payload: { gates: { foundation: true }, evidence: [{ milestoneId: "foundation", ref: "fake://proof" }], milestones: { foundation: { status: "complete" } } } },
+  });
+  assert.equal(result.mode, "evidence_gated_advisory");
+  assert.equal(result.summary.verified, 0);
+  assert.equal(result.milestones[0].status, "not_started");
+});
+
+test("Orchestrator routes observation requests to the read-only observation assistant", async () => {
+  const task = { requested_capability: "task_routing", input_refs: [{ type: "observation", id: "observation-1" }], payload: { message: "Review this wildlife observation" } };
+  const result = await createWlmsAgentAdapters({}).orchestrator({ task });
+  assert.equal(result.handoff.assignedAgentId, "field-research");
+  assert.equal(result.handoff.capability, "observation_assist");
+  assert.deepEqual(result.handoff.inputRefs, task.input_refs);
 });

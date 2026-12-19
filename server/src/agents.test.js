@@ -375,3 +375,15 @@ test("mock end-to-end workflow: observation to wildlife AI to human review to co
   assert.ok(audit.some((event) => event.status === "succeeded"));
 });
 
+
+test("Project Director is a distinct roadmap agent and receives English and Nepali roadmap requests", () => {
+  const director = listAgents().find((agent) => agent.id === "project-director");
+  assert.ok(director);
+  assert.equal(director.status, "partial");
+  assert.ok(director.capabilities.includes("project_roadmap"));
+  assert.equal(routeAgentRequest("Show the project roadmap").agent_id, "project-director");
+  assert.equal(routeAgentRequest("परियोजना रोडम्याप देखाउनुहोस्").agent_id, "project-director");
+  assert.equal(routeAgentRequest("Review this wildlife observation").reason, "observation_assist");
+  assert.equal(routeAgentRequest("यो वन्यजन्तुको अवलोकन समीक्षा गर").reason, "observation_assist");
+  assert.equal(routeAgentRequest("Summarize the field research").reason, "field_research");
+});

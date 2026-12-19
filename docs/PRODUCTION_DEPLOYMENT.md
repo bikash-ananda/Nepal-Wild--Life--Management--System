@@ -6,15 +6,19 @@ Main uses .github/workflows/wlms-ci.yml and infra/deploy/azure-wlms-deploy.sh. T
 
 ## Latest verified release
 
-- GitHub Actions run #797: https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/actions/runs/50492829275
-- Main/deployed SHA: c390d18493e93ccf82e3437460e4b6ff0e52bb69
-- All five run jobs succeeded, including Azure deployment.
-- Deploy log reports web/API containers running, helper health verification, and a pre-update DB dump at /var/backups/wlms/deploy/postgres-20261219T132621Z-c390d18493e9.sql.gz.
+- GitHub Actions run #831: https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/actions/runs/50511061622
+- Main/deployed SHA: `7de7bf99181c267f5fc91f1b96eef128059722e4`
+- Frontend build/tests/lint, backend tests, wildlife AI contract tests, SpeciesNet policy tests, and Azure deployment all succeeded.
+- The deployment workflow ran its exact-SHA helper and reported successful API, web and configured-domain health checks.
 
-This is release evidence for the named SHA only, not full production inventory or data-recovery proof.
+This verifies the named release and those health checks; it does not prove field acceptance, camera event ingestion, or data recovery. The production application remains at this SHA until PR #45 passes merge and deployment verification.
+
+## Agent PR validation
+
+PR #45 head `f6ecb76856d34a2b8e6ba6dbd53d796b1bd99cd0` passed [CI run #835](${run}) and [isolated PostgreSQL gate #206](${stage}). These are branch checks only; they do not change the deployed SHA.
 
 ## Production audit limits and follow-up
 
-Direct SSH, PostgreSQL queries, disk/RAM/CPU, Docker volume/image inventory, live TLS/browser probe, exact camera/MediaMTX status and restore test were unavailable in this audit. The public website/API probe through the browsing tool was also inaccessible. The baseline workflow diagnostic logged a Git index permission error because the deployment user cannot read the index. PR #40 removes that status query and stops masking diagnostic failures; verify the revised command in the merge-triggered production workflow before closing the blocker.
+Operator-provided read-only output on 2026-12-19 showed the API and PostgreSQL ready, web/API/MediaMTX/DB containers running, zero MediaMTX paths, zero WLMS camera connection profiles, webhook credentials, and CameraEvent records, and 15 recent private JPEG assets. A host service `camera-publisher@front.service` was observed with an FFmpeg publisher process; that alone does not prove a stream reached MediaMTX or entered WLMS. No production database restore, camera event workflow, phone delivery, or real-device acceptance was performed.
 
-Authorized operator follow-up should collect only read-only service health, resource totals, migration version, backup age/size/checksum and sanitized error counts. Never print environment variables, passwords, tokens, camera URLs/credentials, report details or precise coordinates. Do not run database migrations or cleanup as part of inventory.
+Collect only read-only service health, resource totals, migration version, backup age/size/checksum and sanitized error counts. Never print environment variables, passwords, tokens, camera URLs/credentials, report details or precise coordinates. Do not run database migrations or cleanup as part of inventory.

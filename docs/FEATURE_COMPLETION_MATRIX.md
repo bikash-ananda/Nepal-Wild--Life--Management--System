@@ -1,6 +1,6 @@
 # WLMS feature completion matrix
 
-**As of production application SHA 7e750c29f6f476ac3e4d965afa7c34b916c99f87 (2026-12-19). Main includes documentation/workflow-only follow-ups after that release; the deployment scope gate skipped redeployment, so runtime behavior is unchanged. Initial audit baseline was c390d18493e93ccf82e3437460e4b6ff0e52bb69.**  
+**As of production application SHA 7de7bf99181c267f5fc91f1b96eef128059722e4 (run #831, 2026-12-19). Initial audit baseline was c390d18493e93ccf82e3437460e4b6ff0e52bb69. Agent task enhancements are on the feature branch and are not yet part of this deployed release.**  
 “Automated tests pass” is not equivalent to field or production acceptance.
 
 | Capability | Status | Current evidence | Missing acceptance |
@@ -21,12 +21,12 @@
 | Farmer alerts | Partial | in-app site alerts; browser push outbox; pending subscriptions and safe match preview | Contact verification, configured VAPID/provider, recorded delivery, retry/escalation, real recipients |
 | Call bot / WhatsApp / SMS | Not connected | VoiceBot is local speech preview; WhatsApp panel is settings-only and delivery locked | Provider onboarding, consent/verification, callback, actual delivery and escalation tests |
 | Database Management Agent | Partial, mostly read-only | observer/quality/master-data routes and scoped agent adapter | Production role provisioning, DB-backed test, health history, backup integrity/restore, safe executor gates |
-| Agent orchestration | Foundation/partial | durable task records, idempotency, audit, capability adapters | Provider/task completion for every specialist; authorization, failure and human approval acceptance |
+| Agent orchestration | Foundation/partial; current branch extends it | Main: durable tasks, idempotency, audit and bounded adapters. Branch: fixes the `attempts` SQL mismatch; caps manual retries at 3; adds admin retry, task lineage/audit UI, separate Project Director, and read-only observation completeness checks | PR #45 CI run #835 and isolated PostgreSQL gate #206 pass on the branch head; real model/provider/hardware integrations, production DB verification and field acceptance remain open |
 | IoT / ESP32 | Inventory only on main | generic device entities/pages and metadata-only agent adapter | Device enrollment API/firmware, secure telemetry, heartbeat, real ESP32 tests |
 | Android offline mesh | Not implemented on main | no native Wi-Fi Direct bridge in main; PR #31 branch is not accepted evidence | Enrolled Android devices, encrypted SOS, ACK/retry, two-device and multi-hop real-device tests |
 | Analytics/maps/research exports | Partial | pages and source-backed research content exist | Reproducible validated data, sensitive-location privacy and export review |
 | Backups/recovery | Deployment dump integrity verified; recovery unverified | Run #819 created and validated a compressed dump; two prior dumps plus the new dump total three; isolated staging restore gate #198 passed | Production restore in isolation, media backup, off-host retention, RPO/RTO |
-| CI/deploy | Verified for deployed release 7e750c29f6f476ac3e4d965afa7c34b916c99f87 | Workflow run #819 passed frontend build/tests/lint, 144 backend tests, 11 wildlife AI tests, 17 SpeciesNet policy tests, isolated DB staging, exact SHA marker, and API/web/domain health | Typecheck/DB integration gates, rollback rehearsal and production acceptance |
+| CI/deploy | Verified for deployed release 7de7bf99181c267f5fc91f1b96eef128059722e4 | Workflow run #831 passed frontend build/tests/lint, backend tests, wildlife AI contracts, SpeciesNet policy tests and exact-SHA deployment health checks | Typecheck/DB integration gates, rollback rehearsal and production acceptance |
 
 ## Required status vocabulary
 

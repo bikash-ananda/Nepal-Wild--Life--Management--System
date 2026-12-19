@@ -10,14 +10,15 @@ import { randomUUID } from "node:crypto";
  */
 
 export const AGENT_REGISTRY = Object.freeze([
-  { id: "orchestrator", name: "WLMS AI Orchestrator", phase: 1, status: "active", description: "Coordinates specialist agents and applies routing and approval policy.", capabilities: ["task_routing", "agent_status", "project_roadmap"], permissions: ["agent:read"] },
+  { id: "orchestrator", name: "WLMS AI Orchestrator", phase: 1, status: "active", description: "Coordinates specialist agents through bounded, audited task routing and capability checks.", capabilities: ["task_routing", "agent_status"], permissions: ["agent:read"] },
+  { id: "project-director", name: "WLMS Project Director / Roadmap Agent", phase: 1, status: "partial", description: "Returns an evidence-gated, read-only project roadmap; production completion requires independently verified gates and evidence.", capabilities: ["project_roadmap"], permissions: ["project:read"] },
   { id: "software-engineering", name: "WLMS Software Engineering Agent", phase: 1, status: "partial", description: "The lead full-stack engineering specialist: understands the existing WLMS architecture, identifies required software, plans and reviews frontend/backend/database/API work, proposes safe code changes, tests and release plans. It must reuse existing modules and obtain approval for protected operations.", capabilities: ["project_architecture_audit", "software_requirements_analysis", "technology_market_research", "technology_evaluation", "system_gap_analysis", "fullstack_development", "frontend_backend_api_design", "database_schema_review", "bug_analysis", "code_change_proposal", "task_proposal_persistence", "scope_bound_human_approval", "repository_aware_ai_planning", "approved_github_pull_request_execution", "approved_code_implementation", "test_planning", "security_review_coordination", "release_and_rollback_planning", "technical_documentation"], permissions: ["project:read", "research:web", "code:propose", "code:apply_approved", "test:run", "security:review_required", "release:request"] },
   { id: "wildlife-recognition", name: "Wildlife Recognition Agent", phase: 2, status: "partial", description: "Extends the existing authenticated image-analysis and human-review workflow; analyzes authorized images and model detections; all outputs remain unverified.", capabilities: ["image_analysis", "detection_review"], permissions: ["media:read", "ai:analyze"] },
   { id: "wildlife-knowledge", name: "Wildlife Knowledge Agent", phase: 2, status: "partial", description: "Searches the current read-only WLMS Master Species catalogue and returns taxonomy and provenance; external authoritative registry synchronization remains planned.", capabilities: ["species_lookup", "knowledge_retrieval"], permissions: ["knowledge:read"] },
   { id: "conflict-analysis", name: "Human-Wildlife Conflict Agent", phase: 2, status: "partial", description: "Provides bounded, site-scoped read-only summaries of HwcCase, Incident and WildlifeObservation records; does not predict risk or trigger interventions.", capabilities: ["conflict_summary", "risk_triage"], permissions: ["incident:read", "review:create"] },
   { id: "emergency-response", name: "Emergency Response Agent", phase: 3, status: "partial", description: "Provides human-reviewed incident triage drafts from stored Incident, HwcCase and ResponseAction records; provider dispatch and acknowledgements are not enabled.", capabilities: ["sos_triage", "response_coordination"], permissions: ["incident:read", "notification:request"] },
   { id: "communications", name: "AI Call & Communication Agent", phase: 3, status: "partial", description: "Prepares bounded message drafts and reports provider delivery as unavailable until phone and WhatsApp integrations are configured; never claims unconfirmed delivery.", capabilities: ["message_draft", "delivery_status"], permissions: ["notification:draft", "notification:send_approved"] },
-  { id: "field-research", name: "Field Research Agent", phase: 3, status: "partial", description: "Summarizes published ResearchStudy records through a bounded read-only adapter; observation assistance and study-protocol workflows remain planned.", capabilities: ["observation_assist", "research_summary"], permissions: ["research:read", "research:draft"] },
+  { id: "field-research", name: "Field Research Agent", phase: 3, status: "partial", description: "Checks referenced observations for research-field completeness without changing records or confirming species; summarizes published ResearchStudy records. Study-protocol workflows remain planned.", capabilities: ["observation_assist", "research_summary"], permissions: ["research:read", "research:draft"] },
   { id: "sensor-iot", name: "Sensor & IoT Agent", phase: 3, status: "partial", description: "Reads site-scoped Sensor, Device, EdgeDevice and Camera inventory metadata; live telemetry ingestion and physical actuation are not enabled.", capabilities: ["device_health", "telemetry_summary"], permissions: ["device:read"] },
   { id: "database-management", name: "Database Management Agent", phase: 4, status: "existing", description: "Uses the existing database observer and approved operational controls.", capabilities: ["database_health", "data_quality", "migration_status", "dba_intent_dispatch", "dba_approval_request", "data_lifecycle", "master_species_lookup"], permissions: ["database:observe"] },
   { id: "mesh-network", name: "Mesh Network Agent", phase: 4, status: "planned", description: "Android peer-to-peer transport, encrypted durable queue, multi-hop routing and server sync are not yet integrated; status requests fail honestly as unavailable.", capabilities: ["mesh_status", "sync_queue"], permissions: ["mesh:read"] },
@@ -26,13 +27,15 @@ export const AGENT_REGISTRY = Object.freeze([
 ]);
 
 const ROUTES = Object.freeze([
+  { agent_id: "project-director", patterns: [/\b(project roadmap|roadmap|project plan|milestone plan|completion matrix|completion status)\b/i], reason: "project_roadmap" },
   { agent_id: "software-engineering", patterns: [/\b(software|develop|development|developer|engineer|engineering|full.?stack|frontend|backend|api|bug|debug|code|coding|refactor|feature|module|architecture|deploy|deployment|release|test|testing|update|upgrade|github|repository|repo)\b/i], reason: "software_engineering" },
   { agent_id: "wildlife-recognition", patterns: [/\b(photo|image|picture|camera|cctv)\b/i], reason: "wildlife_image_or_camera" },
   { agent_id: "wildlife-knowledge", patterns: [/\b(species|animal|habitat|biodiversity)\b/i], reason: "wildlife_knowledge" },
   { agent_id: "conflict-analysis", patterns: [/\b(conflict|crop|damage|risk|raid)\b/i], reason: "human_wildlife_conflict" },
   { agent_id: "emergency-response", patterns: [/\b(sos|emergency|urgent|rescue)\b/i], reason: "emergency" },
   { agent_id: "communications", patterns: [/\b(call|whatsapp|sms|notify|message)\b/i], reason: "communications" },
-  { agent_id: "field-research", patterns: [/\b(research|study|field|observation|survey)\b/i], reason: "field_research" },
+  { agent_id: "field-research", patterns: [/\b(observation|wildlife report|field sighting)\b/i], reason: "observation_assist" },
+  { agent_id: "field-research", patterns: [/\b(research|study|field|survey)\b/i], reason: "field_research" },
   { agent_id: "sensor-iot", patterns: [/\b(sensor|esp32|device|telemetry|relay)\b/i], reason: "sensor_iot" },
   { agent_id: "database-management", patterns: [/\b(database|postgres|sql|migration)\b/i], reason: "database_management" },
   { agent_id: "mesh-network", patterns: [/\b(mesh|offline network|peer.to.peer)\b/i], reason: "mesh_network" },
@@ -42,13 +45,15 @@ const ROUTES = Object.freeze([
 
 // JavaScript \b is ASCII-oriented and unreliable around Devanagari text.
 const NEPALI_ROUTES = Object.freeze([
+  { agent_id: "project-director", pattern: /परियोजना रोडम्याप|परियोजना योजना|परियोजना प्रगति|अगिल्लो चरण/i, reason: "project_roadmap" },
   { agent_id: "software-engineering", pattern: /सफ्टवेयर|विकास|प्रोग्रामिङ|कोड|इन्जिनियर|अपडेट|त्रुटि|बग|मोड्युल|प्रणाली विकास/i, reason: "software_engineering" },
   { agent_id: "wildlife-recognition", pattern: /वन्यजन्तु पहिचान|फोटो|तस्बिर|क्यामेरा/i, reason: "wildlife_image_or_camera" },
   { agent_id: "wildlife-knowledge", pattern: /प्रजाति|बासस्थान|जैविक विविधता|जनावर/i, reason: "wildlife_knowledge" },
   { agent_id: "conflict-analysis", pattern: /क्षति|बाली|जोखिम|द्वन्द्व/i, reason: "human_wildlife_conflict" },
   { agent_id: "emergency-response", pattern: /आपत्कालीन|उद्धार|आपत/i, reason: "emergency" },
   { agent_id: "communications", pattern: /फोन|सूचना|सन्देश/i, reason: "communications" },
-  { agent_id: "field-research", pattern: /अनुसन्धान|अध्ययन|अवलोकन/i, reason: "field_research" },
+  { agent_id: "field-research", pattern: /अवलोकन|वन्यजन्तु देखियो|जनावर देखियो|वन्यजन्तुको रिपोर्ट/i, reason: "observation_assist" },
+  { agent_id: "field-research", pattern: /अनुसन्धान|अध्ययन|सर्वेक्षण/i, reason: "field_research" },
   { agent_id: "sensor-iot", pattern: /सेन्सर|उपकरण/i, reason: "sensor_iot" },
   { agent_id: "database-management", pattern: /डेटाबेस|डाटाबेस/i, reason: "database_management" },
   { agent_id: "mesh-network", pattern: /मेश|अफलाइन नेटवर्क/i, reason: "mesh_network" },

@@ -46,14 +46,18 @@ function cleanResearchStudy(row) {
 
 export function createWlmsAgentAdapters(pool, observerPool = null, controlPool = null, { securityAuditAdapter = null } = {}) {
   return {
+    "project-director": async ({ task }) => {
+      if (task.requested_capability !== "project_roadmap") return { status: "unsupported_capability" };
+      return buildProjectRoadmap();
+    },
     orchestrator: async ({ task }) => {
-      if (task.requested_capability === "project_roadmap") return buildProjectRoadmap();
       if (task.requested_capability === "agent_status") return { agents: listAgents() };
       if (task.requested_capability === "task_routing") {
         const message = String(task.payload?.message || "").trim().slice(0, 2000);
         if (!message) return { status: "needs_message", execution: "not_started" };
         const routing = routeAgentRequest(message);
         const capabilityByAgent = {
+          "project-director": "project_roadmap",
           "software-engineering": "bug_analysis",
           "wildlife-recognition": "image_analysis",
           "wildlife-knowledge": "species_lookup",
@@ -67,7 +71,10 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
           "report-analytics": "trend_summary",
           "security-audit": "secure_code_review",
         };
-        const capability = capabilityByAgent[routing.agent_id];
+        const capability = routing.agent_id === "field-research" && routing.reason === "observation_assist"
+          ? "observation_assist"
+          : capabilityByAgent[routing.agent_id];
+        if (routing.agent_id === "orchestrator") return { status: "needs_human_routing", routing, execution: "not_started", requiresHumanReview: true };
         if (!capability) return { status: "unsupported_capability", routing };
         return {
           routing,
@@ -75,6 +82,7 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
             assignedAgentId: routing.agent_id,
             capability,
             payload: { message },
+            inputRefs: task.input_refs || [],
           },
           execution: "delegation_requested",
           note: "The shared task orchestrator will create a scoped child task and execute the selected specialist adapter.",
@@ -153,6 +161,78 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
       return securityAuditAdapter({ task });
     },
     "field-research": async ({ task }) => {
+      if (task.requested_capability === "observation_assist") {
+        const reference = Array.isArray(task.input_refs)
+          ? task.input_refs.find((item) => item?.type === "observation" && typeof item.id === "string")
+          : null;
+        let observation = null;
+        let observationId = null;
+        let createdAt = null;
+        if (reference) {
+          const found = await pool.query(
+            "SELECT id,data,created_at FROM app_records WHERE entity='WildlifeObservation' AND id=$1 AND ($2::text IS NULL OR data->>'site_id'=$2) LIMIT 1",
+            [reference.id, task.site_id ? String(task.site_id) : null]
+          );
+          if (!found.rowCount) return {
+            status: "observation_not_found_or_out_of_scope",
+            mode: "read_only_observation_completeness_check",
+            checked: false,
+            saved: false,
+            message: "No accessible WLMS observation matched the supplied reference.",
+          };
+          observationId = String(found.rows[0].id);
+          observation = found.rows[0].data && typeof found.rows[0].data === "object" && !Array.isArray(found.rows[0].data)
+            ? found.rows[0].data
+            : {};
+          createdAt = found.rows[0].created_at;
+        }
+        if (!reference) return {
+          status: "needs_observation_reference",
+          mode: "read_only_observation_completeness_check",
+          checked: false,
+          saved: false,
+          message: "Link an existing WildlifeObservation record to check its research fields. This capability does not create or classify observations.",
+        };
+
+        const textPresent = (...values) => values.some((value) => typeof value === "string" && value.trim().length > 0);
+        const speciesPresent = textPresent(observation.species_id, observation.species_name, observation.scientific_name, observation.local_name);
+        const timePresent = textPresent(observation.observed_at, observation.observation_time, observation.reported_at, observation.timestamp) || Boolean(createdAt);
+        const rawLatitude = observation.latitude ?? observation.lat;
+        const rawLongitude = observation.longitude ?? observation.lon ?? observation.lng;
+        const latitude = rawLatitude === "" || rawLatitude == null ? NaN : Number(rawLatitude);
+        const longitude = rawLongitude === "" || rawLongitude == null ? NaN : Number(rawLongitude);
+        const gpsPresent = Number.isFinite(latitude) && latitude >= -90 && latitude <= 90
+          && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
+        const locationPresent = gpsPresent || textPresent(observation.location, observation.location_name, observation.ward, observation.municipality, observation.site_id);
+        const mediaPresent = textPresent(observation.media_uri, observation.media_reference, observation.image_uri, observation.photo_uri, observation.snapshot_uri);
+        const rawCount = observation.animal_count ?? observation.count ?? observation.number_of_animals;
+        const countPresent = rawCount !== undefined && rawCount !== null && rawCount !== "";
+        const countValid = !countPresent || (Number.isInteger(Number(rawCount)) && Number(rawCount) > 0);
+        const requiredFieldsMissing = [
+          ...(!speciesPresent ? ["species_candidate"] : []),
+          ...(!timePresent ? ["observation_time"] : []),
+          ...(!locationPresent ? ["location_or_valid_gps"] : []),
+        ...(!countPresent ? ["animal_count"] : []),
+        ...(countPresent && !countValid ? ["valid_animal_count"] : []),
+        ];
+        const qualityNotes = [];
+        if (!gpsPresent) qualityNotes.push("Valid GPS coordinates are not present; textual location can still support expert review.");
+        if (!mediaPresent) qualityNotes.push("No media reference is recorded on the observation.");
+        if (!countValid) qualityNotes.push("Animal count must be a positive whole number.");
+        return {
+          status: requiredFieldsMissing.length ? "needs_observation_details" : "ready_for_human_review",
+          mode: "read_only_observation_completeness_check",
+          observationId,
+          checked: true,
+          saved: false,
+          verification: "unchanged",
+          classificationPerformed: false,
+          readyForHumanReview: requiredFieldsMissing.length === 0,
+          requiredFieldsMissing,
+          qualityNotes,
+          evidencePresent: { speciesCandidate: speciesPresent, observationTime: timePresent, location: locationPresent, validGps: gpsPresent, mediaReference: mediaPresent, animalCountValid: countValid },
+        };
+      }
       if (task.requested_capability !== "research_summary") return { status: "unsupported_capability" };
       const result = await pool.query(
         "SELECT id, data, created_at, updated_at FROM app_records WHERE entity = 'ResearchStudy' AND data->>'status' = 'published' ORDER BY CASE WHEN data->>'year' ~ '^[0-9]{4}$' THEN (data->>'year')::int ELSE 0 END DESC, created_at DESC LIMIT 20"
@@ -195,7 +275,7 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
       if (selected.intent === "roadmap") {
         return {
           handoff: {
-            assignedAgentId: "orchestrator",
+            assignedAgentId: "project-director",
             capability: "project_roadmap",
             payload: {},
             inputRefs: task.input_refs || [],
