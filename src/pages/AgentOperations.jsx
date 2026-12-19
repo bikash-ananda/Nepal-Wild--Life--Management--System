@@ -140,7 +140,7 @@ export default function AgentOperations() {
       const response = await api.agents.retryTask(task.id);
       const detail = await api.agents.getTask(task.id);
       setTaskDetails((current) => ({ ...current, [task.id]: detail.task }));
-      toast({ title: "Agent task re-queued", description: `Attempt ${response.task?.attempts || task.attempts || 0} of 3. Execution remains explicit.` });
+      toast({ title: "Agent task re-queued", description: `${response.task?.attempts || task.attempts || 0} of 3 attempts used. Execution remains explicit.` });
       await load();
     } catch (err) {
       setError(err.message || "Agent task could not be retried.");
