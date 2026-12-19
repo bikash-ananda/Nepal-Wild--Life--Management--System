@@ -120,14 +120,14 @@ test("multi-site users must choose one assigned site instead of creating a globa
 
 test("DBA roadmap work is persisted as a child task executed by Project Director capability",async()=>{
  const service=createAgentTaskService(fakePool(),{adapters:{
-  "database-management":async()=>({handoff:{assignedAgentId:"orchestrator",capability:"project_roadmap",payload:{},inputRefs:[]}}),
-  orchestrator:async()=>({mode:"evidence_gated_advisory",summary:{verified:0}}),
+  "database-management":async()=>({handoff:{assignedAgentId:"project-director",capability:"project_roadmap",payload:{},inputRefs:[]}}),
+  "project-director":async()=>({mode:"evidence_gated_advisory",summary:{verified:0}}),
  }});
  const parent=await service.createTask({assignedAgentId:"database-management",capability:"dba_intent_dispatch",deadline:deadline(),idempotencyKey:"dba-roadmap-123",payload:{message:"show project roadmap"}},user);
  const result=await service.execute(parent.id);
  assert.equal(result.status,"succeeded");
  assert.equal(result.result.delegatedStatus,"succeeded");
- assert.equal(result.result.handoff.agentId,"orchestrator");
+ assert.equal(result.result.handoff.agentId,"project-director");
 });
 
 test("handoff cannot introduce a reference outside the parent's authorized reference set",async()=>{
