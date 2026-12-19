@@ -14,6 +14,8 @@ Workflow run #797 for main c390d18493e93ccf82e3437460e4b6ff0e52bb69 passed:
 
 Total observed automated tests: 190 pass, 0 fail across the logged test jobs. These are contract/unit tests. No real model weights, camera, farmer phone provider, Android mesh or ESP32 was involved. The backend job does not provide PostgreSQL, so it is not production schema/migration proof.
 
+PR #40 validation at head 80ac3dfabdf69352b5edbfde0dcaec72b45da6e5 also passed CI workflow #798; the Azure deploy job was skipped for the pull request. Separate staging workflow #179 passed schema idempotency, least-privilege/approval checks and a disposable PostgreSQL backup/restore. That isolated restore is not evidence of production restore or media recovery.
+
 The root package defines npm run typecheck, but .github/workflows/wlms-ci.yml does not run it. The existing implementation-status document reports project/dependency type errors; this audit did not reproduce them. Align README Node 24 with CI Node 22 before declaring a supported version.
 
 ## Manual acceptance gate
