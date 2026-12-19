@@ -20,7 +20,7 @@ The root package defines npm run typecheck, but .github/workflows/wlms-ci.yml do
 
 ## Agent integration branch under validation
 
-The current branch adds coverage for plural `attempts` query behavior, a bounded retry limit, separate Project Director routing/handoff, unclassified-request fallback, and site-scoped read-only field-observation completeness. The pull-request workflow must pass before these changes are merged. These tests do not prove provider, camera, Android, ESP32, or production database operation.
+PR #45 head `f6ecb76856d34a2b8e6ba6dbd53d796b1bd99cd0` passed workflow run #835 and isolated PostgreSQL gate #206. Backend, frontend, AI policy and DBA staging checks all pass. These tests do not prove provider, camera, Android, ESP32, or production database operation.
 
 ## Manual acceptance gate
 
