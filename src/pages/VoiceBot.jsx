@@ -119,7 +119,7 @@ export default function VoiceBot() {
 
       <div className="mt-4 bg-blue-50 rounded-2xl p-4">
         <div className="text-sm font-semibold text-blue-700 mb-1">How it works</div>
-        <div className="text-xs text-blue-600">When a critical event is detected, the system can place a voice call to the site owner and relevant contacts. The message includes site and event details, and can escalate to the next contact after the configured timeout.</div>
+        <div className="text-xs text-blue-600">This page only plays a local browser speech preview. It does not place calls, send alerts, or run an escalation workflow.</div>
       </div>
     </div>
   );
