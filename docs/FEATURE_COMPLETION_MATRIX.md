@@ -1,6 +1,6 @@
 # WLMS feature completion matrix
 
-**As of main 7e750c29f6f476ac3e4d965afa7c34b916c99f87 (2026-12-19); initial audit baseline was c390d18493e93ccf82e3437460e4b6ff0e52bb69.**  
+**As of production application SHA 7e750c29f6f476ac3e4d965afa7c34b916c99f87 (2026-12-19). Main includes documentation/workflow-only follow-ups after that release; the deployment scope gate skipped redeployment, so runtime behavior is unchanged. Initial audit baseline was c390d18493e93ccf82e3437460e4b6ff0e52bb69.**  
 “Automated tests pass” is not equivalent to field or production acceptance.
 
 | Capability | Status | Current evidence | Missing acceptance |
