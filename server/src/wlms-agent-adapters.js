@@ -71,7 +71,9 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
           "report-analytics": "trend_summary",
           "security-audit": "secure_code_review",
         };
-        const capability = capabilityByAgent[routing.agent_id];
+        const capability = routing.agent_id === "field-research" && routing.reason === "observation_assist"
+          ? "observation_assist"
+          : capabilityByAgent[routing.agent_id];
         if (routing.agent_id === "orchestrator") return { status: "needs_human_routing", routing, execution: "not_started", requiresHumanReview: true };
         if (!capability) return { status: "unsupported_capability", routing };
         return {
