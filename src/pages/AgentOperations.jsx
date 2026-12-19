@@ -38,6 +38,7 @@ export default function AgentOperations() {
   const [capability, setCapability] = useState("");
   const [message, setMessage] = useState("");
   const [siteId, setSiteId] = useState("");
+  const [observationId, setObservationId] = useState("");
   const [taskDetails, setTaskDetails] = useState({});
   const [expandedTasks, setExpandedTasks] = useState({});
 
@@ -79,6 +80,7 @@ export default function AgentOperations() {
         assigned_agent_id: selectedAgent,
         capability,
         payload: { message: message.trim() },
+        input_refs: observationId.trim() ? [{ type: "observation", id: observationId.trim() }] : [],
         site_id: siteId.trim() || null,
         purpose: "admin_agent_console",
         language: "ne",
@@ -87,6 +89,7 @@ export default function AgentOperations() {
       });
       toast({ title: "Agent task created", description: "Task queued. Run it explicitly from the task list." });
       setMessage("");
+      setObservationId("");
       setShowForm(false);
       await load();
       if (task.task?.id) setTasks((current) => current);
@@ -175,6 +178,7 @@ export default function AgentOperations() {
           <label className="block text-sm font-medium text-slate-700">Capability<select required value={capability} onChange={(event) => setCapability(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3">{(activeAgent?.capabilities || []).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
         </div>
         <label className="block text-sm font-medium text-slate-700">Task instruction<textarea required minLength={2} maxLength={2000} rows={3} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="नेपाली वा English मा कार्य स्पष्ट लेख्नुहोस्…" className="mt-1.5 w-full rounded-lg border border-slate-300 p-3 text-sm" /></label>
+        {selectedAgent === "field-research" && capability === "observation_assist" && <label className="block text-sm font-medium text-slate-700">Existing Wildlife Observation ID<input required value={observationId} onChange={(event) => setObservationId(event.target.value)} maxLength={180} placeholder="Paste an authorized observation ID" className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /><span className="mt-1 block text-xs font-normal text-slate-500">This check is read-only. It will not create records or confirm a species.</span></label>}
         <label className="block text-sm font-medium text-slate-700">Site ID (optional)<input value={siteId} onChange={(event) => setSiteId(event.target.value)} maxLength={180} placeholder="Use a site ID to scope the task" className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label>
         <div className="flex flex-wrap gap-2"><button type="submit" disabled={!!busy || !message.trim() || !capability} className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy === "create" ? "Creating…" : "Create queued task"}</button><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700">Cancel</button></div>
       </form>}
