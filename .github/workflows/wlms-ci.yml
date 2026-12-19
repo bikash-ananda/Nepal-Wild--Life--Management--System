@@ -122,6 +122,19 @@ jobs:
             -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "sudo -n -l /usr/local/sbin/wlms-deploy"
+      - name: Diagnose production checkout safely
+        env:
+          DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.WLMS_DEPLOY_USER }}
+          DEPLOY_HOST_KEY_ALIAS: ${{ secrets.WLMS_DEPLOY_HOST_KEY_ALIAS }}
+        run: |
+          DEPLOY_HOST_KEY_ALIAS="${DEPLOY_HOST_KEY_ALIAS:-$DEPLOY_HOST}"
+          ssh -i ~/.ssh/wlms_deploy \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "sudo stat -c '%U:%G %a %n' /opt/wlms /opt/wlms/.git; sudo git -C /opt/wlms status -sb; sudo git -C /opt/wlms branch --show-current; sudo git -C /opt/wlms config --show-origin --get-all safe.directory || true; sudo grep -nE 'git |main|safe.directory|checkout|fetch|reset|status|branch' /usr/local/sbin/wlms-deploy"
       - name: Deploy and verify exact commit
         env:
           DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
