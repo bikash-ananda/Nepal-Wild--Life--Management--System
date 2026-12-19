@@ -134,7 +134,7 @@ jobs:
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts \
             -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
             "$DEPLOY_USER@$DEPLOY_HOST" \
-            "stat -c '%U:%G %a %n' /opt/wlms /opt/wlms/.git; git -C /opt/wlms status -sb; git -C /opt/wlms branch --show-current; git -C /opt/wlms remote get-url origin; git -C /opt/wlms config --show-origin --get-all safe.directory || true"
+            "stat -c '%U:%G %a %n' /opt/wlms /opt/wlms/.git; git -c safe.directory=/opt/wlms -C /opt/wlms status -sb; git -c safe.directory=/opt/wlms -C /opt/wlms branch --show-current; git -c safe.directory=/opt/wlms -C /opt/wlms remote get-url origin; git -c safe.directory=/opt/wlms -C /opt/wlms config --show-origin --get-all safe.directory || true"
       - name: Deploy and verify exact commit
         env:
           DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
