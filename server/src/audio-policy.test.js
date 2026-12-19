@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { audioEvidenceEnabled, ensureAudioEvidenceEnabled } from "./audio-policy.js";
+import { audioEvidenceEnabled, cameraAudioAvailable, ensureAudioEvidenceEnabled } from "./audio-policy.js";
 
 test("audio evidence is disabled unless explicitly enabled", () => {
   assert.equal(audioEvidenceEnabled({}), false);
@@ -19,4 +19,9 @@ test("disabled audio evidence fails with a client error", () => {
     () => ensureAudioEvidenceEnabled({}),
     (error) => error.statusCode === 415 && /image-only pilot/.test(error.message)
   );
+});
+test("camera audio stays unavailable unless both server opt-in and camera config allow it", () => {
+  assert.equal(cameraAudioAvailable({ audio_enabled: true }, {}), false);
+  assert.equal(cameraAudioAvailable({ audio_enabled: false }, { WLMS_AUDIO_EVIDENCE_ENABLED: "true" }), false);
+  assert.equal(cameraAudioAvailable({ audio_enabled: true }, { WLMS_AUDIO_EVIDENCE_ENABLED: "true" }), true);
 });
