@@ -209,6 +209,7 @@ test("Orchestrator leaves unclassified requests for an operator instead of recur
   assert.equal(result.status, "needs_human_routing");
   assert.equal(result.routing.agent_id, "orchestrator");
   assert.equal(result.execution, "not_started");
+  assert.equal(result.requiresHumanReview, true);
   assert.equal(Object.hasOwn(result, "handoff"), false);
 });
 
