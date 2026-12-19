@@ -1,28 +1,30 @@
 # WLMS audit milestone handover
 
-**Baseline:** main and deployed SHA c390d18493e93ccf82e3437460e4b6ff0e52bb69, 2026-12-19.  
-**Status:** initial audit and operations evidence only; WLMS is not certified as field-ready or nationally ready.
+**Updated:** 2026-12-19  
+**Current main and production SHA:** `7e750c29f6f476ac3e4d965afa7c34b916c99f87`  
+**Readiness:** This milestone fixes and deploys the image-only pilot policy and Azure deployment diagnostic. WLMS is not yet signed off for field use or national scale.
 
 ## Completed and evidenced
 
-- Audited the current repository tree, core backend/frontend/data/AI/camera/agent/deployment paths, all 36 branch heads and all 35 PR records.
-- Verified GitHub Actions run #797 passed frontend build/lint/tests, backend tests, wildlife AI contracts, SpeciesNet worker/policy contracts, and Azure deploy for the exact main SHA.
-- Deployment log reports the exact deployed SHA, web/API containers running, health verification, and a pre-update PostgreSQL dump.
-- Audit PR #40 passed CI workflow #798 (deployment skipped) and isolated PostgreSQL staging workflow #179 (schema idempotency, least-privilege/approval controls and disposable backup/restore).
-- Produced the master audit, roadmap, feature matrix, architecture/dependency map, risk register, AI/camera/DBA/alerts/mesh/IoT/security/deployment/testing reports.
+- The initial forensic audit used `c390d18493e93ccf82e3437460e4b6ff0e52bb69` as its source baseline and produced the audit, roadmap, feature matrix, architecture, risk, AI, camera, DBA, alert, mesh, IoT, security, deployment, testing and handover documents.
+- [PR #40](https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/pull/40) merged the audit package and corrected the masked Azure diagnostic.
+- [PR #41](https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/pull/41) enforced the default-off audio policy for uploads/capture/camera audio, removed camera audio controls, clarified the VoiceBot preview/history, aligned Azure deployment guidance, and updated pilot acceptance requirements.
+- [Workflow run #819](https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/actions/runs/50499388445) passed frontend build/lint and 22 frontend tests, 144 backend tests, 11 wildlife AI tests, 17 SpeciesNet policy tests, and deployed the exact main SHA. The root deploy helper verified the pre-update dump, fast-forward, API, web and configured domain health.
+- [Isolated database staging workflow #198](https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/actions/runs/50498999585) passed schema idempotency, least-privilege and disposable backup/restore gates.
+- The read-only Azure inventory supplied by the operator showed 473 GB available disk, 6.0 GiB available memory, PostgreSQL accepting connections, API health `ok`, running database/API/web containers, and `WLMS_AUDIO_EVIDENCE_ENABLED` false or unset.
+- Two deployment dumps were present before release. Run #819 created and validated a third dump; no older dump was pruned.
+- CI now checks production Git ownership without running Git as the SSH account; the root-owned deploy helper validates repository state.
 
-## Not established
+## Remaining gaps and blockers
 
-- No full live Azure host or database inventory; no production record-quality report; no backup restore or off-host recovery result.
-- No real camera/firmware, Android, ESP32, SMS/WhatsApp/telephony, or end-user field acceptance.
-- No measured Nepal wildlife model accuracy or confirmed monkey classifier.
-- No complete route-by-route browser/accessibility review and no full pilot sign-off.
-- No claim of national scalability/readiness.
-
-## Acceptance status
-
-docs/PILOT_ACCEPTANCE.md contains 45 unchecked criteria; none is marked with retained evidence. This is not a completion percentage. Automated CI is green for one SHA, but the field pilot remains blocked by P0 manual/security/recovery/camera gates.
+- `docs/PILOT_ACCEPTANCE.md` has 51 unchecked criteria. No real camera/firmware, farm-phone offline flow, cross-site role denial, production 415/409 endpoint checks, or end-to-end incident response was performed.
+- Production database schema/record-quality, role grants, isolated restore, off-host backup and media recovery are not verified. A staging restore does not establish production recovery.
+- No configured production species model weights, Nepal-relevant measured model performance or confirmed monkey classifier were verified.
+- Telephony, WhatsApp, SMS, ESP32, Android mesh and real field-device flows remain unverified or unavailable.
+- The deploy health check reached the configured domain through local Caddy with TLS verification disabled; public DNS and certificate-chain trust were not independently validated.
+- Full typecheck remains outside CI; the repository audit records pre-existing type errors and this milestone did not rerun that check.
+- The pilot is not signed off and no national-scale readiness claim is supported.
 
 ## Next milestone
 
-Continue P0 remediation and evidence collection per docs/MASTER_COMPLETION_ROADMAP.md. PR #40 includes the deploy-diagnostic fix; verify it after merge. Next enforce the image-only capture policy server-side, correct VoiceBot wording, then perform authorized read-only production inventory and real P0 acceptance. Preserve production data and require explicit approval for destructive migrations, cleanup, provider spend, secret/firewall changes or physical actuation.
+Complete the P0 database integrity and restore review, then execute the pilot acceptance checklist with authorized test accounts, one real camera and field phones. Keep audio and physical deterrents disabled unless the study protocol and safety review explicitly approve them. Record evidence for every acceptance item; do not infer hardware or provider success from CI.
