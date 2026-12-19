@@ -8,6 +8,7 @@
 - Audited the current repository tree, core backend/frontend/data/AI/camera/agent/deployment paths, all 36 branch heads and all 35 PR records.
 - Verified GitHub Actions run #797 passed frontend build/lint/tests, backend tests, wildlife AI contracts, SpeciesNet worker/policy contracts, and Azure deploy for the exact main SHA.
 - Deployment log reports the exact deployed SHA, web/API containers running, health verification, and a pre-update PostgreSQL dump.
+- Audit PR #40 passed CI workflow #798 (deployment skipped) and isolated PostgreSQL staging workflow #179 (schema idempotency, least-privilege/approval controls and disposable backup/restore).
 - Produced the master audit, roadmap, feature matrix, architecture/dependency map, risk register, AI/camera/DBA/alerts/mesh/IoT/security/deployment/testing reports.
 
 ## Not established
