@@ -4,7 +4,7 @@
 
 Main includes dedicated observer/control pool construction in server/src/dba-observer.js, fixed-catalogue diagnostics, a deterministic Nepali/English intent router, bounded data-quality scans, master-species read-only search/summary, durable agent tasks and durable approval records. server/src/wlms-agent-adapters.js explicitly limits the observer to summaries and returns executionEnabled=false for approval records. No arbitrary AI-generated SQL or shell execution is exposed by the adapter.
 
-Some diagnostic functions require separately configured database roles. Source code rejecting reuse of the runtime/migrator identity is not proof that production roles and grants are correctly provisioned. The current CI backend test job does not provide PostgreSQL. No production scan or restore drill was run in this audit.
+Some diagnostic functions require separately configured database roles. Source code rejecting reuse of the runtime/migrator identity is not proof that production roles and grants are correctly provisioned. The current CI backend test job does not provide PostgreSQL. No production scan or restore drill was run in this audit. PR #40's isolated PostgreSQL staging workflow #179 did pass a disposable backup/restore and role/approval gates. This proves the staging test path only; live production grants, backup integrity and recovery remain unverified.
 
 ## Operational boundary
 
