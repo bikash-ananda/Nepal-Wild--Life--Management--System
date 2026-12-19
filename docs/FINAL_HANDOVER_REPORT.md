@@ -28,7 +28,7 @@
 
 ## Agent integration milestone in progress
 
-A feature branch now fixes the agent task-list `attempts` query, adds a maximum of three explicit retries, exposes task lineage and event history in Agent Operations, separates Project Director from the orchestrator, and implements a read-only observation completeness check for referenced records. PR CI and merge/deploy are pending. The agents remain partially integrated where model/provider credentials, camera events, phone providers, Android transport or ESP32 hardware are absent.
+PR #45 now includes the task-list `attempts` fix, a three-attempt cap, task lineage/event history, a distinct Project Director, and a site-scoped read-only observation completeness check. CI run #835 and isolated PostgreSQL gate #206 passed on head `f6ecb76856d34a2b8e6ba6dbd53d796b1bd99cd0`. Merge and production deployment are pending. Model/provider credentials, camera events, phone providers, Android transport and ESP32 hardware remain external blockers.
 
 ## Next milestone
 
