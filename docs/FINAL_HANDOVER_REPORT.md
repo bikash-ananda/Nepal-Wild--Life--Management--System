@@ -1,8 +1,8 @@
 # WLMS audit milestone handover
 
 **Updated:** 2026-12-19  
-**Production application SHA:** `7e750c29f6f476ac3e4d965afa7c34b916c99f87` (deployed and health-verified by run #819)  
-**Main/runtime relationship:** main has documentation/workflow-only commits after that release; the deployment scope gate skipped redeployment, so the running application remains at the SHA above.  
+**Production application SHA:** `7de7bf99181c267f5fc91f1b96eef128059722e4` (deployed and health-verified by run #831)  
+**Main/runtime relationship:** production is at SHA 7de7bf99181c267f5fc91f1b96eef128059722e4 after workflow #831. The agent integration branch is not merged or deployed yet.  
 **Readiness:** This milestone fixes and deploys the image-only pilot policy and Azure deployment diagnostic. WLMS is not yet signed off for field use or national scale.
 
 ## Completed and evidenced
@@ -25,6 +25,10 @@
 - The deploy health check reached the configured domain through local Caddy with TLS verification disabled; public DNS and certificate-chain trust were not independently validated.
 - Full typecheck remains outside CI; the repository audit records pre-existing type errors and this milestone did not rerun that check.
 - The pilot is not signed off and no national-scale readiness claim is supported.
+
+## Agent integration milestone in progress
+
+A feature branch now fixes the agent task-list `attempts` query, adds a maximum of three explicit retries, exposes task lineage and event history in Agent Operations, separates Project Director from the orchestrator, and implements a read-only observation completeness check for referenced records. PR CI and merge/deploy are pending. The agents remain partially integrated where model/provider credentials, camera events, phone providers, Android transport or ESP32 hardware are absent.
 
 ## Next milestone
 
