@@ -15,6 +15,8 @@ A successful SSH login alone is not a successful deployment.
 
 ## Expected Azure host layout
 
+The root-owned helper uses command-scoped `safe.directory=/opt/wlms` for Git operations, because the checkout belongs to the deploy account. This trusts only the fixed `/opt/wlms` path for each helper command and does not change root's global Git trust settings. The helper must be reinstalled from the reviewed checkout after this change.
+
 The helper is deliberately tied to the last operator-verified host layout:
 
 - Repository checkout: `/opt/wlms`, branch `main`.
@@ -46,7 +48,7 @@ The production environment requires these repository/environment secrets:
 - `WLMS_DEPLOY_KNOWN_HOSTS`: verified `known_hosts` line(s) for the exact SSH host. Obtain fingerprints from the Azure VM through a trusted channel; never use `ssh-keyscan` output as the sole trust source.
 - `WLMS_DEPLOY_HOST_KEY_ALIAS` (optional): the exact host-key name used in the verified `known_hosts` entry. If omitted, the workflow uses `WLMS_DEPLOY_HOST`.
 
-The SSH account must be able to run the root-owned deployment helper non-interactively with `sudo -n`. The helper is installed root:root with mode 0700. Do not grant broad passwordless root access.
+The SSH account must be able to run the root-owned deployment helper non-interactively with `sudo -n`. The helper is installed root:root with mode 0700. After helper changes land on `main`, an administrator must fast-forward `/opt/wlms` and rerun the one-time installer so the root-owned helper receives the reviewed version. Do not grant broad passwordless root access.
 
 ### One-time helper and sudoers installation
 
