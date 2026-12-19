@@ -125,6 +125,12 @@ app.post("/api/admin/agent-tasks/:id/execute",{preHandler:requireAuth},async(req
   try{return{task:await agentTasks.execute(request.params.id)};}
   catch(error){return reply.code(error.statusCode||409).send({error:error.message||"Task execution failed."});}
 });
+app.post("/api/admin/agent-tasks/:id/retry",{preHandler:requireAuth},async(request,reply)=>{
+  if(!checkOrigin(request,reply))return;
+  if(request.user.role!=="admin")return reply.code(403).send({error:"Administrator access required."});
+  try{return{task:await agentTasks.retryTask(request.params.id,{type:"user",id:request.user.id})};}
+  catch(error){return reply.code(error.statusCode||409).send({error:error.message||"Task retry was rejected."});}
+});
 
 
 app.get("/api/admin/database/approvals",{preHandler:requireAuth},async(request,reply)=>{
