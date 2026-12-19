@@ -72,7 +72,7 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
           "security-audit": "secure_code_review",
         };
         const capability = capabilityByAgent[routing.agent_id];
-        if (routing.agent_id === "orchestrator") return { status: "needs_human_routing", routing, execution: "not_started" };
+        if (routing.agent_id === "orchestrator") return { status: "needs_human_routing", routing, execution: "not_started", requiresHumanReview: true };
         if (!capability) return { status: "unsupported_capability", routing };
         return {
           routing,
@@ -159,16 +159,13 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
     },
     "field-research": async ({ task }) => {
       if (task.requested_capability === "observation_assist") {
-        const supplied = task.payload?.observation && typeof task.payload.observation === "object" && !Array.isArray(task.payload.observation)
-          ? task.payload.observation
-          : null;
         const reference = Array.isArray(task.input_refs)
           ? task.input_refs.find((item) => item?.type === "observation" && typeof item.id === "string")
           : null;
-        let observation = supplied;
-        let observationId = typeof supplied?.id === "string" ? supplied.id.slice(0, 180) : null;
+        let observation = null;
+        let observationId = null;
         let createdAt = null;
-        if (!observation && reference) {
+        if (reference) {
           const found = await pool.query(
             "SELECT id,data,created_at FROM app_records WHERE entity='WildlifeObservation' AND id=$1 AND ($2::text IS NULL OR data->>'site_id'=$2) LIMIT 1",
             [reference.id, task.site_id ? String(task.site_id) : null]
@@ -186,7 +183,7 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
             : {};
           createdAt = found.rows[0].created_at;
         }
-        if (!observation) return {
+        if (!reference) return {
           status: "needs_observation_reference",
           mode: "read_only_observation_completeness_check",
           checked: false,
