@@ -6,16 +6,16 @@ Main uses .github/workflows/wlms-ci.yml and infra/deploy/azure-wlms-deploy.sh. T
 
 ## Latest verified release
 
-- GitHub Actions run #831: https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/actions/runs/50511061622
-- Main/deployed SHA: `7de7bf99181c267f5fc91f1b96eef128059722e4`
-- Frontend build/tests/lint, backend tests, wildlife AI contract tests, SpeciesNet policy tests, and Azure deployment all succeeded.
-- The deployment workflow ran its exact-SHA helper and reported successful API, web and configured-domain health checks.
+- GitHub Actions [run #837](https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/actions/runs/50514237310)
+- Main/deployed application SHA: 0377b5d46b72a5d1d87eff46c5c35ab4ddc3ec62
+- Frontend build/tests/lint, backend tests, wildlife AI contract tests, SpeciesNet policy tests, deployment-scope checks, and Azure deployment all succeeded.
+- The deploy job verified the exact commit and completed successfully.
 
-This verifies the named release and those health checks; it does not prove field acceptance, camera event ingestion, or data recovery. The production application remains at this SHA until PR #45 passes merge and deployment verification.
+This release includes the bounded agent-operation changes. It does not establish field acceptance, camera event ingestion, external provider delivery, or data recovery.
 
 ## Agent PR validation
 
-PR #45 head `f6ecb76856d34a2b8e6ba6dbd53d796b1bd99cd0` passed [CI run #835](${run}) and [isolated PostgreSQL gate #206](${stage}). These are branch checks only; they do not change the deployed SHA.
+PR #45 was merged to main. Its branch checks passed in [CI run #835](https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/actions/runs/50513807296) and [isolated PostgreSQL gate #206](https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/actions/runs/50513807283). Main push [run #837](https://github.com/bikash-ananda/Nepal-Wild--Life--Management--System/actions/runs/50514237310) then deployed exact application SHA 0377b5d46b72a5d1d87eff46c5c35ab4ddc3ec62 successfully.
 
 ## Production audit limits and follow-up
 

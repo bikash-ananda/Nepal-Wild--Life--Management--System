@@ -1,6 +1,6 @@
 # WLMS architecture and dependencies
 
-**Verified production snapshot:** main/deployed SHA 7de7bf99181c267f5fc91f1b96eef128059722e4 (run #831). The agent changes described below are on the current feature branch until merged.
+**Verified runtime snapshot:** deployed application SHA 0377b5d46b72a5d1d87eff46c5c35ab4ddc3ec62 (main push run #837). PR #45 agent-operation code is merged; external provider and hardware readiness remains partial.
 
 ## Current architecture
 
@@ -21,7 +21,7 @@ Camera live view and camera event ingestion are different paths. The event liste
 | MediaMTX | Camera stream proxy and browser playback | docker-compose.yml, mediamtx.yml, server/src/cameras.js |
 | Optional general detector | General animal/object detection only | server/src/ai.js, ai_pipeline/wildlife_ai |
 | Optional SpeciesNet worker | CPU photo analysis job profile; not enabled/verified by ordinary CI | ai_pipeline/speciesnet/worker.py, docker-compose.yml |
-| Agent adapters | Scoped deterministic summaries and approved boundaries; the feature branch adds a separate Project Director and a read-only observation completeness check | server/src/agents.js, agent-orchestration.js, wlms-agent-adapters.js, project-director.js |
+| Agent adapters | Scoped deterministic summaries and approved boundaries; main includes a separate Project Director, admin retry/audit visibility, and a read-only observation completeness check | server/src/agents.js, agent-orchestration.js, wlms-agent-adapters.js, project-director.js |
 
 ## Dependencies and constraints
 
@@ -34,7 +34,9 @@ Camera live view and camera event ingestion are different paths. The event liste
 
 ## Shared agent task operations
 
-The durable task service records correlation and parent IDs, lifecycle events, results, errors and attempt counts in PostgreSQL. The feature branch fixes the task-list query to use the existing plural `attempts` column, increments attempts on execution, caps work at three attempts, and exposes an admin-only retry for failed/blocked tasks. Retry is explicit; the adapter executor is not a background queue. The Agent Operations page adds task lineage and audit-event viewing.
+The merged task service records correlation and parent IDs, lifecycle events, results, errors and attempt counts in PostgreSQL. PR #45 fixes the task-list query to use the existing plural attempts column, increments attempts on execution, caps work at three attempts, and exposes an admin-only retry for failed/blocked tasks. Retry is explicit; the adapter executor is not a background queue. The Agent Operations page adds task lineage and audit-event viewing.
+
+The Project Director is a separate evidence-gated roadmap adapter. The Field Research Agent can inspect a referenced, site-scoped observation for missing scientific fields. Neither can certify a model prediction or change observation data.
 
 The Project Director is a separate evidence-gated roadmap adapter. The Field Research Agent can inspect a referenced, site-scoped observation for missing scientific fields. Neither can certify a model prediction or change observation data.
 

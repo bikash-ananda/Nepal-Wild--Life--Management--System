@@ -2,7 +2,7 @@
 
 ## Automated evidence at audit baseline
 
-Workflow run #797 for main c390d18493e93ccf82e3437460e4b6ff0e52bb69 passed as the initial baseline. Later, workflow run #831 deployed main SHA 7de7bf99181c267f5fc91f1b96eef128059722e4; frontend, backend, AI policy and deployment jobs all succeeded.
+Workflow run #797 for main c390d18493e93ccf82e3437460e4b6ff0e52bb69 passed as the initial baseline. Main push run #837 successfully deployed exact application SHA 0377b5d46b72a5d1d87eff46c5c35ab4ddc3ec62; frontend build/tests/lint, backend tests, AI policy and Azure deployment checks succeeded.
 
 | Job | Result |
 |---|---|
@@ -20,7 +20,7 @@ The root package defines npm run typecheck, but .github/workflows/wlms-ci.yml do
 
 ## Agent integration branch under validation
 
-PR #45 head `f6ecb76856d34a2b8e6ba6dbd53d796b1bd99cd0` passed workflow run #835 and isolated PostgreSQL gate #206. Backend, frontend, AI policy and DBA staging checks all pass. These tests do not prove provider, camera, Android, ESP32, or production database operation.
+PR #45 merged after head f6ecb76856d34a2b8e6ba6dbd53d796b1bd99cd0 passed workflow run #835 and isolated PostgreSQL gate #206. Main run #837 then deployed the merged application SHA. These tests do not prove external provider delivery, real camera events, Android, ESP32, production database restore, or field operation.
 
 ## Manual acceptance gate
 

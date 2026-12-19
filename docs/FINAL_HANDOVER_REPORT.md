@@ -1,9 +1,9 @@
 # WLMS audit milestone handover
 
 **Updated:** 2026-12-19  
-**Production application SHA:** `7de7bf99181c267f5fc91f1b96eef128059722e4` (deployed and health-verified by run #831)  
-**Main/runtime relationship:** production is at SHA 7de7bf99181c267f5fc91f1b96eef128059722e4 after workflow #831. The agent integration branch is not merged or deployed yet.  
-**Readiness:** This milestone fixes and deploys the image-only pilot policy and Azure deployment diagnostic. WLMS is not yet signed off for field use or national scale.
+**Production application SHA:** 0377b5d46b72a5d1d87eff46c5c35ab4ddc3ec62 (deployed by successful main run #837)  
+**Main/runtime relationship:** PR #45 is merged to main; workflow #837 deployed the exact application SHA above.  
+**Readiness:** The bounded agent-operation changes are released. WLMS is not yet signed off for field use or national scale.
 
 ## Completed and evidenced
 
@@ -26,9 +26,9 @@
 - Full typecheck remains outside CI; the repository audit records pre-existing type errors and this milestone did not rerun that check.
 - The pilot is not signed off and no national-scale readiness claim is supported.
 
-## Agent integration milestone in progress
+## Agent integration milestone released
 
-PR #45 now includes the task-list `attempts` fix, a three-attempt cap, task lineage/event history, a distinct Project Director, and a site-scoped read-only observation completeness check. CI run #835 and isolated PostgreSQL gate #206 passed on head `f6ecb76856d34a2b8e6ba6dbd53d796b1bd99cd0`. Merge and production deployment are pending. Model/provider credentials, camera events, phone providers, Android transport and ESP32 hardware remain external blockers.
+PR #45 merged the task-list attempts fix, three-attempt cap, admin retry, task lineage/event history, separate Project Director, safer routing, and site-scoped read-only observation completeness check. PR CI #835 and isolated PostgreSQL gate #206 passed; main run #837 successfully deployed exact application SHA 0377b5d46b72a5d1d87eff46c5c35ab4ddc3ec62. No production agent-task workflow or external provider/hardware acceptance is claimed. Model weights/providers, camera event ingestion, phone providers, Android transport and ESP32 hardware remain blockers.
 
 ## Next milestone
 

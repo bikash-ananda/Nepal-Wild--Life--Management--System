@@ -6,7 +6,7 @@
 ## P0 — operations, safety and pilot stability
 
 1. **Close audit drift and immediate privacy issues.** PR #40 corrected the failure masking and PR #41 corrected the Azure ownership diagnostic. The image-only API/camera guard, VoiceBot copy, camera UI and Azure guidance are merged. Run #819 deployed 7e750c29f6f476ac3e4d965afa7c34b916c99f87; all CI and staging gates passed, and the root helper validated the backup and API/web/domain health. The server-reported audio flag is false or unset. Controlled production 415/409 endpoint acceptance remains open; keep audio disabled.
-2. **Prove the deployed foundation.** User-provided read-only checks confirm 473 GB available disk, 6.0 GiB available memory, PostgreSQL readiness and API health. Run #831 deployed exact main SHA 7de7bf99181c267f5fc91f1b96eef128059722e4 and passed API/web/domain health checks. Still run DB schema/record-quality, role/site-boundary and private-media checks using authorized test accounts. Do not inspect or print secrets.
+2. **Prove the deployed foundation.** User-provided read-only checks confirm 473 GB available disk, 6.0 GiB available memory, PostgreSQL readiness and API health. Main run #837 deployed exact application SHA 0377b5d46b72a5d1d87eff46c5c35ab4ddc3ec62; the deployment job succeeded. Still run DB schema/record-quality, role/site-boundary and private-media checks using authorized test accounts. Do not inspect or print secrets.
 3. **Database integrity/recovery.** Inspect live schema and migration state; verify least-privilege runtime/observer/migrator identities; run bounded data-quality scans; verify backup integrity and restore to an isolated target. Record RPO/RTO. No production reset or destructive cleanup.
 4. **Complete the pilot workflow.** Test public/field photo + consent + GPS + offline queue + retry/idempotency + private media + human review on real phones, with a second site/role denial test.
 5. **Camera reliability.** Test one identified camera/firmware end-to-end; verify RTSP/live view, Dahua event/webhook, snapshot persistence, restart recovery and offline status. Add durable duplicate suppression and a CameraEvent review transition before field use.
@@ -40,7 +40,8 @@ Measure performance and service cost, refine observability and retention, verify
 
 ## Current blockers
 
-- Production is deployed at 7de7bf99181c267f5fc91f1b96eef128059722e4; run #831 succeeded. Host disk/memory, PostgreSQL readiness and API health were checked. Live schema/record-quality, production restore, camera event ingestion, phone, RBAC/site-boundary and private-media acceptance remain outstanding.
+- Production application SHA 0377b5d46b72a5d1d87eff46c5c35ab4ddc3ec62 was deployed successfully by run #837. Earlier operator-provided inventory showed host disk/memory, PostgreSQL readiness and API health. Live schema/record-quality, production restore, camera event ingestion, phone, RBAC/site-boundary and private-media acceptance remain outstanding.
+- PR #45 agent-operation changes are merged and deployed. Real providers, camera event flow, AI model performance, ESP32 telemetry and Android mesh still require credentials or devices and end-to-end acceptance.
 - Real camera, exact firmware, test phones, ESP32, network path and farm acceptance operator are required.
 - VAPID, email, telephony, Meta/WhatsApp and SMS provider onboarding is not verified.
 - Full data-contract migration and restore/retention decisions require production schema evidence and a rehearsed non-destructive plan.

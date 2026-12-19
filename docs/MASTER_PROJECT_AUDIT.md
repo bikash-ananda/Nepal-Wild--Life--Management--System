@@ -107,6 +107,10 @@ This was a GitHub source and workflow-log audit. No direct SSH shell or live dat
 
 PR #40 at head 80ac3dfabdf69352b5edbfde0dcaec72b45da6e5 passed CI workflow #798; its Azure deploy job was skipped as expected. Separate staging workflow #179 passed schema idempotency, least-privilege/approval tests and a disposable PostgreSQL backup/restore. These checks validate that earlier audit-doc revision, not live production grants or recovery. The current PR head also removes the masked diagnostic failure; rerun checks and verify after merge.
 
+## Post-audit agent integration release (2026-12-19)
+
+PR #45 was merged and deployed in main application SHA 0377b5d46b72a5d1d87eff46c5c35ab4ddc3ec62. The merge adds bounded task retries, admin-only retry and audit history, separate Project Director routing, and a site-scoped read-only Field Research observation completeness check. PR CI run #835 and isolated PostgreSQL gate #206 passed; main deployment run #837 succeeded. This updates release status only; the initial audit above remains a historical snapshot at c390d184. The agent registry is not evidence of external integrations: real camera event ingestion, model weights/performance, farmer calls/messages, ESP32 telemetry, Android mesh and production database restore remain unverified.
+
 ## Required next evidence
 
 Run the complete P0 checklist in docs/PILOT_ACCEPTANCE.md with named operators, roles, device models, timestamps and retained evidence. Obtain a read-only Azure inventory and production DB-backed checks through the authorized operator path. Until then, this repository audit is a baseline, not a claim that every route, camera, provider, or hardware workflow is complete.

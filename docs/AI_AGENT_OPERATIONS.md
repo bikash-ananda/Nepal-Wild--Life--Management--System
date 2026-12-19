@@ -1,6 +1,6 @@
 # WLMS Agent Operations
 
-**Status:** PR #45 at head `f6ecb76856d34a2b8e6ba6dbd53d796b1bd99cd0` passed CI run #835 and isolated database gate #206. Merge and production deployment verification are pending. The registry reflects implementation status, not provider or hardware readiness.
+**Status:** PR #45 is merged. Main push run #837 deployed application SHA 0377b5d46b72a5d1d87eff46c5c35ab4ddc3ec62; PR checks #835 and isolated database gate #206 passed. This verifies the released code and bounded test contracts, not external provider or hardware readiness. The registry reflects implementation status, not provider or hardware readiness.
 
 ## Shared task workflow
 
@@ -35,4 +35,4 @@ The Field Research Agent can receive an authorized `WildlifeObservation` ID. The
 
 ## Verification limits
 
-Automated PR checks passed: run #835 covers frontend build/tests/lint, backend tests, wildlife AI contracts and SpeciesNet policy; isolated PostgreSQL gate #206 passed schema idempotency and DBA least-privilege tests. They exercise bounded contracts and test fixtures. They do not verify a production database restore, external AI provider, camera event, real species model, call/message delivery, ESP32, Android mesh, or national-scale readiness. Those remain open until credentials or devices are configured and the real acceptance workflow is recorded.
+PR #45 checks passed: run #835 covers frontend build/tests/lint, backend tests, wildlife AI contracts and SpeciesNet policy; isolated PostgreSQL gate #206 passed schema idempotency and DBA least-privilege tests. Main run #837 deployed the merged SHA. These checks exercise bounded contracts and fixtures; no production agent-task workflow, database restore, external AI provider, camera event, real species model, call/message delivery, ESP32, Android mesh, or national-scale readiness was verified. Those remain open until configured credentials or devices are available and the real acceptance workflow is recorded.
