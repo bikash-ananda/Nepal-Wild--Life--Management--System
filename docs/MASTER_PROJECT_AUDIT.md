@@ -103,6 +103,10 @@ This was a GitHub source and workflow-log audit. No direct SSH shell or live dat
 | work/database-feature-map-v1 | dfb688b293749855a5ee432cfd8c27b4597940cd |
 | work/media-lifecycle-safe-v1 | e09797dd786a81b2cd944db0e1f5fff2ab988fc9 |
 
+## Validation of this audit package
+
+PR #40 at head 80ac3dfabdf69352b5edbfde0dcaec72b45da6e5 passed CI workflow #798; its Azure deploy job was skipped as expected. Separate staging workflow #179 passed schema idempotency, least-privilege/approval tests and a disposable PostgreSQL backup/restore. These checks validate this PR's automated contracts, not live production grants or recovery.
+
 ## Required next evidence
 
 Run the complete P0 checklist in docs/PILOT_ACCEPTANCE.md with named operators, roles, device models, timestamps and retained evidence. Obtain a read-only Azure inventory and production DB-backed checks through the authorized operator path. Until then, this repository audit is a baseline, not a claim that every route, camera, provider, or hardware workflow is complete.
