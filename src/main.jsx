@@ -4,6 +4,19 @@ import App from '@/App.jsx'
 import AppErrorBoundary from '@/components/AppErrorBoundary'
 import '@/index.css'
 
+// Recover once from stale Vite chunks after a new deployment.
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    const key = 'wams-preload-reload-at';
+    const previous = Number(sessionStorage.getItem(key) || 0);
+    if (Date.now() - previous > 30000) {
+      sessionStorage.setItem(key, String(Date.now()));
+      window.location.reload();
+    }
+  });
+}
+
 // Capture the browser's install event before React routes mount.
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (event) => {

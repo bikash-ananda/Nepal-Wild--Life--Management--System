@@ -4,7 +4,6 @@ import {
   Satellite, Loader2, Camera, RefreshCw, MapPin,
 } from "lucide-react";
 import CameraViewfinder from "@/components/field/CameraViewfinder";
-import VoiceRecorder from "@/components/VoiceRecorder";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -41,7 +40,6 @@ export default function PublicCapture() {
   const [manualLongitude, setManualLongitude] = useState("");
   const [notes, setNotes] = useState("");
   const [pendingPhoto, setPendingPhoto] = useState(null);
-  const [audioNote, setAudioNote] = useState(null);
   const [reportResult, setReportResult] = useState(null);
   const [reportPoll, setReportPoll] = useState(null);
   const [reportToastDismissed, setReportToastDismissed] = useState(false);
@@ -77,10 +75,6 @@ export default function PublicCapture() {
   const [captureMetadata, setCaptureMetadata] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (!captureMetadata?.capture_id) return;
-    updateOfflineReport(captureMetadata.capture_id, { audio_blob: audioNote }).catch(() => {});
-  }, [audioNote, captureMetadata?.capture_id]);
   const CONSENT_STORAGE_KEY = "wlms-photo-location-consent-v2";
   const [consent, setConsent] = useState(() => { try { return window.localStorage.getItem(CONSENT_STORAGE_KEY) === "accepted"; } catch { return false; } });
   const [consentAt, setConsentAt] = useState(() => { try { return window.localStorage.getItem("wlms-photo-location-consent-at-v2") || null; } catch { return null; } });
@@ -98,7 +92,6 @@ export default function PublicCapture() {
       restoredUrl = URL.createObjectURL(draft.photo_blob);
       const payload = draft.payload || {};
       setPendingPhoto(restoredUrl);
-      setAudioNote(draft.audio_blob instanceof Blob ? draft.audio_blob : null);
       setConsent(true);
       setConsentAt(payload.consent_at || draft.consent_at || null);
       setCaptureMetadata({
@@ -250,7 +243,7 @@ export default function PublicCapture() {
     setCaptureMetadata({ capture_id: captureId, captured_at: capturedAt, coords: freshFix });
     try {
       const blob = await (await fetch(photoDataUrl)).blob();
-      await saveCaptureDraft({ id: captureId, payload: basePayload, photoBlob: blob, audioBlob: audioNote, consentAt });
+      await saveCaptureDraft({ id: captureId, payload: basePayload, photoBlob: blob, consentAt });
       if (!freshFix) await updateOfflineReport(captureId, { status: "draft" });
     } catch (error) {
       toast({ title: lang === "np" ? "तस्बिर फोनमा सुरक्षित गर्न सकिएन" : "Could not save photo on this device", description: error.message, variant: "destructive" });
@@ -307,13 +300,13 @@ export default function PublicCapture() {
         submitter_name: submitterName,
         notes,
         captured_at: captureMetadata?.captured_at || new Date().toISOString(),
-        audio_consent: Boolean(audioNote),
+        audio_consent: false,
         report_access_token: existingDraft?.payload?.report_access_token || createReportAccessToken(),
       };
       if (existingDraft) {
-        await updateOfflineReport(captureId, { kind: "capture", payload, photo_blob: blob, audio_blob: audioNote, status: "pending", lock_until: null, last_error: "" });
+        await updateOfflineReport(captureId, { kind: "capture", payload, photo_blob: blob, audio_blob: null, status: "pending", lock_until: null, last_error: "" });
       } else {
-        await enqueueOfflineReport({ id: captureId, kind: "capture", payload, photoBlob: blob, audioBlob: audioNote });
+        await enqueueOfflineReport({ id: captureId, kind: "capture", payload, photoBlob: blob });
       }
       await syncOfflineReports();
       const saved = await getOfflineReport(captureId);
@@ -383,7 +376,7 @@ export default function PublicCapture() {
           </div>
         </div>
 
-        {!pendingPhoto && consentPromptOpen && (
+        {consentPromptOpen && (!pendingPhoto || !consent || !consentAt) && (
           <div className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="photo-location-consent-title">
             <div className="w-full max-w-lg rounded-3xl border border-emerald-200 bg-white p-6 shadow-2xl sm:p-8">
               <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800"><MapPin className="h-7 w-7" /></div>
@@ -421,10 +414,6 @@ export default function PublicCapture() {
             <p className="mt-2 text-sm leading-6 text-slate-600">{lang === "np" ? "माथिको सूचना पढेर एकपटक स्वीकार गर्नुहोस्।" : "Read and accept the notice above once to continue."}</p>
           </div>
         )}
-        <div className="mb-4">
-          <VoiceRecorder value={audioNote} onChange={setAudioNote} language={lang} disabled={submitting} />
-        </div>
-
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 px-3 py-3">
           <p className="text-xs leading-5 text-emerald-950">{lang === "np" ? "जनावरको पहिचान वा व्यवहारबारे जान्न चाहनुहुन्छ?" : "Want to learn about the animal or compare species?"}</p>
           <a href={"/species-library?lang=" + lang} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-full border border-emerald-900/15 bg-white px-3 text-xs font-semibold text-emerald-900 underline-offset-2 hover:underline">{lang === "np" ? "वन्यजन्तु परिचय खोल्नुहोस्" : "Open wildlife guide"}</a>

@@ -25,7 +25,7 @@ export default function Reports() {
       api.entities.Camera.list(),
       api.entities.Sensor.list(),
     ]).then(([e, c, s]) => {
-      setEvents(e); setCameras(c); setSensors(s); setLoading(false);
+      setEvents(e.filter((r) => r?.is_demo !== true)); setCameras(c.filter((r) => r?.is_demo !== true)); setSensors(s.filter((r) => r?.is_demo !== true)); setLoading(false);
     }).catch(() => setLoading(false));
   }, []);
 

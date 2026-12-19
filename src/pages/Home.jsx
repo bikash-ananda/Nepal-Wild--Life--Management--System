@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Camera, Target, AlertTriangle, TrendingUp, Zap, Cpu,
@@ -16,7 +16,6 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
 import { StaggerContainer, StaggerItem, FadeIn } from "@/components/motion/MotionKit";
-const WildlifeHero3D = lazy(() => import("@/components/3d/WildlifeHero3D"));
 
 const detectionTypeColors = {
   monkey: "#10b981",
@@ -89,7 +88,19 @@ export default function Home() {
       api.entities.TeamMember.list("-created_date", 200),
       api.entities.WildlifeObservation.list("-observed_at", 80),
       api.entities.HwcCase.list("-occurred_at", 80),
-    ]).then(([cameras, sensors, edgeDevices, devices, events, alerts, siteList, aiModels, teamMembers, obsList, hwcList]) => {
+    ]).then(([rawCameras, rawSensors, rawEdgeDevices, rawDevices, rawEvents, rawAlerts, rawSites, rawAiModels, rawTeamMembers, rawObservations, rawIncidents]) => {
+      const research = (records) => records.filter((record) => record?.is_demo !== true);
+      const cameras = research(rawCameras);
+      const sensors = research(rawSensors);
+      const edgeDevices = research(rawEdgeDevices);
+      const devices = research(rawDevices);
+      const events = research(rawEvents);
+      const alerts = research(rawAlerts);
+      const siteList = research(rawSites);
+      const aiModels = research(rawAiModels);
+      const teamMembers = research(rawTeamMembers);
+      const obsList = research(rawObservations);
+      const hwcList = research(rawIncidents);
       const now = new Date();
       const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const weekStart = new Date(todayStart);
@@ -179,11 +190,6 @@ export default function Home() {
     <div>
       <FadeIn className="mb-6">
         <div className="relative overflow-hidden rounded-3xl border border-emerald-900/40 bg-gradient-to-br from-slate-900 via-emerald-900 to-slate-900">
-          <div className="absolute inset-0 opacity-70">
-            <Suspense fallback={null}>
-              <WildlifeHero3D />
-            </Suspense>
-          </div>
           <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 lg:p-8">
             <div className="flex items-start gap-3">
               <div className="w-11 h-11 rounded-xl bg-emerald-500/20 backdrop-blur flex items-center justify-center flex-shrink-0 border border-emerald-400/30">

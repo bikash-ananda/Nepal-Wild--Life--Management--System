@@ -671,3 +671,39 @@ html[lang="ne-NP"] .public-landing .hero-title {
     width: 100%;
   }
 }
+
+
+@font-face { font-family: "Inter"; src: url("./assets/fonts/InterVariable.woff2") format("woff2"); font-style: normal; font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Noto Sans Devanagari"; src: url("./assets/fonts/NotoSansDevanagari.woff2") format("woff2"); font-style: normal; font-weight: 400; font-display: swap; }
+:root {
+  --background: 42 38% 94%; --foreground: 150 42% 12%;
+  --card: 42 38% 97%; --card-foreground: 150 42% 12%;
+  --popover: 42 38% 97%; --popover-foreground: 150 42% 12%;
+  --primary: 150 52% 9%; --primary-foreground: 42 38% 96%;
+  --secondary: 78 72% 66%; --secondary-foreground: 150 52% 9%;
+  --muted: 42 22% 88%; --muted-foreground: 150 18% 32%;
+  --accent: 78 72% 66%; --accent-foreground: 150 52% 9%;
+  --border: 42 17% 79%; --input: 42 17% 79%; --ring: 78 72% 48%;
+}
+html, body { background: #f3f0e7; color: #0b241b; }
+body { font-family: "Inter", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif; }
+.auth-shell { position: relative; isolation: isolate; min-height: 100vh; background: linear-gradient(110deg, rgba(7,28,20,.88), rgba(7,28,20,.52)), url("/images/species/rhesus_macaque.jpg") center 42% / cover fixed; }
+.auth-shell::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse at 15% 85%, rgba(177,205,119,.12), transparent 42%); }
+.auth-shell > div { position: relative; }
+.auth-shell .bg-card { background: #f5f2e9; }
+.hero-section { min-height: min(760px, 92vh); background: #0b241b !important; }
+.hero-section::before { content: ""; position: absolute; inset: 0; z-index: -2; background: linear-gradient(90deg, rgba(5,23,17,.88) 0%, rgba(5,23,17,.72) 48%, rgba(5,23,17,.36) 100%), url("/images/species/rhesus_macaque.jpg") center 38% / cover; }
+.hero-section::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: url("/images/topographic-contours.svg") center / 900px auto repeat, radial-gradient(ellipse at 82% 15%, rgba(199,220,158,.10), transparent 52%); opacity: .34; }
+.hero-grid-lines { display:none !important; }
+.hero-glow { background: radial-gradient(ellipse at 70% 20%, rgba(172,198,132,.10), transparent 48%); }
+.hero-photo-frame { border-color: rgba(244,241,230,.35); }
+[class~="text-[11px]"], [class~="text-[10px]"], [class~="text-[9px]"], [class~="text-[8px]"], [class~="text-[7px]"] { font-size: .75rem !important; line-height: 1.45; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+.hero-glow { animation: hero-mist 36s ease-in-out infinite alternate; }
+@keyframes hero-mist { from { transform: translate3d(-1%, 0, 0) scale(1); } to { transform: translate3d(1%, 1%, 0) scale(1.04); } }
+.hero-section .hero-grid-lines { display: none; }
+.hero-section .hero-glow::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: url("./assets/film-grain.svg") repeat; opacity: .055;
+}
