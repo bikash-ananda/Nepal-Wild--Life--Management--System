@@ -306,7 +306,7 @@ export default function PublicCapture() {
       if (existingDraft) {
         await updateOfflineReport(captureId, { kind: "capture", payload, photo_blob: blob, audio_blob: null, status: "pending", lock_until: null, last_error: "" });
       } else {
-        await enqueueOfflineReport({ id: captureId, kind: "capture", payload, photoBlob: blob, audioBlob: audioNote });
+        await enqueueOfflineReport({ id: captureId, kind: "capture", payload, photoBlob: blob });
       }
       await syncOfflineReports();
       const saved = await getOfflineReport(captureId);

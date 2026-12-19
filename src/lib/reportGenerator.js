@@ -252,6 +252,7 @@ export function generateDetectionReportCSV(events, reportDate = new Date()) {
 }
 
 export function getReportSummary(events, reportDate = new Date()) {
+  events = events.filter((event) => event?.is_demo !== true);
   const now = reportDate;
   const weekStart = new Date(now); weekStart.setDate(weekStart.getDate() - 6); weekStart.setHours(0, 0, 0, 0);
   const weekEnd = new Date(now); weekEnd.setHours(23, 59, 59, 999);
