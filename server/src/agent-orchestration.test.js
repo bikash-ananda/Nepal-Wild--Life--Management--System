@@ -12,11 +12,12 @@ function fakePool({ role = "admin", siteIds = [], lineageDepth = 1, targetSeen =
       if(sql.includes("SELECT id FROM app_records WHERE entity='Site'"))return{rowCount:1,rows:[{id:args[0]}]};
       if(sql.includes("SELECT * FROM agent_tasks WHERE requester_type"))return{rowCount:0,rows:[]};
       if(sql.includes("WITH RECURSIVE task_lineage"))return{rowCount:1,rows:[{depth:lineageDepth,target_seen:targetSeen}]};
-      if(sql.includes("INSERT INTO agent_tasks")){const handoff=args.length===14;const row={id:args[0],correlation_id:args[1],parent_task_id:handoff?args[2]:null,requested_capability:handoff?args[3]:args[2],assigned_agent_id:handoff?args[4]:args[3],requester_id:handoff?null:args[5],status:"queued",deadline:handoff?args[13]:args[14],site_id:handoff?args[5]:args[6],purpose:handoff?args[6]:args[7],language:handoff?args[7]:args[8],input_refs:JSON.parse(args[handoff?8:9]||"[]"),permission_context:JSON.parse(args[handoff?9:10]||"[]")};state.set(row.id,row);return{rowCount:1,rows:[row]};}
+      if(sql.includes("INSERT INTO agent_tasks")){const handoff=args.length===14;const row={id:args[0],correlation_id:args[1],parent_task_id:handoff?args[2]:null,requested_capability:handoff?args[3]:args[2],assigned_agent_id:handoff?args[4]:args[3],requester_id:handoff?null:args[5],status:"queued",attempts:0,result:null,error_code:null,deadline:handoff?args[13]:args[14],site_id:handoff?args[5]:args[6],purpose:handoff?args[6]:args[7],language:handoff?args[7]:args[8],input_refs:JSON.parse(args[handoff?8:9]||"[]"),permission_context:JSON.parse(args[handoff?9:10]||"[]")};state.set(row.id,row);return{rowCount:1,rows:[row]};}
       if(sql.includes("FROM agent_tasks t")&&sql.includes("VerificationSample")){const sampleId=args[0];const rows=[...state.values()].filter(x=>x.status==="waiting_human"&&x.assigned_agent_id==="wildlife-recognition"&&x.requested_capability==="detection_review"&&JSON.stringify(x.input_refs||[]).includes(sampleId)&&JSON.stringify(x.input_refs||[]).includes("observation-123"));return{rowCount:rows.length,rows};}
       if(sql.includes("SELECT * FROM agent_tasks WHERE id=")){const row=state.get(args[0]);return{rowCount:row?1:0,rows:row?[row]:[]};}
       if(sql.includes("UPDATE agent_tasks SET status='succeeded'")){const row=state.get(args[0]);row.status="succeeded";row.result=JSON.parse(args[1]);return{rowCount:1,rows:[row]};}
-      if(sql.includes("UPDATE agent_tasks")){const row=state.get(args[0]);row.status=args[1];row.result=args[2]?JSON.parse(args[2]):row.result;row.error_code=args[3]||null;return{rowCount:1,rows:[row]};}
+      if(sql.includes("UPDATE agent_tasks")){const row=state.get(args[0]);row.status=args[1];if(args[1]==="running")row.attempts=(row.attempts||0)+1;row.result=args[1]==="queued"?null:(args[2]?JSON.parse(args[2]):row.result);row.error_code=args[3]||null;return{rowCount:1,rows:[row]};}
+      if(sql.includes("SELECT id,correlation_id,parent_task_id")){assert.match(sql,/status,attempts,created_at/);assert.doesNotMatch(sql,/,attempt,/);return{rowCount:0,rows:[]};}
       if(sql.includes("SELECT event_type"))return{rowCount:0,rows:[]};
       return{rowCount:1,rows:[]};
     },
@@ -63,6 +64,24 @@ test("agent task monitoring validates filters and returns bounded results",async
  await assert.rejects(()=>service.listTasks({agentId:"not-an-agent"}),/Unknown agent filter/);
  await assert.rejects(()=>service.listTasks({status:"not-a-status"}),/Unknown task status filter/);
 });
+test("agent tasks count executions and allow only bounded operator retries",async()=>{
+ const service=createAgentTaskService(fakePool(),{adapters:{communications:async()=>({status:"provider_not_connected",sent:false})}});
+ const task=await service.createTask({assignedAgentId:"communications",capability:"delivery_status",deadline:deadline(),idempotencyKey:"retry-agent-123",payload:{}},user);
+ let result=await service.execute(task.id);
+ assert.equal(result.status,"blocked");
+ assert.equal(Number(result.attempts),1);
+ let queued=await service.retryTask(task.id,user);
+ assert.equal(queued.status,"queued");
+ assert.equal(queued.result,null);
+ result=await service.execute(task.id);
+ assert.equal(Number(result.attempts),2);
+ queued=await service.retryTask(task.id,user);
+ assert.equal(queued.status,"queued");
+ result=await service.execute(task.id);
+ assert.equal(Number(result.attempts),3);
+ await assert.rejects(()=>service.retryTask(task.id,user),/attempt limit/);
+});
+
 test("all registered agents have unique IDs and explicit capabilities",()=>{
  const ids=AGENT_REGISTRY.map(x=>x.id);
  assert.equal(new Set(ids).size,ids.length);
