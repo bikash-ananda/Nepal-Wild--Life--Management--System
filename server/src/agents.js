@@ -10,7 +10,8 @@ import { randomUUID } from "node:crypto";
  */
 
 export const AGENT_REGISTRY = Object.freeze([
-  { id: "orchestrator", name: "WLMS AI Orchestrator", phase: 1, status: "active", description: "Coordinates specialist agents and applies routing and approval policy.", capabilities: ["task_routing", "agent_status", "project_roadmap"], permissions: ["agent:read"] },
+  { id: "orchestrator", name: "WLMS AI Orchestrator", phase: 1, status: "active", description: "Coordinates specialist agents through bounded, audited task routing and capability checks.", capabilities: ["task_routing", "agent_status"], permissions: ["agent:read"] },
+  { id: "project-director", name: "WLMS Project Director / Roadmap Agent", phase: 1, status: "partial", description: "Returns an evidence-gated, read-only project roadmap; production completion requires independently verified gates and evidence.", capabilities: ["project_roadmap"], permissions: ["project:read"] },
   { id: "software-engineering", name: "WLMS Software Engineering Agent", phase: 1, status: "partial", description: "The lead full-stack engineering specialist: understands the existing WLMS architecture, identifies required software, plans and reviews frontend/backend/database/API work, proposes safe code changes, tests and release plans. It must reuse existing modules and obtain approval for protected operations.", capabilities: ["project_architecture_audit", "software_requirements_analysis", "technology_market_research", "technology_evaluation", "system_gap_analysis", "fullstack_development", "frontend_backend_api_design", "database_schema_review", "bug_analysis", "code_change_proposal", "task_proposal_persistence", "scope_bound_human_approval", "repository_aware_ai_planning", "approved_github_pull_request_execution", "approved_code_implementation", "test_planning", "security_review_coordination", "release_and_rollback_planning", "technical_documentation"], permissions: ["project:read", "research:web", "code:propose", "code:apply_approved", "test:run", "security:review_required", "release:request"] },
   { id: "wildlife-recognition", name: "Wildlife Recognition Agent", phase: 2, status: "partial", description: "Extends the existing authenticated image-analysis and human-review workflow; analyzes authorized images and model detections; all outputs remain unverified.", capabilities: ["image_analysis", "detection_review"], permissions: ["media:read", "ai:analyze"] },
   { id: "wildlife-knowledge", name: "Wildlife Knowledge Agent", phase: 2, status: "partial", description: "Searches the current read-only WLMS Master Species catalogue and returns taxonomy and provenance; external authoritative registry synchronization remains planned.", capabilities: ["species_lookup", "knowledge_retrieval"], permissions: ["knowledge:read"] },
@@ -26,6 +27,7 @@ export const AGENT_REGISTRY = Object.freeze([
 ]);
 
 const ROUTES = Object.freeze([
+  { agent_id: "project-director", patterns: [/\\b(project roadmap|roadmap|project plan|milestone plan|completion matrix|completion status)\\b/i], reason: "project_roadmap" },
   { agent_id: "software-engineering", patterns: [/\b(software|develop|development|developer|engineer|engineering|full.?stack|frontend|backend|api|bug|debug|code|coding|refactor|feature|module|architecture|deploy|deployment|release|test|testing|update|upgrade|github|repository|repo)\b/i], reason: "software_engineering" },
   { agent_id: "wildlife-recognition", patterns: [/\b(photo|image|picture|camera|cctv)\b/i], reason: "wildlife_image_or_camera" },
   { agent_id: "wildlife-knowledge", patterns: [/\b(species|animal|habitat|biodiversity)\b/i], reason: "wildlife_knowledge" },
@@ -42,6 +44,7 @@ const ROUTES = Object.freeze([
 
 // JavaScript \b is ASCII-oriented and unreliable around Devanagari text.
 const NEPALI_ROUTES = Object.freeze([
+  { agent_id: "project-director", pattern: /परियोजना रोडम्याप|परियोजना योजना|परियोजना प्रगति|अगिल्लो चरण/i, reason: "project_roadmap" },
   { agent_id: "software-engineering", pattern: /सफ्टवेयर|विकास|प्रोग्रामिङ|कोड|इन्जिनियर|अपडेट|त्रुटि|बग|मोड्युल|प्रणाली विकास/i, reason: "software_engineering" },
   { agent_id: "wildlife-recognition", pattern: /वन्यजन्तु पहिचान|फोटो|तस्बिर|क्यामेरा/i, reason: "wildlife_image_or_camera" },
   { agent_id: "wildlife-knowledge", pattern: /प्रजाति|बासस्थान|जैविक विविधता|जनावर/i, reason: "wildlife_knowledge" },
