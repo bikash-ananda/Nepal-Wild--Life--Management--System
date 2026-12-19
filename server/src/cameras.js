@@ -4,6 +4,7 @@ import net from "node:net";
 import { addAudit } from "./db.js";
 import { canReadRecord, canReadSite, createRecord, getRecord } from "./records.js";
 import { deleteCameraSnapshot, saveCameraSnapshot } from "./media.js";
+import { audioEvidenceEnabled } from "./audio-policy.js";
 import { deterrenceAllowed, normalizeTunnelProfile, p2pEnabled, p2pTarget, parsePortRange, privateControlRoute } from "./p2p-tunnel.js";
 
 const managerRoles = new Set(["admin", "technician"]);
@@ -159,6 +160,7 @@ function normalizeConnection(value) {
   const sirenControlEnabled = input.siren_control_enabled === true;
   const lightControlEnabled = input.light_control_enabled === true;
   const audioEnabled = input.audio_enabled === true;
+  if (audioEnabled && !audioEvidenceEnabled()) throw httpError(409, "Camera audio is disabled for the current image-only pilot.");
   const controlPort = Number(input.control_port || 80);
   if (controlPort !== 80) {
     throw httpError(400, "Dahua camera control currently uses private HTTP port 80 through the VPN route.");
