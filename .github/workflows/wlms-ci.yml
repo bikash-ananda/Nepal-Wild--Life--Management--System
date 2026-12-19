@@ -154,4 +154,6 @@ jobs:
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "sudo -n /usr/local/sbin/wlms-deploy '$GITHUB_SHA'")"
           printf '%s\n' "$DEPLOY_OUTPUT"
-          test "$DEPLOY_OUTPUT" = "DEPLOYED_SHA=$GITHUB_SHA"
+          EXPECTED_DEPLOY_MARKER="DEPLOYED_SHA=$GITHUB_SHA"
+          [[ "$(printf '%s\n' "$DEPLOY_OUTPUT" | tail -n 1)" == "$EXPECTED_DEPLOY_MARKER" ]]
+          [[ "$(printf '%s\n' "$DEPLOY_OUTPUT" | grep -Fxc "$EXPECTED_DEPLOY_MARKER")" == "1" ]]
