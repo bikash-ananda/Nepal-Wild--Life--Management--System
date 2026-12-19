@@ -295,8 +295,7 @@ function PilotIllustration({ t }) {
       <img src={photo.image} alt={t.artAlt} loading="eager" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
       <div className="absolute inset-0 bg-gradient-to-t from-[#071b16]/95 via-[#071b16]/5 to-[#071b16]/20" aria-hidden="true" />
       <div className="hero-photo-orbit" aria-hidden="true"><Suspense fallback={null}><WildlifeHero3D /></Suspense></div>
-      <div className="absolute inset-x-4 top-4 z-10 flex items-start justify-between gap-3 sm:inset-x-6 sm:top-6">
-        <span className="max-w-[78%] rounded-full border border-white/20 bg-[#0b231d]/70 px-3 py-2 text-[10px] font-bold uppercase tracking-[.12em] text-white shadow-sm backdrop-blur sm:text-xs">{t.pilot}</span>
+      <div className="absolute inset-x-4 top-4 z-10 flex justify-end sm:inset-x-6 sm:top-6">
         <span className="rounded-full border border-white/20 bg-[#0b231d]/65 px-3 py-2 text-[10px] font-semibold text-white backdrop-blur">{t.illustration}</span>
       </div>
       <figcaption className="absolute inset-x-4 bottom-4 z-10 rounded-2xl border border-white/15 bg-[#081e18]/75 p-4 text-white shadow-xl backdrop-blur-xl sm:inset-x-6 sm:bottom-6 sm:p-5">
@@ -650,15 +649,13 @@ export default function PublicLanding() {
                 <a href="#report" className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/[.06] px-5 py-3 text-center text-sm font-semibold text-white transition hover:border-white/40 hover:bg-white/10 active:scale-[.99] sm:rounded-full sm:px-6">{t.report}<ArrowDown className="h-4 w-4" /></a>
                 <a href="#early-alerts" className="inline-flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border border-lime-200/35 bg-lime-200/10 px-5 py-3 text-center text-sm font-semibold text-lime-100 transition hover:bg-lime-200/20 sm:rounded-full sm:px-6"><BellRing className="h-4 w-4" />{lang === "np" ? "अग्रिम सूचना पाउनुहोस्" : "Get early alerts"}</a>
               </div>
-              <div className="hero-trust-card mt-6 flex max-w-xl items-start gap-3 rounded-2xl border p-4 text-sm leading-6 sm:mt-8 sm:p-5"><span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-lime-200/10 text-lime-200"><ShieldCheck className="h-5 w-5" /></span><div><strong className="font-semibold text-white">{t.pilot}</strong><p className="mt-1 text-sm text-emerald-50/70">{t.pilotNote}</p></div></div>
               <a href="#about" className="mt-5 inline-flex min-h-10 items-center gap-2 px-1 text-sm font-semibold text-lime-200 hover:text-white"><span>{t.scroll}</span><ChevronDown className="h-4 w-4 animate-bounce" /></a>
             </div>
             <div className="hero-art relative mx-auto w-full max-w-xl lg:ml-auto"><div className="hero-photo-halo absolute -inset-4 -z-10 rounded-[2rem] blur-2xl" /><PilotIllustration t={t} /></div>
           </div>
-          <div className="hero-proof-strip mx-auto grid max-w-7xl grid-cols-3 gap-2 border-t border-white/10 px-4 py-4 text-center sm:px-6 sm:py-5 lg:px-8">
+          <div className="hero-proof-strip mx-auto grid max-w-7xl grid-cols-2 gap-2 border-t border-white/10 px-4 py-4 text-center sm:px-6 sm:py-5 lg:px-8">
             <div><strong className="block text-sm font-semibold text-white sm:text-base">{lang === "np" ? "नेपाल" : "Nepal"}</strong><span className="text-[9px] text-emerald-50/55 sm:text-[10px]">{lang === "np" ? "दीर्घकालीन परिकल्पना" : "long-term vision"}</span></div>
-            <div className="border-x border-white/10"><strong className="block text-sm font-semibold text-white sm:text-base">{lang === "np" ? "वडा २१" : "Ward 21"}</strong><span className="text-[9px] text-emerald-50/55 sm:text-[10px]">{lang === "np" ? "पोखराको हालको नमुना" : "current Pokhara pilot"}</span></div>
-            <div><strong className="block text-sm font-semibold text-white sm:text-base">{lang === "np" ? "मानवीय जाँच" : "Human review"}</strong><span className="text-[9px] text-emerald-50/55 sm:text-[10px]">{lang === "np" ? "अध्ययनमा प्रयोग गर्नुअघि" : "before research use"}</span></div>
+            <div className="border-l border-white/10"><strong className="block text-sm font-semibold text-white sm:text-base">{lang === "np" ? "मानवीय जाँच" : "Human review"}</strong><span className="text-[9px] text-emerald-50/55 sm:text-[10px]">{lang === "np" ? "अध्ययनमा प्रयोग गर्नुअघि" : "before research use"}</span></div>
           </div>
         </section>
 
