@@ -46,14 +46,18 @@ function cleanResearchStudy(row) {
 
 export function createWlmsAgentAdapters(pool, observerPool = null, controlPool = null, { securityAuditAdapter = null } = {}) {
   return {
+    "project-director": async ({ task }) => {
+      if (task.requested_capability !== "project_roadmap") return { status: "unsupported_capability" };
+      return buildProjectRoadmap();
+    },
     orchestrator: async ({ task }) => {
-      if (task.requested_capability === "project_roadmap") return buildProjectRoadmap();
       if (task.requested_capability === "agent_status") return { agents: listAgents() };
       if (task.requested_capability === "task_routing") {
         const message = String(task.payload?.message || "").trim().slice(0, 2000);
         if (!message) return { status: "needs_message", execution: "not_started" };
         const routing = routeAgentRequest(message);
         const capabilityByAgent = {
+          "project-director": "project_roadmap",
           "software-engineering": "bug_analysis",
           "wildlife-recognition": "image_analysis",
           "wildlife-knowledge": "species_lookup",
@@ -68,6 +72,7 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
           "security-audit": "secure_code_review",
         };
         const capability = capabilityByAgent[routing.agent_id];
+        if (routing.agent_id === "orchestrator") return { status: "needs_human_routing", routing, execution: "not_started" };
         if (!capability) return { status: "unsupported_capability", routing };
         return {
           routing,
@@ -207,6 +212,8 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
           ...(!speciesPresent ? ["species_candidate"] : []),
           ...(!timePresent ? ["observation_time"] : []),
           ...(!locationPresent ? ["location_or_valid_gps"] : []),
+        ...(!countPresent ? ["animal_count"] : []),
+        ...(countPresent && !countValid ? ["valid_animal_count"] : []),
         ];
         const qualityNotes = [];
         if (!gpsPresent) qualityNotes.push("Valid GPS coordinates are not present; textual location can still support expert review.");
@@ -268,7 +275,7 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
       if (selected.intent === "roadmap") {
         return {
           handoff: {
-            assignedAgentId: "orchestrator",
+            assignedAgentId: "project-director",
             capability: "project_roadmap",
             payload: {},
             inputRefs: task.input_refs || [],
