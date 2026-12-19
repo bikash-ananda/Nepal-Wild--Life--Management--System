@@ -221,3 +221,11 @@ test("Project Director adapter returns an evidence-gated roadmap without accepti
   assert.equal(result.summary.verified, 0);
   assert.equal(result.milestones[0].status, "not_started");
 });
+
+test("Orchestrator routes observation requests to the read-only observation assistant", async () => {
+  const task = { requested_capability: "task_routing", input_refs: [{ type: "observation", id: "observation-1" }], payload: { message: "Review this wildlife observation" } };
+  const result = await createWlmsAgentAdapters({}).orchestrator({ task });
+  assert.equal(result.handoff.assignedAgentId, "field-research");
+  assert.equal(result.handoff.capability, "observation_assist");
+  assert.deepEqual(result.handoff.inputRefs, task.input_refs);
+});
