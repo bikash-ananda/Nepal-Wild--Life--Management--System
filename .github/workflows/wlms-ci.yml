@@ -122,7 +122,7 @@ jobs:
             -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
             "$DEPLOY_USER@$DEPLOY_HOST" \
             "sudo -n -l /usr/local/sbin/wlms-deploy"
-      - name: Diagnose production checkout safely
+      - name: Inspect production checkout metadata
         env:
           DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.WLMS_DEPLOY_USER }}
@@ -134,7 +134,7 @@ jobs:
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts \
             -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
             "$DEPLOY_USER@$DEPLOY_HOST" \
-            "stat -c '%U:%G %a %n' /opt/wlms /opt/wlms/.git; git -c safe.directory=/opt/wlms -C /opt/wlms status -sb; git -c safe.directory=/opt/wlms -C /opt/wlms branch --show-current; git -c safe.directory=/opt/wlms -C /opt/wlms remote get-url origin; git -c safe.directory=/opt/wlms -C /opt/wlms config --show-origin --get-all safe.directory || true"
+            "stat -c '%U:%G %a %n' /opt/wlms /opt/wlms/.git && git -c safe.directory=/opt/wlms -C /opt/wlms rev-parse --show-toplevel && git -c safe.directory=/opt/wlms -C /opt/wlms rev-parse --short HEAD && git -c safe.directory=/opt/wlms -C /opt/wlms branch --show-current && git -c safe.directory=/opt/wlms -C /opt/wlms remote get-url origin"
       - name: Deploy and verify exact commit
         env:
           DEPLOY_HOST: ${{ secrets.WLMS_DEPLOY_HOST }}

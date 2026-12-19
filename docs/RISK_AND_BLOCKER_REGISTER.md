@@ -1,0 +1,23 @@
+# WLMS risk and blocker register
+
+| ID | Priority | Risk/blocker | Evidence and consequence | Required action / gate |
+|---|---|---|---|---|
+| R1 | P0 | Pilot acceptance not signed off | docs/PILOT_ACCEPTANCE.md has 45 unchecked items and no checked evidence | Run each P0 section with observers, roles, phones, camera and retained evidence |
+| R2 | P0 | Production scope only partly inspected | No direct SSH, DB query, Docker resource, disk, TLS, camera or backup restore evidence in this audit | Authorized read-only host/DB inventory; do not print secrets or mutate production |
+| R3 | P0 | Image-only policy is not fully enforced server-side | Main UI removed voice capture controls, but functions.js still accepts audio references and offline report storage retains audio fields; AGENTS.md says audio disabled for study | Reject audio for pilot capture at API boundary and add tests; inspect legacy records without deleting |
+| R4 | P0 | Camera events dead-end before review | cameras.js stores pending-review CameraEvent and snapshot; no AI/reviewer/observation consumer | Durable event key/dedupe, review transition, observation link and retryable AI handoff |
+| R5 | P0 | Production backup evidence is insufficient | Deploy log proves a local compressed pg_dump was created; PR #40 staging workflow #179 passes disposable PostgreSQL backup/restore, but neither verifies the production dump nor media recovery | Verify production dump integrity and restore only into an isolated target; record RPO/RTO and media handling |
+| R6 | P0 | Typecheck not gated | package.json defines typecheck, workflow does not run it; implementation status reports errors, not rerun in this audit | Reproduce and fix in focused changes before adding as a required CI gate |
+| R7 | P0 | Deployment diagnostic masks a failure | Run #797 includes a Git index permission error; a trailing true fallback masked the failed status command. PR #40 removes the unreadable status query and failure mask | Verify the revised diagnostic in the merge-triggered production workflow; keep open until that run passes cleanly |
+| R8 | P1 | General animal detector can be misread as species result | ai.js names general_animal_detection and outputs verification=unverified | Keep labels separate; show confidence/provenance and human review |
+| R9 | P1 | No local model performance evidence | SpeciesNet tests cover policy/worker contract, not weights or field accuracy | Licensed Nepal dataset, held-out site/camera/day evaluation, model card and expert review |
+| R10 | P1 | External alert delivery absent | WhatsApp live delivery is disabled; subscription contacts remain pending verification | Provider setup, verified consent and delivery receipts before any outbound traffic |
+| R11 | P1 | Generic JSONB contracts are incomplete | app_records.data has no complete per-entity field schemas | Add reviewed entity contracts and safe expand-only migrations after schema inventory |
+| R12 | P1 | Database agent production permissions unverified | Separate observer/control pools exist in code; PR #40 staging workflow #179 passes isolated grant/approval tests, but live role state is unknown | Preserve the passing isolated tests and perform production read-only role inspection before enablement |
+| R13 | P1 | Retention/media deletion safety needs review | Open PR #33 targets reference-aware cleanup; open #35 also edits media and cleanup modules | Reconcile overlap, test reference scanning/transaction order and do not schedule cleanup yet |
+| R14 | P1 | Long-lived PRs have integration/scope mismatch | #31 body says docs-only while changes include application/schema/Compose/workflow code; #7/#8 use non-main bases | Compare patches against current main, re-scope, rebase, test; never merge by title |
+| R15 | P2 | Docs drift and contradictory deployment guidance | README says Azure active; AGENTS/older plans still mention Contabo; IMPLEMENTATION_STATUS is dated 12-17 and describes voice controls removed in PR #36 | Update historical docs deliberately after source review; keep one active deployment runbook |
+| R16 | P2 | Accessibility and localization not fully accepted | Central catalog tests pass but coverage is partial; no manual screen-reader/contrast test | Route-by-route bilingual and accessibility review |
+| R17 | External | Physical and service dependencies unavailable | Camera/firmware, Android phones, ESP32, Meta/telephony/SMS accounts, VAPID and DB operator access | Record as blocked until real service/device test; no simulated result may be claimed as field success |
+
+No production data deletion, migration, secret rotation or hardware actuation was performed in this audit.
