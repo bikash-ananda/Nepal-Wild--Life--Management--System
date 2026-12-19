@@ -25,7 +25,7 @@ test("camera snapshot cleanup tombstones metadata before deleting unreferenced b
     async query(sql, params) {
       calls.push(["query", sql, params]);
       if (sql.includes("SELECT 1")) return { rowCount: 0, rows: [] };
-      if (sql.includes("RETURNING storage_key")) return { rowCount: 1, rows: [{ storage_key: "snapshot.jpg" }] };
+      if (sql.includes("RETURNING COALESCE(object_key, storage_key) AS storage_key")) return { rowCount: 1, rows: [{ storage_key: "snapshot.jpg" }] };
       return { rowCount: 1, rows: [] };
     },
   };
