@@ -2,7 +2,7 @@
 
 ## Automated evidence at audit baseline
 
-Workflow run #797 for main c390d18493e93ccf82e3437460e4b6ff0e52bb69 passed:
+Workflow run #797 for main c390d18493e93ccf82e3437460e4b6ff0e52bb69 passed as the initial baseline. Later, workflow run #831 deployed main SHA 7de7bf99181c267f5fc91f1b96eef128059722e4; frontend, backend, AI policy and deployment jobs all succeeded.
 
 | Job | Result |
 |---|---|
@@ -17,6 +17,10 @@ Total observed automated tests: 190 pass, 0 fail across the logged test jobs. Th
 PR #40 validation at head 80ac3dfabdf69352b5edbfde0dcaec72b45da6e5 also passed CI workflow #798; the Azure deploy job was skipped for the pull request. Separate staging workflow #179 passed schema idempotency, least-privilege/approval checks and a disposable PostgreSQL backup/restore. That isolated restore is not evidence of production restore or media recovery.
 
 The root package defines npm run typecheck, but .github/workflows/wlms-ci.yml does not run it. The existing implementation-status document reports project/dependency type errors; this audit did not reproduce them. Align README Node 24 with CI Node 22 before declaring a supported version.
+
+## Agent integration branch under validation
+
+The current branch adds coverage for plural `attempts` query behavior, a bounded retry limit, separate Project Director routing/handoff, unclassified-request fallback, and site-scoped read-only field-observation completeness. The pull-request workflow must pass before these changes are merged. These tests do not prove provider, camera, Android, ESP32, or production database operation.
 
 ## Manual acceptance gate
 
