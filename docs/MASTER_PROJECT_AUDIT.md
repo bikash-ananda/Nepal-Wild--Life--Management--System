@@ -58,7 +58,9 @@ This was a GitHub source and workflow-log audit. No direct SSH shell or live dat
 | #7 | Open WhatsApp admin console | Main has a safe settings-only console; live sending remains locked. Branch is not based on main. |
 | #1 | Open Dahua P2P firmware experiment | Isolated experiment; requires real firmware and RTSP/RTP acceptance before integration. |
 
-Other closed PRs are inventoried from GitHub metadata in the branch/PR record below; merged work is present only to the degree verified on current main.
+**Closed and merged:** #39 deploy SHA marker; #38 root deploy helper; #37 deploy diagnostics; #36 frontend/privacy fixes; #32 photo AI report; #30 Azure host-key alias; #29 security audit agent; #28 durable orchestration; #27 shared orchestration; #22 software-engineering agent; #19 camera editor; #15 login blank-screen recovery; #14 PWA installation; #13 optional voice evidence; #11 voice-first capture/consent; #10 research centre; #9 offline reporting/alerts/WhatsApp foundation; #6 alert/voicebot plan; #5 species guide/consent landing; #4 national landing; #2 premium landing. These are merged PR records, not blanket validation of all related capabilities.
+
+**Closed without merge:** #26, #25 and #24 are repeated shared-orchestration PR attempts; #3 is the closed PWA install-prompt attempt. No feature is considered complete from a closed PR unless its behavior is present and verified on current main.
 
 ## Branch heads at audit time
 
