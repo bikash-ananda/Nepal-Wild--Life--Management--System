@@ -242,6 +242,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({}),
     }),
+    retryTask: (id) => request(`/api/admin/agent-tasks/${encodeURIComponent(id)}/retry`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
     getTask: (id) => request(`/api/admin/agent-tasks/${encodeURIComponent(id)}`),
   },
 
