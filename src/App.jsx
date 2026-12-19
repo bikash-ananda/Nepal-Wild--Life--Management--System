@@ -12,15 +12,29 @@ import PwaInstallPrompt from '@/components/PwaInstallPrompt';
 import Layout from '@/components/Layout';
 
 class AppErrorBoundary extends Component {
-  constructor(props) { super(props); this.state = { hasError: false }; }
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMessage: "", componentStack: "" };
+  }
   static getDerivedStateFromError() { return { hasError: true }; }
-  componentDidCatch(error, info) { console.error("WLMS page rendering failed", error, info); }
+  componentDidCatch(error, info) {
+    console.error("WLMS page rendering failed", error, info);
+    this.setState({
+      errorMessage: String(error?.message || error || "Unknown rendering error"),
+      componentStack: String(info?.componentStack || ""),
+    });
+  }
   render() {
     if (this.state.hasError) return (
       <main className="flex min-h-[70vh] items-center justify-center bg-slate-50 px-4 py-12">
-        <section className="w-full max-w-lg rounded-2xl border border-rose-200 bg-white p-6 shadow-sm" role="alert">
+        <section className="w-full max-w-2xl rounded-2xl border border-rose-200 bg-white p-6 shadow-sm" role="alert">
           <h1 className="text-xl font-semibold text-slate-900">This page could not be displayed</h1>
           <p className="mt-2 text-sm text-slate-600">A page component encountered an unexpected error. Your saved records have not been changed. Reload the page and try again.</p>
+          <details className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-left">
+            <summary className="cursor-pointer text-sm font-semibold text-slate-700">Technical error details</summary>
+            <p className="mt-3 break-words font-mono text-xs text-rose-800">{this.state.errorMessage || "The browser did not provide an error message."}</p>
+            {this.state.componentStack && <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs text-slate-600">{this.state.componentStack}</pre>}
+          </details>
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="button" onClick={() => window.location.reload()} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white">Reload page</button>
             <a href="/" className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700">Go to dashboard</a>
