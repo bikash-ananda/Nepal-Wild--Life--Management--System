@@ -1,6 +1,6 @@
 # WLMS feature completion matrix
 
-**As of main c390d18493e93ccf82e3437460e4b6ff0e52bb69 (2026-12-19).**  
+**As of main 7e750c29f6f476ac3e4d965afa7c34b916c99f87 (2026-12-19); initial audit baseline was c390d18493e93ccf82e3437460e4b6ff0e52bb69.**  
 “Automated tests pass” is not equivalent to field or production acceptance.
 
 | Capability | Status | Current evidence | Missing acceptance |
@@ -9,6 +9,7 @@
 | Authentication, sessions, roles | Implemented; production workflow passes | server/src/auth.js, server/src/records.js, backend unit suite | Fresh DB, cookie flags, lockout/session invalidation with actual API and DB |
 | Site/farm isolation | Implemented in API checks | records.js authorization and tests | Two real accounts/sites, media/API denial evidence in production-like DB |
 | Public/field photo reports | Implemented, acceptance incomplete | server/src/functions.js, public.js, media.js; indexedDB queues and idempotency tests | Real phones, offline/restart/retry, actual DB/media state and consent audit |
+| Image-only audio policy | Implemented and deployed, endpoint acceptance incomplete | server/src/audio-policy.js and upload/capture/camera guards; audio flag false or unset; CI policy tests pass; live camera audio controls removed | Controlled production 415/409 rejection checks; preserve private legacy audio data; keep flag disabled until protocol/consent approval |
 | Nepali/English | Partial | src/lib/translations.js and focused language tests | Authentication and remaining page coverage; fluent Nepali review |
 | Camera registration/live view | Implemented, hardware unverified | server/src/cameras.js; camera UI; MediaMTX and deployment configuration | Exact camera/firmware/network test, reconnection, site access, deployed restart |
 | Camera event/snapshot | Partial | Dahua listener and authenticated JPEG webhook persist pending-review CameraEvent | Durable event dedupe, event review UI, AI handoff, observation linkage, outage alert |
@@ -24,8 +25,8 @@
 | IoT / ESP32 | Inventory only on main | generic device entities/pages and metadata-only agent adapter | Device enrollment API/firmware, secure telemetry, heartbeat, real ESP32 tests |
 | Android offline mesh | Not implemented on main | no native Wi-Fi Direct bridge in main; PR #31 branch is not accepted evidence | Enrolled Android devices, encrypted SOS, ACK/retry, two-device and multi-hop real-device tests |
 | Analytics/maps/research exports | Partial | pages and source-backed research content exist | Reproducible validated data, sensitive-location privacy and export review |
-| Backups/recovery | Unverified | one pre-deployment PostgreSQL dump logged | checksum/restore on isolated target, media backup, off-host retention, RPO/RTO |
-| CI/deploy | Verified for one release | workflow run #797 succeeds at exact main SHA | Add typecheck/DB integration gates; repeated deployments/rollback and production acceptance |
+| Backups/recovery | Deployment dump integrity verified; recovery unverified | Run #819 created and validated a compressed dump; two prior dumps plus the new dump total three; isolated staging restore gate #198 passed | Production restore in isolation, media backup, off-host retention, RPO/RTO |
+| CI/deploy | Verified for deployed release 7e750c29f6f476ac3e4d965afa7c34b916c99f87 | Workflow run #819 passed frontend build/tests/lint, 144 backend tests, 11 wildlife AI tests, 17 SpeciesNet policy tests, isolated DB staging, exact SHA marker, and API/web/domain health | Typecheck/DB integration gates, rollback rehearsal and production acceptance |
 
 ## Required status vocabulary
 
