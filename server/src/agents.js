@@ -27,7 +27,7 @@ export const AGENT_REGISTRY = Object.freeze([
 ]);
 
 const ROUTES = Object.freeze([
-  { agent_id: "project-director", patterns: [/\\b(project roadmap|roadmap|project plan|milestone plan|completion matrix|completion status)\\b/i], reason: "project_roadmap" },
+  { agent_id: "project-director", patterns: [/\b(project roadmap|roadmap|project plan|milestone plan|completion matrix|completion status)\b/i], reason: "project_roadmap" },
   { agent_id: "software-engineering", patterns: [/\b(software|develop|development|developer|engineer|engineering|full.?stack|frontend|backend|api|bug|debug|code|coding|refactor|feature|module|architecture|deploy|deployment|release|test|testing|update|upgrade|github|repository|repo)\b/i], reason: "software_engineering" },
   { agent_id: "wildlife-recognition", patterns: [/\b(photo|image|picture|camera|cctv)\b/i], reason: "wildlife_image_or_camera" },
   { agent_id: "wildlife-knowledge", patterns: [/\b(species|animal|habitat|biodiversity)\b/i], reason: "wildlife_knowledge" },
