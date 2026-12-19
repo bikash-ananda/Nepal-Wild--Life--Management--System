@@ -383,4 +383,7 @@ test("Project Director is a distinct roadmap agent and receives English and Nepa
   assert.ok(director.capabilities.includes("project_roadmap"));
   assert.equal(routeAgentRequest("Show the project roadmap").agent_id, "project-director");
   assert.equal(routeAgentRequest("परियोजना रोडम्याप देखाउनुहोस्").agent_id, "project-director");
+  assert.equal(routeAgentRequest("Review this wildlife observation").reason, "observation_assist");
+  assert.equal(routeAgentRequest("यो वन्यजन्तुको अवलोकन समीक्षा गर").reason, "observation_assist");
+  assert.equal(routeAgentRequest("Summarize the field research").reason, "field_research");
 });
