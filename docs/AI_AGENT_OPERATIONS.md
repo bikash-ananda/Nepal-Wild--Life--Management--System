@@ -1,6 +1,6 @@
 # WLMS Agent Operations
 
-**Status:** implementation is on `feat/all-agent-integrations-20261219`; PR CI and production release are pending. The registry reflects implementation status, not provider or hardware readiness.
+**Status:** PR #45 at head `f6ecb76856d34a2b8e6ba6dbd53d796b1bd99cd0` passed CI run #835 and isolated database gate #206. Merge and production deployment verification are pending. The registry reflects implementation status, not provider or hardware readiness.
 
 ## Shared task workflow
 
@@ -35,4 +35,4 @@ The Field Research Agent can receive an authorized `WildlifeObservation` ID. The
 
 ## Verification limits
 
-Automated tests exercise bounded contracts and mock task handoffs. They do not verify a production database restore, external AI provider, camera event, real species model, call/message delivery, ESP32, Android mesh, or national-scale readiness. Those remain open until credentials or devices are configured and the real acceptance workflow is recorded.
+Automated PR checks passed: run #835 covers frontend build/tests/lint, backend tests, wildlife AI contracts and SpeciesNet policy; isolated PostgreSQL gate #206 passed schema idempotency and DBA least-privilege tests. They exercise bounded contracts and test fixtures. They do not verify a production database restore, external AI provider, camera event, real species model, call/message delivery, ESP32, Android mesh, or national-scale readiness. Those remain open until credentials or devices are configured and the real acceptance workflow is recorded.
