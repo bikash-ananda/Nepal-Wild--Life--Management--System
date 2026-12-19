@@ -9,7 +9,7 @@ On a push to `main`, after frontend, backend, and Python wildlife-AI tests pass,
 1. Connects to the configured Azure VM using the pinned `WLMS_DEPLOY_KNOWN_HOSTS` file and strict host-key checking.
 2. Verifies that the one-time, root-owned deployment helper is installed and permitted through a narrowly scoped sudoers rule. The workflow never writes or replaces root-owned files.
 3. Runs the helper for the exact GitHub commit SHA.
-4. Requires the remote helper to print exactly `DEPLOYED_SHA=<requested SHA>`; otherwise the workflow fails.
+4. Requires the helper output to end with one exact `DEPLOYED_SHA=<requested SHA>` line; harmless Git merge progress may precede it. Otherwise the workflow fails.
 
 A successful SSH login alone is not a successful deployment.
 
