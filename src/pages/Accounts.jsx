@@ -13,16 +13,12 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { useToast } from "@/components/ui/use-toast";
 
 const roles = [
-  { value: "admin", label: "Administrator" },
+  { value: "super_admin", label: "Super Admin" },
   { value: "researcher", label: "Researcher" },
-  { value: "reviewer", label: "Reviewer" },
-  { value: "field_officer", label: "Field officer" },
-  { value: "field_worker", label: "Field worker" },
-  { value: "community_reporter", label: "Community reporter" },
-  { value: "technician", label: "Technician" },
+  { value: "user", label: "User (Farmer / Citizen / Other)" },
 ];
 
-const emptyAccount = { full_name: "", email: "", password: "", confirm_password: "", role: "field_worker", site_ids: [] };
+const emptyAccount = { full_name: "", email: "", password: "", confirm_password: "", role: "user", site_ids: [] };
 
 export default function Accounts() {
   const { user } = useAuth();
@@ -49,7 +45,7 @@ export default function Accounts() {
     }
   }, [toast]);
 
-  useEffect(() => { if (user?.role === "admin") load(); }, [load, user?.role]);
+  useEffect(() => { if (user?.role === "super_admin") load(); }, [load, user?.role]);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -57,7 +53,7 @@ export default function Accounts() {
     return accounts.filter((account) => `${account.full_name} ${account.email}`.toLowerCase().includes(query));
   }, [accounts, search]);
 
-  if (user && user.role !== "admin") return <Navigate to="/" replace />;
+  if (user && user.role !== "super_admin") return <Navigate to="/" replace />;
 
   const createAccount = async () => {
     const email = form.email.trim().toLowerCase();
