@@ -97,6 +97,8 @@ const MovementMap = lazy(() => import('@/pages/MovementMap'));
 const FieldCapture = lazy(() => import('@/pages/FieldCapture'));
 const PublicCapture = lazy(() => import('@/pages/PublicCapture'));
 const PublicLanding = lazy(() => import('@/pages/PublicLanding'));
+const PublicWLMSCall = lazy(() => import('@/pages/PublicWLMSCall'));
+const WLMSCallCenter = lazy(() => import('@/pages/WLMSCallCenter'));
 const SpeciesLibrary = lazy(() => import('@/pages/SpeciesLibrary'));
 const NationalWildlife = lazy(() => import('@/pages/NationalWildlife'));
 const VerificationGame = lazy(() => import('@/pages/VerificationGame'));
@@ -117,6 +119,7 @@ const AuthenticatedApp = () => {
   const { isLoadingAuth, isAuthenticated } = useAuth();
   const location = useLocation();
   const isPublicRoute = location.pathname === "/public-capture";
+  const isPublicCall = location.pathname === "/call-wlms";
   const isSpeciesLibrary = location.pathname === "/species-library";
   const isResearchKnowledge = location.pathname === "/research";
 
@@ -124,6 +127,7 @@ const AuthenticatedApp = () => {
   const isAuthRoute = ["/login", "/register", "/forgot-password", "/reset-password"].includes(location.pathname);
 
   if (isPublicRoute) return <PublicCapture />;
+  if (isPublicCall) return <PublicWLMSCall />;
   if (isSpeciesLibrary) return <SpeciesLibrary />;
   if (isResearchKnowledge) return <ResearchKnowledge />;
   if (isPublicHome) return <PublicLanding />;
@@ -184,6 +188,7 @@ const AuthenticatedApp = () => {
         <Route path="/ai-models" element={<AIModels />} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/voice-bot" element={<VoiceBot />} />
+        <Route path="/call-center" element={<WLMSCallCenter />} />
         <Route path="/knowledge-base" element={<KnowledgeBase />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/dataset-builder" element={<DatasetBuilder />} />

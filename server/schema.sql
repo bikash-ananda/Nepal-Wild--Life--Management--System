@@ -619,3 +619,27 @@ CREATE TABLE IF NOT EXISTS wildlife_ai_reviews (
 );
 CREATE INDEX IF NOT EXISTS wildlife_ai_reviews_job_idx
   ON wildlife_ai_reviews (job_id, created_at);
+
+-- Internet-only WLMS app-to-service audio calls.
+-- Signaling and audit metadata are stored; voice media is never recorded here.
+CREATE TABLE IF NOT EXISTS app_call_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  caller_token_hash text NOT NULL UNIQUE,
+  status text NOT NULL DEFAULT 'assistant'
+    CHECK (status IN ('assistant', 'waiting_staff', 'connected', 'ended', 'missed', 'failed', 'expired')),
+  topic text NOT NULL DEFAULT 'other'
+    CHECK (topic IN ('wildlife_sighting', 'crop_or_livestock_damage', 'safety_guidance', 'other')),
+  language text NOT NULL DEFAULT 'ne' CHECK (language IN ('ne', 'en')),
+  operator_user_id uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  accepted_at timestamptz,
+  ended_at timestamptz,
+  expires_at timestamptz NOT NULL,
+  end_reason text NOT NULL DEFAULT ''
+);
+ALTER TABLE app_call_sessions ADD COLUMN IF NOT EXISTS caller_heartbeat_at timestamptz;
+ALTER TABLE app_call_sessions ADD COLUMN IF NOT EXISTS operator_heartbeat_at timestamptz;
+CREATE INDEX IF NOT EXISTS app_call_sessions_queue_idx
+  ON app_call_sessions (status, created_at)
+  WHERE status IN ('waiting_staff', 'connected');

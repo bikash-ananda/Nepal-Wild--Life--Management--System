@@ -17,7 +17,7 @@ Fastify API (auth, records, media, cameras, ai, public, notifications)
 PostgreSQL 16 (JSONB `app_records` + typed side tables)
    │
 Private media volume  ◄── camera snapshots (Dahua event listener, VPN only)
-MediaMTX 1.21.2 (WHEP only)  ◄── RTSP/RTSPS pull from cameras
+MediaMTX 1.22.1 (WHEP camera view, WHIP/WHEP app calls)  ◄── RTSP/RTSPS pull from cameras
 Caddy (TLS) · Docker Compose · optional wildlife-ai (Sparrow/MegaDetector)
 ```
 

@@ -257,6 +257,46 @@ export const api = {
     }),
   },
 
+  calls: {
+    start: (language = "ne") => request("/api/public/calls", {
+      method: "POST",
+      body: JSON.stringify({ language }),
+    }),
+    requestStaff: (id, callerToken, topic) => request(`/api/public/calls/${encodeURIComponent(id)}/request-staff`, {
+      method: "POST",
+      body: JSON.stringify({ caller_token: callerToken, topic }),
+    }),
+    status: (id, callerToken) => request(`/api/public/calls/${encodeURIComponent(id)}/status`, {
+      method: "POST",
+      body: JSON.stringify({ caller_token: callerToken }),
+    }),
+    callerMediaTicket: (id, callerToken) => request(`/api/public/calls/${encodeURIComponent(id)}/media-ticket`, {
+      method: "POST",
+      body: JSON.stringify({ caller_token: callerToken }),
+    }),
+    end: (id, callerToken) => request(`/api/public/calls/${encodeURIComponent(id)}/end`, {
+      method: "POST",
+      body: JSON.stringify({ caller_token: callerToken }),
+    }),
+    queue: () => request("/api/admin/calls"),
+    accept: (id) => request(`/api/admin/calls/${encodeURIComponent(id)}/accept`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+    operatorStatus: (id) => request(`/api/admin/calls/${encodeURIComponent(id)}/status`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+    operatorMediaTicket: (id) => request(`/api/admin/calls/${encodeURIComponent(id)}/media-ticket`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+    operatorEnd: (id) => request(`/api/admin/calls/${encodeURIComponent(id)}/end`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+  },
+
   notifications: {
     pushConfig: () => request("/api/notifications/push-config"),
 

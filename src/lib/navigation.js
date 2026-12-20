@@ -77,6 +77,7 @@ export const navGroups = [
       { label: "WhatsApp AI Agent", path: "/whatsapp-agent", icon: MessageCircle, roles: ADMIN },
       { label: "Software Engineering Agent", path: "/software-engineering", icon: Code2, roles: ADMIN },
       { label: "Agent Operations", path: "/agent-operations", icon: Bot, roles: ADMIN },
+      { label: "WLMS Call Center", path: "/call-center", icon: Phone, roles: ADMIN },
       { label: "Research Manager", path: "/research-manager", icon: BookOpen, roles: RESEARCH },
       { label: "Team", path: "/team", icon: Users, roles: RESEARCH },
       { label: "API & Integrations", path: "/api-integrations", icon: Cable, roles: ADMIN },
