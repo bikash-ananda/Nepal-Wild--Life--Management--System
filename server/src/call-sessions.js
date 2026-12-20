@@ -1,8 +1,9 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 
 const OPERATOR_ROLES = new Set(["admin", "field_officer"]);
 const TOPICS = new Set(["wildlife_sighting", "crop_or_livestock_damage", "safety_guidance", "other"]);
 const CALLER_STATUSES = new Set(["waiting_staff", "connected"]);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function normalizeCallTopic(value) {
   const topic = String(value || "").trim();
@@ -33,23 +34,91 @@ function sendSocket(socket, value) {
   if (socket?.readyState === 1) socket.send(JSON.stringify(value));
 }
 
-function parseSignal(raw) {
+function parseIceUrls(value) {
+  return String(value || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => /^(stun|stuns|turn|turns):[^\s,]+$/i.test(item))
+    .slice(0, 8);
+}
+
+export function buildCallIceConfiguration({ callId, stunUrls = "", turnUrls = "", turnSecret = "", nowSeconds = Math.floor(Date.now() / 1000) }) {
+  const iceServers = [];
+  const stun = parseIceUrls(stunUrls).filter((url) => /^(stun|stuns):/i.test(url));
+  const turns = parseIceUrls(turnUrls).filter((url) => /^(turn|turns):/i.test(url));
+  if (stun.length) iceServers.push({ urls: stun });
+
+  // Coturn REST credentials are short-lived and derived on the server. The shared
+  // secret is never returned to a browser; clients receive only a 10-minute credential.
+  if (turns.length && String(turnSecret).length >= 32 && UUID_RE.test(String(callId || ""))) {
+    const username = `${Math.floor(nowSeconds) + 600}:${callId}`;
+    const credential = createHmac("sha1", String(turnSecret)).update(username).digest("base64");
+    iceServers.push({ urls: turns, username, credential });
+  }
+
+  return {
+    ice_servers: iceServers,
+    relay_configured: turns.length > 0 && String(turnSecret).length >= 32,
+  };
+}
+
+export function parseCallSignal(raw) {
+  const text = Buffer.isBuffer(raw) ? raw.toString("utf8") : String(raw ?? "");
+  if (text.length > 18000) return null;
   let message;
   try {
-    message = JSON.parse(String(raw));
+    message = JSON.parse(text);
   } catch {
     return null;
   }
   if (!message || typeof message !== "object" || Array.isArray(message)) return null;
+
   if (message.type === "join") {
     const callerToken = String(message.caller_token || "");
     if (callerToken.length < 32 || callerToken.length > 128) return null;
     return { type: "join", caller_token: callerToken };
   }
-  if (!["offer", "answer", "ice", "hangup"].includes(message.type)) return null;
-  const encoded = JSON.stringify(message.payload ?? {});
-  if (encoded.length > 16000) return null;
-  return { type: message.type, payload: message.payload ?? {} };
+
+  if (message.type === "hangup") return { type: "hangup", payload: {} };
+  if ((message.type === "offer" || message.type === "answer")
+    && message.payload && typeof message.payload === "object"
+    && !Array.isArray(message.payload)
+    && ["offer", "answer"].includes(message.payload.type)
+    && typeof message.payload.sdp === "string"
+    && message.payload.sdp.length <= 16000) {
+    return { type: message.type, payload: { type: message.payload.type, sdp: message.payload.sdp } };
+  }
+  if (message.type === "ice" && message.payload && typeof message.payload === "object" && !Array.isArray(message.payload)) {
+    const candidate = message.payload.candidate;
+    if (candidate === null) return { type: "ice", payload: { candidate: null } };
+    if (!candidate || typeof candidate !== "string" || candidate.length > 2048) return null;
+    const sdpMid = message.payload.sdpMid;
+    const sdpMLineIndex = message.payload.sdpMLineIndex;
+    const usernameFragment = message.payload.usernameFragment;
+    if (sdpMid !== null && sdpMid !== undefined && (typeof sdpMid !== "string" || sdpMid.length > 256)) return null;
+    if (sdpMLineIndex !== null && sdpMLineIndex !== undefined
+      && (!Number.isInteger(sdpMLineIndex) || sdpMLineIndex < 0 || sdpMLineIndex > 255)) return null;
+    if (usernameFragment !== null && usernameFragment !== undefined
+      && (typeof usernameFragment !== "string" || usernameFragment.length > 256)) return null;
+    return {
+      type: "ice",
+      payload: {
+        candidate,
+        sdpMid: sdpMid ?? null,
+        sdpMLineIndex: sdpMLineIndex ?? null,
+        ...(usernameFragment ? { usernameFragment } : {}),
+      },
+    };
+  }
+  return null;
+}
+
+function validCallId(request, reply) {
+  if (!UUID_RE.test(String(request.params?.id || ""))) {
+    reply.code(404).send({ error: "This WLMS call is not available." });
+    return false;
+  }
+  return true;
 }
 
 export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
@@ -75,19 +144,22 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
   }
 
   async function endCall(callId, reason, actorId = null) {
+    const safeReason = String(reason || "ended").slice(0, 40);
     const result = await pool.query(
       `UPDATE app_call_sessions
        SET status = 'ended', ended_at = now(), updated_at = now(), end_reason = $2
        WHERE id = $1 AND status IN ('assistant', 'waiting_staff', 'connected')
        RETURNING id`,
-      [callId, String(reason || "ended").slice(0, 40)]
+      [callId, safeReason]
     );
     if (result.rowCount) {
       const peers = livePeers.get(String(callId));
-      for (const socket of [peers?.caller, peers?.operator]) sendSocket(socket, { type: "hangup", payload: { reason: String(reason || "ended").slice(0, 40) } });
+      for (const socket of [peers?.caller, peers?.operator]) {
+        sendSocket(socket, { type: "hangup", payload: { reason: safeReason } });
+      }
       await pool.query(
         "INSERT INTO audit_events (actor_id, action, entity, record_id, metadata) VALUES ($1, 'call.ended', 'AppCall', $2, $3::jsonb)",
-        [actorId, String(callId), JSON.stringify({ reason: String(reason || "ended").slice(0, 40) })]
+        [actorId, String(callId), JSON.stringify({ reason: safeReason })]
       );
     }
     return result.rowCount > 0;
@@ -130,7 +202,7 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
 
     socket.on("message", (raw) => {
       void (async () => {
-        const message = parseSignal(raw);
+        const message = parseCallSignal(raw);
         if (!message) {
           socket.close(1008, "Invalid call signaling message");
           return;
@@ -174,8 +246,7 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
           return;
         }
         const other = role === "caller" ? peers.operator : peers.caller;
-        if (!other || other.readyState !== 1) return;
-        sendSocket(other, { type: message.type, payload: message.payload });
+        if (other?.readyState === 1) sendSocket(other, { type: message.type, payload: message.payload });
       })().catch((error) => {
         request.log.warn({ err: error, callId, role }, "WLMS call signaling failed");
         socket.close(1011, "Call signaling failed");
@@ -184,6 +255,20 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
     socket.on("close", () => { void cleanup(); });
     socket.on("error", () => { void cleanup(); });
   }
+
+  app.get("/api/public/calls/config", async () => {
+    const defaultCallId = randomBytes(16).toString("hex");
+    // A synthetic UUID lets the shared config endpoint mint an expiring credential
+    // without associating a real caller or exposing any account data.
+    const callId = `${defaultCallId.slice(0, 8)}-${defaultCallId.slice(8, 12)}-4${defaultCallId.slice(13, 16)}-a${defaultCallId.slice(17, 20)}-${defaultCallId.slice(20, 32)}`;
+    const configuration = buildCallIceConfiguration({
+      callId,
+      stunUrls: process.env.WLMS_CALL_STUN_URLS,
+      turnUrls: process.env.WLMS_CALL_TURN_URLS,
+      turnSecret: process.env.WLMS_CALL_TURN_SECRET,
+    });
+    return configuration;
+  });
 
   app.post("/api/public/calls", {
     config: { rateLimit: { max: 3, timeWindow: "1 hour" } },
@@ -207,7 +292,7 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
   app.post("/api/public/calls/:id/request-staff", {
     config: { rateLimit: { max: 3, timeWindow: "15 minutes" } },
   }, async (request, reply) => {
-    if (!checkOrigin(request, reply)) return;
+    if (!checkOrigin(request, reply) || !validCallId(request, reply)) return;
     const token = String(request.body?.caller_token || "");
     const topic = normalizeCallTopic(request.body?.topic);
     const result = await pool.query(
@@ -225,12 +310,12 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
     return { call: publicCall(result.rows[0]) };
   });
 
-  app.get("/api/public/calls/:id", async (request, reply) => {
-    const token = String(request.query?.caller_token || "");
+  app.post("/api/public/calls/:id/status", async (request, reply) => {
+    if (!validCallId(request, reply)) return;
+    const token = String(request.body?.caller_token || "");
     const result = await pool.query(
       `SELECT id, status, topic, language, created_at, expires_at, operator_user_id
-       FROM app_call_sessions
-       WHERE id = $1 AND caller_token_hash = $2 AND expires_at > now()`,
+       FROM app_call_sessions WHERE id = $1 AND caller_token_hash = $2`,
       [request.params.id, tokenHash(token)]
     );
     if (!result.rowCount) return reply.code(404).send({ error: "This WLMS call is no longer available." });
@@ -238,7 +323,7 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
   });
 
   app.post("/api/public/calls/:id/end", async (request, reply) => {
-    if (!checkOrigin(request, reply)) return;
+    if (!checkOrigin(request, reply) || !validCallId(request, reply)) return;
     const token = String(request.body?.caller_token || "");
     const row = await pool.query(
       "SELECT id FROM app_call_sessions WHERE id = $1 AND caller_token_hash = $2",
@@ -261,7 +346,7 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
   });
 
   app.post("/api/admin/calls/:id/accept", { preHandler: requireAuth }, async (request, reply) => {
-    if (!checkOrigin(request, reply)) return;
+    if (!checkOrigin(request, reply) || !validCallId(request, reply)) return;
     if (!OPERATOR_ROLES.has(request.user.role)) return reply.code(403).send({ error: "WLMS call operator access is required." });
     const result = await pool.query(
       `UPDATE app_call_sessions
@@ -279,7 +364,7 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
   });
 
   app.post("/api/admin/calls/:id/end", { preHandler: requireAuth }, async (request, reply) => {
-    if (!checkOrigin(request, reply)) return;
+    if (!checkOrigin(request, reply) || !validCallId(request, reply)) return;
     if (!OPERATOR_ROLES.has(request.user.role)) return reply.code(403).send({ error: "WLMS call operator access is required." });
     const result = await pool.query(
       "SELECT id FROM app_call_sessions WHERE id = $1 AND operator_user_id = $2 AND status = 'connected'",
@@ -294,8 +379,10 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
     websocket: true,
     config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
     preHandler: async (request, reply) => {
-      if (!request.headers.origin) return reply.code(403).send({ error: "WLMS calls require an approved app origin." });
-      if (!checkOrigin(request, reply)) return;
+      if (!validCallId(request, reply)) return;
+      if (!request.headers.origin || !checkOrigin(request, reply)) {
+        if (!reply.sent) reply.code(403).send({ error: "WLMS calls require an approved app origin." });
+      }
     },
   }, (socket, request) => attachSignalSocket(socket, request, "caller", request.params.id));
 
@@ -303,8 +390,11 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
     websocket: true,
     config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
     preHandler: [requireAuth, async (request, reply) => {
-      if (!request.headers.origin) return reply.code(403).send({ error: "WLMS calls require an approved app origin." });
-      if (!checkOrigin(request, reply)) return;
+      if (!validCallId(request, reply)) return;
+      if (!request.headers.origin || !checkOrigin(request, reply)) {
+        if (!reply.sent) reply.code(403).send({ error: "WLMS calls require an approved app origin." });
+        return;
+      }
       if (!OPERATOR_ROLES.has(request.user.role)) return reply.code(403).send({ error: "WLMS call operator access is required." });
     }],
   }, (socket, request) => attachSignalSocket(socket, request, "operator", request.params.id, request.user.id));
