@@ -1,6 +1,7 @@
 import pg from "pg";
 import { readFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { seedAdministrativeMaster } from "./location-data.js";
 
 const { Pool } = pg;
 
@@ -18,7 +19,10 @@ export const pool = new Pool({
 
 export async function migrate() {
   const sql = await readFile(new URL("../schema.sql", import.meta.url), "utf8");
+  const locationSql = await readFile(new URL("../location-schema.sql", import.meta.url), "utf8");
   await pool.query(sql);
+  await pool.query(locationSql);
+  await seedAdministrativeMaster(pool);
   await mkdir(mediaRoot, { recursive: true });
 }
 
