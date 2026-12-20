@@ -387,6 +387,7 @@ export async function createRecord(pool, entity, payload, actorId = null) {
   data.updated_date = now;
   data.updated_at = now;
   const locationId = await linkRecordLocation(pool, entity, data);
+  delete data.location_id;
   const result = await pool.query(
     "INSERT INTO app_records (entity, id, data, location_id, created_by, updated_by) VALUES ($1, $2, $3::jsonb, $4, $5, $5) RETURNING id, data, location_id, created_at, updated_at, created_by",
     [entity, id, JSON.stringify(data), locationId, actorId || null]
@@ -408,6 +409,7 @@ export async function updateRecord(pool, entity, id, patch, actorId = null) {
     delete locationInput.location_id;
   }
   const locationId = await linkRecordLocation(pool, entity, locationInput, existing.location_id);
+  delete data.location_id;
   const result = await pool.query(
     "UPDATE app_records SET data = $3::jsonb, location_id = $4, updated_at = now(), updated_by = $5 WHERE entity = $1 AND id = $2 RETURNING id, data, location_id, created_at, updated_at, created_by",
     [entity, id, JSON.stringify(data), locationId, actorId || null]
