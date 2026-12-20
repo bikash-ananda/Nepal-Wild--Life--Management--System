@@ -1,0 +1,170 @@
+import { addAudit } from "./db.js";
+import { geometryBounds, isPointInBounds, pointInGeometry } from "./location-data.js";
+
+const adminRoles = new Set(["admin", "researcher"]);
+
+function fail(statusCode, message) {
+  return Object.assign(new Error(message), { statusCode });
+}
+
+function validCoordinates(latitudeValue, longitudeValue) {
+  const latitude = Number(latitudeValue);
+  const longitude = Number(longitudeValue);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    throw fail(400, "Valid latitude and longitude are required.");
+  }
+  return { latitude, longitude };
+}
+
+async function findWard(pool, longitude, latitude) {
+  const candidates = await pool.query(
+    `SELECT w.code,w.local_level_code,w.ward_number,w.geometry_geojson,w.bbox,
+            l.province_code,l.district_code,p.name_en AS province_en,p.name_ne AS province_ne,
+            d.name_en AS district_en,d.name_ne AS district_ne,
+            l.name_en AS local_level_en,l.name_ne AS local_level_ne
+       FROM wlms_wards w
+       JOIN wlms_local_levels l ON l.code=w.local_level_code
+       JOIN wlms_provinces p ON p.code=l.province_code
+       JOIN wlms_districts d ON d.code=l.district_code
+      WHERE w.geometry_geojson IS NOT NULL
+        AND $1 BETWEEN (w.bbox)[1] AND (w.bbox)[3]
+        AND $2 BETWEEN (w.bbox)[2] AND (w.bbox)[4]`,
+    [longitude, latitude]
+  );
+  const matches = candidates.rows.filter((row) => pointInGeometry(longitude, latitude, row.geometry_geojson));
+  if (matches.length !== 1) {
+    return {
+      status: matches.length > 1 ? "ambiguous" : candidates.rowCount ? "outside_boundary" : "boundary_missing",
+      match: null,
+    };
+  }
+  const row = matches[0];
+  return {
+    status: "matched",
+    match: {
+      province_code: row.province_code, province: row.province_ne,
+      district_code: row.district_code, district: row.district_ne,
+      municipality_code: row.local_level_code, municipality: row.local_level_ne,
+      ward_code: row.code, ward: String(row.ward_number),
+      names: {
+        province_en: row.province_en, province_ne: row.province_ne,
+        district_en: row.district_en, district_ne: row.district_ne,
+        municipality_en: row.local_level_en, municipality_ne: row.local_level_ne,
+      },
+    },
+  };
+}
+
+export async function resolveLocation(pool, payload, { source = "gps", kind = "field_location", label = "" } = {}) {
+  const coords = validCoordinates(payload.latitude, payload.longitude);
+  const accuracy = payload.accuracy_m == null ? null : Number(payload.accuracy_m);
+  if (accuracy !== null && (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 100000)) {
+    throw fail(400, "Location accuracy must be between 0 and 100000 meters.");
+  }
+  const result = await findWard(pool, coords.longitude, coords.latitude);
+  const match = result.match;
+  const inserted = await pool.query(
+    `INSERT INTO wlms_locations
+      (location_kind,label,latitude,longitude,accuracy_m,source,province_code,district_code,local_level_code,ward_code,ward_match_status,boundary_source)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
+       CASE WHEN $10::text IS NULL THEN '' ELSE COALESCE((SELECT boundary_source FROM wlms_wards WHERE code=$10),'') END)
+     RETURNING id`,
+    [kind, String(label || "").slice(0, 250), coords.latitude, coords.longitude, accuracy, source,
+      match?.province_code || null, match?.district_code || null, match?.municipality_code || null,
+      match?.ward_code || null, match ? "matched" : result.status]
+  );
+  return { location_id: inserted.rows[0].id, ...coords, accuracy_m: accuracy, ward_match_status: result.status, ...match };
+}
+
+export function registerLocationRoutes(app, pool, requireAuth, checkOrigin) {
+  app.get("/api/locations/provinces", async () => {
+    const result = await pool.query("SELECT code,name_en,name_ne FROM wlms_provinces ORDER BY code");
+    return { provinces: result.rows };
+  });
+  app.get("/api/locations/districts", async (request) => {
+    const province = String(request.query?.province_code || "");
+    const result = await pool.query(
+      "SELECT code,province_code,name_en,name_ne FROM wlms_districts WHERE ($1='' OR province_code=$1) ORDER BY code",
+      [province]
+    );
+    return { districts: result.rows };
+  });
+  app.get("/api/locations/local-levels", async (request) => {
+    const district = String(request.query?.district_code || "");
+    const result = await pool.query(
+      "SELECT code,province_code,district_code,name_en,name_ne,type_en,type_ne,ward_count FROM wlms_local_levels WHERE ($1='' OR district_code=$1) ORDER BY code",
+      [district]
+    );
+    return { local_levels: result.rows };
+  });
+  app.get("/api/locations/wards", async (request) => {
+    const localLevel = String(request.query?.municipality_code || "");
+    if (!/^\d{5}$/.test(localLevel)) throw fail(400, "A five-digit municipality_code is required.");
+    const result = await pool.query(
+      "SELECT code,local_level_code,ward_number,geometry_geojson IS NOT NULL AS has_boundary FROM wlms_wards WHERE local_level_code=$1 ORDER BY ward_number",
+      [localLevel]
+    );
+    return { wards: result.rows };
+  });
+  app.post("/api/locations/resolve", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request) => {
+    const body = request.body || {};
+    const coords = validCoordinates(body.latitude, body.longitude);
+    const result = await findWard(pool, coords.longitude, coords.latitude);
+    return { ...coords, ward_match_status: result.status, match: result.match };
+  });
+  app.get("/api/locations/:id", { preHandler: requireAuth }, async (request, reply) => {
+    const result = await pool.query("SELECT * FROM wlms_locations WHERE id=$1", [request.params.id]);
+    return result.rowCount ? result.rows[0] : reply.code(404).send({ error: "Location not found." });
+  });
+  app.post("/api/admin/locations/wards/geometry-batch", { preHandler: requireAuth }, async (request, reply) => {
+    if (!adminRoles.has(request.user?.role)) return reply.code(403).send({ error: "Administrator or researcher access is required." });
+    if (!checkOrigin(request, reply)) return;
+    const body = request.body || {};
+    const features = body.features;
+    const source = String(body.source || "").trim().slice(0, 250);
+    const version = String(body.version || "").trim().slice(0, 100);
+    if (!source || !version || !Array.isArray(features) || !features.length || features.length > 250) {
+      return reply.code(400).send({ error: "Provide source, version and 1–250 GeoJSON ward features per batch." });
+    }
+    const prepared = features.map((feature) => {
+      const code = String(feature?.properties?.ward_code || feature?.properties?.WARD_CODE || "").trim();
+      const geometry = feature?.geometry;
+      const bbox = geometryBounds(geometry);
+      if (!/^\d{7}$/.test(code) || !bbox || !["Polygon", "MultiPolygon"].includes(geometry?.type)) {
+        throw fail(400, "Each feature needs a valid seven-digit ward_code and Polygon or MultiPolygon geometry.");
+      }
+      return { code, geometry, bbox };
+    });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      for (const item of prepared) {
+        const updated = await client.query(
+          `UPDATE wlms_wards SET geometry_geojson=$2::jsonb,bbox=$3::double precision[],
+             boundary_source=$4,boundary_version=$5,boundary_updated_at=now()
+           WHERE code=$1`,
+          [item.code, JSON.stringify(item.geometry), item.bbox, source, version]
+        );
+        if (!updated.rowCount) throw fail(400, `Ward code ${item.code} does not exist in the canonical master dataset.`);
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+    await addAudit(request.user.id, "location.ward_geometry.import_batch", "WardBoundary", null, {
+      source, version, imported_features: prepared.length,
+    });
+    return { imported: prepared.length, source, version };
+  });
+  app.get("/api/admin/locations/geometry-status", { preHandler: requireAuth }, async (request, reply) => {
+    if (!adminRoles.has(request.user?.role)) return reply.code(403).send({ error: "Administrator or researcher access is required." });
+    const result = await pool.query(
+      "SELECT count(*)::int AS total_wards,count(*) FILTER (WHERE geometry_geojson IS NOT NULL)::int AS wards_with_geometry,count(DISTINCT boundary_source) FILTER (WHERE geometry_geojson IS NOT NULL)::int AS sources FROM wlms_wards"
+    );
+    return result.rows[0];
+  });
+}
