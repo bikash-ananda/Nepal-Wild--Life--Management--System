@@ -222,6 +222,9 @@ export function canWrite(user, entity) {
   if (entity === "VerificationSample") return ["admin", "researcher", "reviewer"].includes(user.role);
   if (["admin", "researcher"].includes(user.role)) return true;
   if (user.role === "technician" && technicianInventoryEntities.has(entity)) return true;
+  // Standard users may submit their own wildlife and human-wildlife conflict reports.
+  // They cannot write audit, dataset, response-action or device-configuration records.
+  if (user.role === "user") return ["HwcCase", "Incident", "WildlifeObservation"].includes(entity);
   return fieldWriteEntities.has(entity) && ["reviewer", "field_officer", "field_worker", "community_reporter"].includes(user.role);
 }
 
