@@ -211,7 +211,7 @@ export async function linkRecordLocation(pool, entity, payload, currentLocationI
       latitude, longitude,
       payload.location_accuracy_m == null || payload.location_accuracy_m === "" ? null : Number(payload.location_accuracy_m),
       String(payload.location_source || (hasCoordinates ? "gps" : "manual")), provinceCode, districtCode,
-      municipalityCode, wardCode, status]
+      municipalityCode, wardCode, status, matched?.boundary_source || '', matched?.boundary_version || '']
   );
   return inserted.rows[0].id;
 }
