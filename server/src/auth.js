@@ -148,7 +148,7 @@ export function registerAuthRoutes(app, pool) {
 
   app.post("/api/auth/register", { config: { rateLimit: { max: 5, timeWindow: "1 hour" } } }, async (request, reply) => {
     if (!checkOrigin(request, reply)) return;
-    if (process.env.ALLOW_SELF_REGISTRATION !== "true") {
+    if (process.env.ALLOW_SELF_REGISTRATION === "false") {
       return reply.code(403).send({ error: "Registration is closed. Ask an administrator to create your account." });
     }
     const user = await createUser(pool, request.body || {}, null, "pending");
