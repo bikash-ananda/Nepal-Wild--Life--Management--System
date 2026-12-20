@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Cpu, Plus, Search, Loader2, ShieldAlert } from "lucide-react";
 import { api } from "@/api/apiClient";
+import { useAuth } from "@/lib/AuthContext";
 import { useNavigate } from "react-router-dom";
 import PageHeader from "@/components/PageHeader";
 import EmptyState from "@/components/EmptyState";
@@ -32,6 +33,8 @@ export default function DeviceManager() {
   const [showRename, setShowRename] = useState(null);
   const [renameValue, setRenameValue] = useState("");
   const { toast } = useToast();
+  const { user } = useAuth();
+  const canManage = user?.role === "super_admin";
   const navigate = useNavigate();
 
   const load = async () => {
@@ -116,7 +119,7 @@ export default function DeviceManager() {
   return (
     <div>
       <PageHeader title="Device Inventory" description="Keep a site-scoped register of field equipment. Network discovery and hardware commands are not connected." icon={Cpu}
-        actions={<Button onClick={() => { setEditing(null); setShowForm(true); }} className="bg-emerald-600 hover:bg-emerald-700"><Plus className="w-4 h-4 mr-1" /> Add inventory</Button>} />
+        actions={canManage && <Button onClick={() => { setEditing(null); setShowForm(true); }} className="bg-emerald-600 hover:bg-emerald-700"><Plus className="w-4 h-4 mr-1" /> Add inventory</Button>} />
 
       <div className="mb-4 flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"><ShieldAlert className="h-4 w-4 shrink-0" /><p>Inventory-only mode: no credentials, IP configuration, voltage values, automated deterrents, or remote hardware controls are stored or sent.</p></div>
 
@@ -135,22 +138,22 @@ export default function DeviceManager() {
       {loading ? (
         <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 text-emerald-500 animate-spin" /></div>
       ) : filtered.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200"><EmptyState icon={Cpu} title="No devices found" description="Add an inventory record for field equipment. Network setup is deferred." action={<Button onClick={() => setShowForm(true)} className="bg-emerald-600 hover:bg-emerald-700"><Plus className="w-4 h-4 mr-1" /> Add inventory</Button>} /></div>
+        <div className="bg-white rounded-2xl border border-slate-200"><EmptyState icon={Cpu} title="No devices found" description="Add an inventory record for field equipment. Network setup is deferred." action={canManage && <Button onClick={() => setShowForm(true)} className="bg-emerald-600 hover:bg-emerald-700"><Plus className="w-4 h-4 mr-1" /> Add inventory</Button>} /></div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map(d => (
             <div key={d.id} className="relative">
-              <DeviceCard device={d} onAction={handleAction} onEdit={(d) => { setEditing(d); setShowForm(true); }} />
+              <DeviceCard device={d} onAction={handleAction} onEdit={(d) => { setEditing(d); setShowForm(true); }} readOnly={!canManage} />
             </div>
           ))}
         </div>
       )}
 
-      <DeviceFormModal open={showForm} onOpenChange={setShowForm}
+      {canManage && <DeviceFormModal open={showForm} onOpenChange={setShowForm}
         onSubmit={editing?.id ? handleUpdate : handleCreate}
-        editing={editing} sites={sites} />
+        editing={editing} sites={sites} />}
 
-      <Dialog open={!!showMove} onOpenChange={(v) => !v && setShowMove(null)}>
+      {canManage && <Dialog open={!!showMove} onOpenChange={(v) => !v && setShowMove(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>Move Device to Project</DialogTitle></DialogHeader>
           <div><Label>Select Project / Site</Label>
@@ -161,15 +164,15 @@ export default function DeviceManager() {
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setShowMove(null)}>Cancel</Button><Button onClick={confirmMove} className="bg-emerald-600 hover:bg-emerald-700">Move Device</Button></DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
-      <Dialog open={!!showRename} onOpenChange={(v) => !v && setShowRename(null)}>
+      {canManage && <Dialog open={!!showRename} onOpenChange={(v) => !v && setShowRename(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>Rename Device</DialogTitle></DialogHeader>
           <div><Label>New Name</Label><Input value={renameValue} onChange={e => setRenameValue(e.target.value)} /></div>
           <DialogFooter><Button variant="outline" onClick={() => setShowRename(null)}>Cancel</Button><Button onClick={confirmRename} className="bg-emerald-600 hover:bg-emerald-700">Save</Button></DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
     </div>
   );
 }
