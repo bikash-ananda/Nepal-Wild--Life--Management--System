@@ -253,6 +253,8 @@ export function registerLocationRoutes(app, pool, requireAuth, checkOrigin) {
     return {
       country_code: "NP",
       master_version: "1.0.0",
+      source_name: "Government of Nepal, Department of Postal Services",
+      source_url: "https://gpo.gov.np/pages/postal-code-1259614658/",
       counts: result.rows[0],
       gps_ward_matching: Number(result.rows[0].wards_with_geometry) > 0,
     };
