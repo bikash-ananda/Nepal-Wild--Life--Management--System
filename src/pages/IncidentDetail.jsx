@@ -7,6 +7,7 @@ import StatusBadge from "@/components/StatusBadge";
 import DemoBadge from "@/components/DemoBadge";
 import CaseTimeline from "@/components/CaseTimeline";
 import PrivateAudio from "@/components/PrivateAudio";
+import PrivateImage from "@/components/PrivateImage";
 
 export default function IncidentDetail() {
   const { id } = useParams();
@@ -54,7 +55,7 @@ export default function IncidentDetail() {
           {incident.photos?.length > 0 && (
             <div className="grid grid-cols-3 gap-2">
               {incident.photos.map((url, i) => (
-                <img key={i} src={url} alt="" className="rounded-lg w-full aspect-video object-cover border border-slate-200" />
+                <PrivateImage key={i} fileUri={url} alt="Incident report evidence" className="rounded-lg w-full aspect-video object-cover border border-slate-200" />
               ))}
             </div>
           )}

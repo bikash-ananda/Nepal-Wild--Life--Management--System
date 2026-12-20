@@ -34,6 +34,20 @@ export default function Cameras() {
 
   useEffect(() => { load(); }, []);
 
+  useEffect(() => {
+    let active = true;
+    const refreshStatuses = () => {
+      api.cameras.status()
+        .then((cameraStatuses) => { if (active) setStatuses(cameraStatuses); })
+        .catch(() => {});
+    };
+    const interval = window.setInterval(refreshStatuses, 10000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
+
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return cameras;

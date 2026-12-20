@@ -5,6 +5,7 @@ import PageHeader from "@/components/PageHeader";
 import EmptyState from "@/components/EmptyState";
 import StatusBadge from "@/components/StatusBadge";
 import DemoBadge from "@/components/DemoBadge";
+import PrivateImage from "@/components/PrivateImage";
 import PhotoUpload from "@/components/PhotoUpload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -108,7 +109,7 @@ export default function Sightings() {
             <div key={i.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden hover:shadow-md transition-shadow">
               <div className="aspect-video bg-slate-100">
                 {i.photos?.[0] ? (
-                  <img src={i.photos[0]} alt="" className="w-full h-full object-cover" />
+                  <PrivateImage fileUri={i.photos[0]} alt="Wildlife sighting evidence" className="w-full h-full object-cover" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center"><Eye className="w-8 h-8 text-slate-300" /></div>
                 )}
