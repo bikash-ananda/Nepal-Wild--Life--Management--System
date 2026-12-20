@@ -19,6 +19,7 @@ import { registerPublicRoutes } from "./public.js";
 import { registerAlertSubscriptionRoutes } from "./alert-subscriptions.js";
 import { registerWhatsAppAgentRoutes } from "./whatsapp-agent.js";
 import { registerResearchRoutes } from "./research.js";
+import { registerCallRoutes } from "./call-sessions.js";
 import { listAgents, routeAgentRequest } from "./agents.js";
 import { createAgentTaskService } from "./agent-orchestration.js";
 import { createObserverPool, createDbaControlPool } from "./dba-observer.js";
@@ -191,6 +192,7 @@ registerPublicRoutes(app, pool, requireAuth, checkOrigin);
 registerAlertSubscriptionRoutes(app, pool, requireAuth, checkOrigin);
 registerWhatsAppAgentRoutes(app, pool, requireAuth, checkOrigin);
 registerResearchRoutes(app, pool);
+registerCallRoutes(app, pool, requireAuth, checkOrigin);
 
 // Phase 1: authenticated, read-only agent registry and deterministic routing preview.
 app.get("/api/agents", { preHandler: requireAuth }, async () => ({ agents: listAgents() }));
