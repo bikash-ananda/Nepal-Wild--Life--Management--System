@@ -80,3 +80,6 @@ BEGIN
 END $$;
 CREATE INDEX IF NOT EXISTS app_records_location_idx ON app_records(location_id);
 CREATE INDEX IF NOT EXISTS app_records_entity_location_idx ON app_records(entity, location_id);
+
+ALTER TABLE alert_subscriptions ADD COLUMN IF NOT EXISTS location_id uuid REFERENCES wlms_locations(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS alert_subscriptions_location_idx ON alert_subscriptions(location_id);
