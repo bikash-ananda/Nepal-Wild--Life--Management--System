@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import { geometryBounds, pointInGeometry } from "./location-data.js";
 
 const square = {
@@ -39,4 +40,12 @@ test("multipolygon matches any component", () => {
 
 test("geometry bounds are calculated in GeoJSON longitude/latitude order", () => {
   assert.deepEqual(geometryBounds(square), [83, 28, 84, 29]);
+});
+
+test("server runtime master dataset stays identical to the frontend selector dataset", async () => {
+  const [serverRaw, frontendRaw] = await Promise.all([
+    readFile(new URL("../data/nepalAdministrativeLocations.master.json", import.meta.url), "utf8"),
+    readFile(new URL("../../src/data/nepalAdministrativeLocations.master.json", import.meta.url), "utf8"),
+  ]);
+  assert.deepEqual(JSON.parse(serverRaw), JSON.parse(frontendRaw));
 });
