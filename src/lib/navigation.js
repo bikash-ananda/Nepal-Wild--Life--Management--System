@@ -8,7 +8,7 @@ import {
 
 const ADMIN = ["super_admin"];
 const RESEARCH = ["super_admin", "researcher"];
-const DEVICE = ["super_admin", "researcher", "user"];
+const DEVICE = ["super_admin", "researcher", "farmer", "user"];
 
 export const navGroups = [
   {
@@ -91,6 +91,7 @@ export const navGroups = [
 export const roleLabels = {
   super_admin: "Super Admin",
   researcher: "Researcher",
+  farmer: "Farmer",
   user: "User",
 };
 

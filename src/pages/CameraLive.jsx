@@ -23,7 +23,7 @@ const ptzDirections = [
 export default function CameraLive() {
   const { id } = useParams();
   const { user } = useAuth();
-  const canControl = ["super_admin", "user"].includes(user?.role);
+  const canControl = ["super_admin", "farmer", "user"].includes(user?.role);
   const canConfigure = user?.role === "super_admin";
   const [camera, setCamera] = useState(null);
   const [connection, setConnection] = useState(null);

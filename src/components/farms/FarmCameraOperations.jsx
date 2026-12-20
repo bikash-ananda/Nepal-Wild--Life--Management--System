@@ -31,7 +31,7 @@ function eventSource(event) {
  */
 export default function FarmCameraOperations({ camera, status }) {
   const { user } = useAuth();
-  const canOperate = ["super_admin", "user"].includes(user?.role);
+  const canOperate = ["super_admin", "user", "farmer"].includes(user?.role);
   const [connection, setConnection] = useState(null);
   const [session, setSession] = useState(null);
   const [events, setEvents] = useState([]);

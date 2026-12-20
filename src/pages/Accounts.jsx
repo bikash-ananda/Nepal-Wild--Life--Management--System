@@ -15,10 +15,11 @@ import { useToast } from "@/components/ui/use-toast";
 const roles = [
   { value: "super_admin", label: "Super Admin" },
   { value: "researcher", label: "Researcher" },
+  { value: "farmer", label: "Farmer" },
   { value: "user", label: "User (Farmer / Citizen / Other)" },
 ];
 
-const emptyAccount = { full_name: "", email: "", password: "", confirm_password: "", role: "user", site_ids: [] };
+const emptyAccount = { full_name: "", email: "", password: "", confirm_password: "", role: "farmer", site_ids: [] };
 
 export default function Accounts() {
   const { user } = useAuth();
@@ -147,6 +148,7 @@ export default function Accounts() {
                 <span className={`rounded-full px-2 py-1 text-[11px] font-medium ${account.status === "active" ? "bg-emerald-50 text-emerald-700" : account.status === "pending" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500"}`}>{account.status}</span>
               </div>
               <div className="mt-3 flex items-center gap-2 text-xs text-slate-600"><ShieldCheck className="h-3.5 w-3.5 text-slate-400" />{roles.find((role) => role.value === account.role)?.label || account.role}</div>
+              <div className="mt-2 text-xs text-slate-500">Email verification: {account.email_verified_at ? `verified ${new Date(account.email_verified_at).toLocaleDateString()}` : "not verified"}</div>
               <div className="mt-2 text-xs text-slate-500">Sites: {siteNames(account.site_ids).join(", ") || "None assigned"}</div>
               <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
                 <span className="text-[11px] text-slate-400">Last sign-in: {account.last_login_at ? new Date(account.last_login_at).toLocaleString() : "Never"}</span>
@@ -162,7 +164,7 @@ export default function Accounts() {
 
       <Dialog open={creating} onOpenChange={setCreating}>
         <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
-          <DialogHeader><DialogTitle>Create field account</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Create account</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div><Label htmlFor="account-name">Full name</Label><Input id="account-name" value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} /></div>
             <div><Label htmlFor="account-email">Email address</Label><Input id="account-email" type="email" required autoComplete="email" inputMode="email" autoCapitalize="none" autoCorrect="off" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="name@example.com" /><p className="mt-1 text-xs text-slate-500">Use an address the account holder can access.</p></div>
