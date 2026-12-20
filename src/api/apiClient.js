@@ -219,6 +219,23 @@ export const api = {
     publicList: (limit = 100) => request(`/api/public/research?limit=${encodeURIComponent(limit)}`),
   },
 
+  locations: {
+    provinces: () => request("/api/locations/provinces"),
+    districts: (provinceCode = "") => request(`/api/locations/districts?province_code=${encodeURIComponent(provinceCode)}`),
+    localLevels: (districtCode = "") => request(`/api/locations/local-levels?district_code=${encodeURIComponent(districtCode)}`),
+    wards: (municipalityCode) => request(`/api/locations/wards?municipality_code=${encodeURIComponent(municipalityCode)}`),
+    resolve: (coordinates) => request("/api/locations/resolve", {
+      method: "POST",
+      body: JSON.stringify(coordinates),
+    }),
+    get: (id) => request(`/api/locations/${encodeURIComponent(id)}`),
+    geometryStatus: () => request("/api/admin/locations/geometry-status"),
+    importGeometryBatch: (payload) => request("/api/admin/locations/wards/geometry-batch", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  },
+
   alertSubscriptions: {
     create: (payload) => request("/api/public/alert-subscriptions", {
       method: "POST",
