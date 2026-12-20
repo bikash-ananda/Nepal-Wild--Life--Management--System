@@ -72,7 +72,7 @@ export async function resolveLocation(pool, payload, { source = "gps", kind = "f
      RETURNING id`,
     [kind, String(label || "").slice(0, 250), coords.latitude, coords.longitude, accuracy, source,
       match?.province_code || null, match?.district_code || null, match?.municipality_code || null,
-      match?.ward_code || null, match ? "matched" : result.status]
+      match?.ward_code || null, match ? "matched" : result.status, match?.boundary_source || "", match?.boundary_version || ""]
   );
   return { location_id: inserted.rows[0].id, ...coords, accuracy_m: accuracy, ward_match_status: result.status, ...match };
 }
