@@ -205,10 +205,10 @@ export default function Incidents() {
               <Label>{t("common.longitude")}</Label>
               <Input value={form.longitude} onChange={(e) => setForm({ ...form, longitude: e.target.value })} placeholder="83.9856" />
               <CurrentLocationButton onCapture={async ({ latitude, longitude, accuracy }) => {
-                setForm((current) => ({ ...current, latitude: String(latitude), longitude: String(longitude), location_accuracy_m: accuracy }));
+                setForm((current) => ({ ...current, latitude: String(latitude), longitude: String(longitude), location_accuracy_m: accuracy, location_source: "gps" }));
                 try {
                   const suggestion = await api.public.reverseGeocode({ latitude, longitude });
-                  if (suggestion?.configured) setForm((current) => ({ ...current, ...matchAdministrativeLocation(suggestion) }));
+                  if (suggestion?.configured) setForm((current) => ({ ...current, ...matchAdministrativeLocation(suggestion), location_name: suggestion.display_name || current.location_name }));
                 } catch { /* GPS coordinates remain available; the user can choose the area manually. */ }
               }} />
             </div>
