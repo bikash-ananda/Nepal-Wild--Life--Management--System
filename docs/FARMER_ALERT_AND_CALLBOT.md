@@ -1,4 +1,4 @@
-## Current project decisions (2026-12-19)
+## Current project decisions (2026-12-20)
 
 - **No paid work:** Do not onboard a paid provider, add a payment method, send a billable message, or start a billable call.
 - **Recipient location:** Use the farmer's existing, officially registered permanent address. Do not request current-phone GPS or ask the farmer to enter a duplicate farm point.
