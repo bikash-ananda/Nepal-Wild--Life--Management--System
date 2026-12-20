@@ -4,7 +4,7 @@ import { api } from "@/api/apiClient";
 import { useAuth } from "@/lib/AuthContext";
 import FarmCameraOperations from "@/components/farms/FarmCameraOperations";
 import {
-  Activity, AlertTriangle, ArrowRight, Bell, Camera, CheckCircle2,
+  Activity, AlertTriangle, ArrowRight, Bell, CheckCircle2,
   Clock3, Cpu, MapPin, Radio, RefreshCw, ShieldAlert, Target, Video,
   Wifi, WifiOff,
 } from "lucide-react";
