@@ -349,6 +349,29 @@ export function registerLocationRoutes(app, pool, requireAuth, checkOrigin) {
     );
     return { imported: prepared.length, source, version };
   });
+  app.get("/api/admin/locations/validation", { preHandler: requireAuth }, async (request, reply) => {
+    if (!adminRoles.has(request.user?.role)) return reply.code(403).send({ error: "Administrator or researcher access is required." });
+    const [master, records, farms, hierarchy] = await Promise.all([
+      pool.query(`SELECT
+        (SELECT count(*)::int FROM wlms_provinces) AS provinces,
+        (SELECT count(*)::int FROM wlms_districts) AS districts,
+        (SELECT count(*)::int FROM wlms_local_levels) AS local_levels,
+        (SELECT count(*)::int FROM wlms_wards) AS wards,
+        (SELECT count(*)::int FROM wlms_wards WHERE geometry_geojson IS NOT NULL) AS wards_with_geometry`),
+      pool.query(`SELECT count(*)::int AS total,
+        count(*) FILTER (WHERE location_id IS NOT NULL)::int AS linked,
+        count(*) FILTER (WHERE location_id IS NULL AND NULLIF(data->>'latitude','') IS NOT NULL
+          AND NULLIF(data->>'longitude','') IS NOT NULL)::int AS gps_records_missing_location
+        FROM app_records`),
+      pool.query(`SELECT count(*)::int AS total,
+        count(*) FILTER (WHERE location_id IS NOT NULL)::int AS linked
+        FROM alert_subscriptions`),
+      pool.query(`SELECT count(*)::int AS invalid_local_hierarchies
+        FROM wlms_local_levels l JOIN wlms_districts d ON d.code=l.district_code
+        WHERE l.province_code<>d.province_code OR left(l.code,1)<>l.province_code OR left(l.code,3)<>l.district_code`),
+    ]);
+    return { master: master.rows[0], records: records.rows[0], farms: farms.rows[0], hierarchy: hierarchy.rows[0] };
+  });
   app.get("/api/admin/locations/geometry-status", { preHandler: requireAuth }, async (request, reply) => {
     if (!adminRoles.has(request.user?.role)) return reply.code(403).send({ error: "Administrator or researcher access is required." });
     const result = await pool.query(
