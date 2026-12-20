@@ -1,5 +1,8 @@
 # WLMS (Wildlife Management System): location-aware alerts and WhatsApp AI voice agent
 
+> **Current operating decision (2026-12-20):** This document contains earlier provider and paid-calling proposals. They are planning notes only and must not be used to onboard a provider, add a payment method, send a paid message, or place a paid call. The current user constraint is no paid work. The public GPS-based alert form and point matcher are paused because the authoritative permanent-address record and its link to farmer accounts are not exposed in the current main-branch alert code. Automated WhatsApp voice calls remain disabled: Meta's Calling API charges for business-initiated calls, and its Business App coexistence mode does not support Calling API voice calls. See the current policy in [Farmer alerts and call bot](./FARMER_ALERT_AND_CALLBOT.md). No live Meta setup or call was performed.
+
+
 **Status:** Architecture preparation only. No messaging or calling provider is connected and no alerts are sent by this document.
 
 ## 1. Product goal
