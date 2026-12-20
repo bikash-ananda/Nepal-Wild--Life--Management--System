@@ -43,7 +43,7 @@ export default function WhatsAppAgent() {
   const [activity, setActivity] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const isAdmin = user?.role === "admin";
+  const isAdmin = user?.role === "super_admin";
 
   const load = async () => {
     setLoading(true);
