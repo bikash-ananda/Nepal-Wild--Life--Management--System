@@ -47,6 +47,22 @@ export function registerAlertSubscriptionRoutes(app, pool, requireAuth, checkOri
     const district = String(body.district || "").trim().slice(0, 100);
     const municipality = String(body.municipality || "").trim().slice(0, 120);
     const ward = String(body.ward || "").trim().slice(0, 20);
+    const provinceCode = String(body.province_code || "").trim();
+    const districtCode = String(body.district_code || "").trim();
+    const municipalityCode = String(body.municipality_code || "").trim();
+    const wardCode = String(body.ward_code || "").trim();
+    const locationCodes = [provinceCode, districtCode, municipalityCode, wardCode];
+    if (locationCodes.some(Boolean)) {
+      const validShape = (!provinceCode || /^[1-7]$/.test(provinceCode))
+        && (!districtCode || /^\d{3}$/.test(districtCode))
+        && (!municipalityCode || /^\d{5}$/.test(municipalityCode))
+        && (!wardCode || /^\d{7}$/.test(wardCode))
+        && (!districtCode || !provinceCode || districtCode.startsWith(provinceCode))
+        && (!municipalityCode || !districtCode || municipalityCode.startsWith(districtCode))
+        && (!wardCode || !municipalityCode || wardCode.startsWith(municipalityCode))
+        && (!wardCode || !ward || wardCode.slice(-2) === String(Number(ward)).padStart(2, "0"));
+      if (!validShape) return reply.code(400).send({ error: "Administrative location codes do not match the selected hierarchy." });
+    }
     if (!phone && !email) return reply.code(400).send({ error: "Provide a phone number or email address." });
     if (phone && !/^\+?[0-9]{7,18}$/.test(phone)) return reply.code(400).send({ error: "Enter a valid phone number." });
     if (email && !validEmail(email)) return reply.code(400).send({ error: "Enter a valid email address." });
@@ -73,13 +89,15 @@ export function registerAlertSubscriptionRoutes(app, pool, requireAuth, checkOri
     const locationSource = body.location_source === "gps" ? "gps" : "manual";
     const result = await pool.query(
       `INSERT INTO alert_subscriptions
-        (name, phone, email, province, district, municipality, ward, farm_latitude, farm_longitude,
-         location_accuracy_m, location_source, location_consent_at, channel_consents, risk_preferences,
-         preferred_language, consent_text_version, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now(),$12::jsonb,$13::text[],$14,$15,'pending_verification')
+        (name, phone, email, province, district, municipality, ward,
+         province_code, district_code, municipality_code, ward_code,
+         farm_latitude, farm_longitude, location_accuracy_m, location_source, location_consent_at,
+         channel_consents, risk_preferences, preferred_language, consent_text_version, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now(),$16::jsonb,$17::text[],$18,$19,'pending_verification')
        RETURNING id, status, created_at`,
       [
         name, phone || null, email || null, province, district, municipality, ward,
+        provinceCode, districtCode, municipalityCode, wardCode,
         latitude, longitude, accuracy, locationSource,
         JSON.stringify(Object.fromEntries(channels.map((channel) => [channel, { consented: true, consented_at: new Date().toISOString() }]))),
         risks, language, consentVersion,
@@ -132,6 +150,7 @@ export function registerAlertSubscriptionRoutes(app, pool, requireAuth, checkOri
     const limit = Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, requestedLimit)) : 50;
     const result = await pool.query(
       `SELECT id, name, phone, email, province, district, municipality, ward,
+              province_code, district_code, municipality_code, ward_code,
               farm_latitude, farm_longitude, location_accuracy_m, location_source,
               channel_consents, risk_preferences, preferred_language, status,
               created_at, updated_at
