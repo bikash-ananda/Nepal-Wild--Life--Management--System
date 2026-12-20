@@ -161,7 +161,12 @@ export default function PublicWLMSCall() {
     setError("");
     try {
       const started = await api.calls.start(language === "np" ? "ne" : "en");
-      const config = await api.calls.config(started.call.id);
+      let config = null;
+      try {
+        config = await api.calls.config(started.call.id);
+      } catch {
+        // Keep the guided safety flow available even if voice relay configuration is unavailable.
+      }
       setRelayConfigured(Boolean(config?.relay_configured));
       setSession({ ...started.call, callerToken: started.caller_token });
       setCallState("assistant");
