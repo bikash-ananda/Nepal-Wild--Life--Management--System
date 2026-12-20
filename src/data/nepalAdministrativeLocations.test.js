@@ -9,6 +9,16 @@ test("Nepal administrative master contains all official hierarchy counts", () =>
   assert.equal(master.districts.length, 77);
   assert.equal(master.localLevels.length, 753);
   assert.equal(master.localLevels.reduce((sum, item) => sum + item.wards.length, 0), 6743);
+  const types = master.localLevels.reduce((counts, item) => {
+    counts[item.typeEn] = (counts[item.typeEn] || 0) + 1;
+    return counts;
+  }, {});
+  assert.deepEqual(types, {
+    "Metropolitan City": 6,
+    "Sub-Metropolitan City": 11,
+    Municipality: 276,
+    "Rural Municipality": 460,
+  });
 });
 
 test("administrative and ward codes are unique and linked", () => {
