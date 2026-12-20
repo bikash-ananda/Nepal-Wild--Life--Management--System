@@ -18,37 +18,40 @@ export async function seedAdministrativeMaster(pool) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    for (const item of raw.provinces) {
-      await client.query(
-        `INSERT INTO wlms_provinces(code,name_en,name_ne) VALUES($1,$2,$3)
-         ON CONFLICT(code) DO UPDATE SET name_en=EXCLUDED.name_en,name_ne=EXCLUDED.name_ne,updated_at=now()`,
-        [item.code, item.nameEn || "", item.nameNe]
-      );
-    }
-    for (const item of raw.districts) {
-      await client.query(
-        `INSERT INTO wlms_districts(code,province_code,name_en,name_ne) VALUES($1,$2,$3,$4)
-         ON CONFLICT(code) DO UPDATE SET province_code=EXCLUDED.province_code,name_en=EXCLUDED.name_en,name_ne=EXCLUDED.name_ne,updated_at=now()`,
-        [item.code, item.provinceCode, item.nameEn || "", item.nameNe]
-      );
-    }
-    for (const item of raw.localLevels) {
-      await client.query(
-        `INSERT INTO wlms_local_levels(code,province_code,district_code,name_en,name_ne,type_en,type_ne,ward_count)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8)
-         ON CONFLICT(code) DO UPDATE SET province_code=EXCLUDED.province_code,district_code=EXCLUDED.district_code,
-          name_en=EXCLUDED.name_en,name_ne=EXCLUDED.name_ne,type_en=EXCLUDED.type_en,type_ne=EXCLUDED.type_ne,
-          ward_count=EXCLUDED.ward_count,updated_at=now()`,
-        [item.code, item.provinceCode, item.districtCode, item.nameEn || "", item.nameNe, item.typeEn || "", item.typeNe || "", item.wardCount]
-      );
-      for (const ward of item.wards || []) {
-        await client.query(
-          `INSERT INTO wlms_wards(code,local_level_code,ward_number) VALUES($1,$2,$3)
-           ON CONFLICT(code) DO UPDATE SET local_level_code=EXCLUDED.local_level_code,ward_number=EXCLUDED.ward_number`,
-          [ward.code, item.code, ward.number]
-        );
-      }
-    }
+    await client.query(
+      `INSERT INTO wlms_provinces(code,name_en,name_ne)
+       SELECT code,name_en,name_ne FROM jsonb_to_recordset($1::jsonb) AS x(code text,name_en text,name_ne text)
+       ON CONFLICT(code) DO UPDATE SET name_en=EXCLUDED.name_en,name_ne=EXCLUDED.name_ne,updated_at=now()`,
+      [JSON.stringify(raw.provinces.map((item) => ({ code:item.code,name_en:item.nameEn||"",name_ne:item.nameNe })))]
+    );
+    await client.query(
+      `INSERT INTO wlms_districts(code,province_code,name_en,name_ne)
+       SELECT code,province_code,name_en,name_ne FROM jsonb_to_recordset($1::jsonb) AS x(code text,province_code text,name_en text,name_ne text)
+       ON CONFLICT(code) DO UPDATE SET province_code=EXCLUDED.province_code,name_en=EXCLUDED.name_en,name_ne=EXCLUDED.name_ne,updated_at=now()`,
+      [JSON.stringify(raw.districts.map((item) => ({ code:item.code,province_code:item.provinceCode,name_en:item.nameEn||"",name_ne:item.nameNe })))]
+    );
+    await client.query(
+      `INSERT INTO wlms_local_levels(code,province_code,district_code,name_en,name_ne,type_en,type_ne,ward_count)
+       SELECT code,province_code,district_code,name_en,name_ne,type_en,type_ne,ward_count
+       FROM jsonb_to_recordset($1::jsonb) AS x(code text,province_code text,district_code text,name_en text,name_ne text,type_en text,type_ne text,ward_count integer)
+       ON CONFLICT(code) DO UPDATE SET province_code=EXCLUDED.province_code,district_code=EXCLUDED.district_code,
+        name_en=EXCLUDED.name_en,name_ne=EXCLUDED.name_ne,type_en=EXCLUDED.type_en,type_ne=EXCLUDED.type_ne,
+        ward_count=EXCLUDED.ward_count,updated_at=now()`,
+      [JSON.stringify(raw.localLevels.map((item) => ({
+        code:item.code,province_code:item.provinceCode,district_code:item.districtCode,
+        name_en:item.nameEn||"",name_ne:item.nameNe,type_en:item.typeEn||"",type_ne:item.typeNe||"",ward_count:item.wardCount,
+      })))]
+    );
+    const wards = raw.localLevels.flatMap((local) => local.wards.map((ward) => ({
+      code:ward.code,local_level_code:local.code,ward_number:ward.number,
+    })));
+    await client.query(
+      `INSERT INTO wlms_wards(code,local_level_code,ward_number)
+       SELECT code,local_level_code,ward_number
+       FROM jsonb_to_recordset($1::jsonb) AS x(code text,local_level_code text,ward_number smallint)
+       ON CONFLICT(code) DO UPDATE SET local_level_code=EXCLUDED.local_level_code,ward_number=EXCLUDED.ward_number`,
+      [JSON.stringify(wards)]
+    );
     await client.query("COMMIT");
     return counts;
   } catch (error) {
@@ -57,7 +60,6 @@ export async function seedAdministrativeMaster(pool) {
   } finally {
     client.release();
   }
-}
 
 function pointOnSegment(point, a, b, epsilon = 1e-10) {
   const cross = (point[1] - a[1]) * (b[0] - a[0]) - (point[0] - a[0]) * (b[1] - a[1]);
@@ -103,12 +105,10 @@ export function geometryBounds(geometry) {
   };
   visit(geometry?.coordinates);
   if (!points.length) return null;
-  return [
-    Math.min(...points.map((point) => point[0])),
-    Math.min(...points.map((point) => point[1])),
-    Math.max(...points.map((point) => point[0])),
-    Math.max(...points.map((point) => point[1])),
-  ];
+  return points.reduce((bounds, point) => [
+    Math.min(bounds[0], point[0]), Math.min(bounds[1], point[1]),
+    Math.max(bounds[2], point[0]), Math.max(bounds[3], point[1]),
+  ], [Infinity, Infinity, -Infinity, -Infinity]);
 }
 
 export function isPointInBounds(longitude, latitude, bbox) {
