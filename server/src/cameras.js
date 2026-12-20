@@ -7,7 +7,7 @@ import { deleteCameraSnapshot, saveCameraSnapshot } from "./media.js";
 import { audioEvidenceEnabled, cameraAudioAvailable } from "./audio-policy.js";
 import { deterrenceAllowed, normalizeTunnelProfile, p2pEnabled, p2pTarget, parsePortRange, privateControlRoute } from "./p2p-tunnel.js";
 
-const managerRoles = new Set(["admin", "technician"]);
+const managerRoles = new Set(["admin"]);
 const farmOperatorRoles = new Set(["admin", "user"]);
 const viewerRoles = new Set(["admin", "researcher", "reviewer", "technician", "user"]);
 const mediaApiBase = () => process.env.MEDIAMTX_API_URL || "http://mediamtx:9997";
@@ -17,7 +17,7 @@ function httpError(statusCode, message) {
 }
 
 function requireManager(user) {
-  if (!managerRoles.has(user.role)) throw httpError(403, "Administrator or technician access is required.");
+  if (!managerRoles.has(user.role)) throw httpError(403, "Super Admin access is required for camera configuration.");
 }
 
 function requireFarmOperator(user) {
