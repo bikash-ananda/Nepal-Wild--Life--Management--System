@@ -102,23 +102,39 @@ export async function linkRecordLocation(pool, entity, payload, currentLocationI
     if (!existing.rowCount) throw fail(400, "The selected location_id does not exist.");
     return existing.rows[0].id;
   }
-  if (currentLocationId && payload.latitude == null && payload.longitude == null && !payload.site_id) return currentLocationId;
-  if (payload.site_id && entity !== "Site") {
-    const site = await pool.query(
-      "SELECT location_id FROM app_records WHERE entity='Site' AND (id=$1 OR data->>'id'=$1) LIMIT 1",
-      [String(payload.site_id)]
-    );
-    if (site.rows[0]?.location_id) return site.rows[0].location_id;
-  }
   const hasCoordinates = payload.latitude !== undefined && payload.latitude !== null && payload.latitude !== ""
     && payload.longitude !== undefined && payload.longitude !== null && payload.longitude !== "";
   const hasAdminCodes = Boolean(payload.province_code || payload.district_code || payload.municipality_code || payload.ward_code);
+  if (currentLocationId && !hasCoordinates && !hasAdminCodes && !payload.site_id) return currentLocationId;
+
+  if (payload.site_id && entity !== "Site") {
+    const site = await pool.query(
+      "SELECT id,location_id FROM app_records WHERE entity='Site' AND (id=$1 OR data->>'id'=$1) LIMIT 1",
+      [String(payload.site_id)]
+    );
+    if (site.rows[0]?.location_id) return site.rows[0].location_id;
+    if (site.rows[0] && (hasCoordinates || hasAdminCodes)) {
+      const siteLocationId = await linkRecordLocation(pool, "Site", {
+        ...payload, site_id: undefined, location_id: undefined,
+      });
+      if (siteLocationId) {
+        await pool.query("UPDATE app_records SET location_id=$2 WHERE entity='Site' AND id=$1 AND location_id IS NULL",
+          [site.rows[0].id, siteLocationId]);
+        return siteLocationId;
+      }
+    }
+  }
   if (!hasCoordinates && !hasAdminCodes) return currentLocationId || null;
+
   let matched = null;
   let status = hasAdminCodes ? "manual" : "unmatched";
+  let latitude = null;
+  let longitude = null;
   if (hasCoordinates) {
     const coords = validCoordinates(payload.latitude, payload.longitude);
-    const spatial = await findWard(pool, coords.longitude, coords.latitude);
+    latitude = coords.latitude;
+    longitude = coords.longitude;
+    const spatial = await findWard(pool, longitude, latitude);
     if (spatial.match) {
       matched = spatial.match;
       status = "matched";
@@ -135,9 +151,9 @@ export async function linkRecordLocation(pool, entity, payload, currentLocationI
   if (hasAdminCodes && !matched) {
     if ((districtCode && !provinceCode) || (municipalityCode && !districtCode) || (wardCode && !municipalityCode)
       || (provinceCode && !/^[1-7]$/.test(provinceCode))
-      || (districtCode && !/^\\d{3}$/.test(districtCode))
-      || (municipalityCode && !/^\\d{5}$/.test(municipalityCode))
-      || (wardCode && !/^\\d{7}$/.test(wardCode))) {
+      || (districtCode && !/^[0-9]{3}$/.test(districtCode))
+      || (municipalityCode && !/^[0-9]{5}$/.test(municipalityCode))
+      || (wardCode && !/^[0-9]{7}$/.test(wardCode))) {
       throw fail(400, "Administrative codes must include their complete parent hierarchy and valid code formats.");
     }
     const hierarchy = await pool.query(
@@ -152,13 +168,44 @@ export async function linkRecordLocation(pool, entity, payload, currentLocationI
     );
     if (!hierarchy.rowCount) throw fail(400, "Selected administrative location codes do not match the master hierarchy.");
   }
+
+  if (hasCoordinates) {
+    const prior = await pool.query(
+      `SELECT id,province_code,district_code,local_level_code,ward_code
+         FROM wlms_locations WHERE latitude=$1 AND longitude=$2
+         ORDER BY created_at ASC LIMIT 1`,
+      [latitude, longitude]
+    );
+    if (prior.rowCount) {
+      const existing = prior.rows[0];
+      const conflicts = (existing.province_code && provinceCode && existing.province_code !== provinceCode)
+        || (existing.district_code && districtCode && existing.district_code !== districtCode)
+        || (existing.local_level_code && municipalityCode && existing.local_level_code !== municipalityCode)
+        || (existing.ward_code && wardCode && existing.ward_code !== wardCode);
+      if (!conflicts) {
+        await pool.query(
+          `UPDATE wlms_locations SET
+             province_code=COALESCE(province_code,NULLIF($2,'')),
+             district_code=COALESCE(district_code,NULLIF($3,'')),
+             local_level_code=COALESCE(local_level_code,NULLIF($4,'')),
+             ward_code=COALESCE(ward_code,NULLIF($5,'')),
+             ward_match_status=CASE WHEN $6='matched' THEN 'matched' ELSE ward_match_status END,
+             updated_at=now()
+           WHERE id=$1`,
+          [existing.id,provinceCode,districtCode,municipalityCode,wardCode,status]
+        );
+        return existing.id;
+      }
+    }
+  }
+
   const inserted = await pool.query(
     `INSERT INTO wlms_locations
       (location_kind,label,latitude,longitude,accuracy_m,source,province_code,district_code,local_level_code,ward_code,ward_match_status)
      VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),NULLIF($8,''),NULLIF($9,''),NULLIF($10,''),$11)
      RETURNING id`,
     [entity === "Site" ? "site" : entity.toLowerCase(), String(payload.location_name || payload.name || payload.site_name || "").slice(0,250),
-      hasCoordinates ? Number(payload.latitude) : null, hasCoordinates ? Number(payload.longitude) : null,
+      latitude, longitude,
       payload.location_accuracy_m == null || payload.location_accuracy_m === "" ? null : Number(payload.location_accuracy_m),
       String(payload.location_source || (hasCoordinates ? "gps" : "manual")), provinceCode, districtCode,
       municipalityCode, wardCode, status]
