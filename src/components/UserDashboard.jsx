@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/api/apiClient";
 import { useAuth } from "@/lib/AuthContext";
+import FarmCameraOperations from "@/components/farms/FarmCameraOperations";
 import {
   Activity, AlertTriangle, ArrowRight, Bell, Camera, CheckCircle2,
   Clock3, Cpu, MapPin, Radio, RefreshCw, ShieldAlert, Target, Video,
@@ -176,15 +177,14 @@ export default function UserDashboard() {
             <Link to="/cameras" className="text-xs font-semibold text-emerald-700 hover:underline">Open cameras</Link>
           </div>
           {loading ? <p className="mt-4 text-sm text-slate-500">Loading camera status…</p> : data.cameras.length === 0 ? <p className="mt-4 text-sm text-slate-500">No camera assigned to your site yet.</p> : (
-            <div className="mt-3 space-y-2">
-              {data.cameras.slice(0, 6).map((camera) => {
-                const status = cameraStatusById.get(String(camera.id));
-                const online = status?.online === true;
-                return <Link key={camera.id} to="/cameras" className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 hover:bg-emerald-50">
-                  <span className="flex min-w-0 items-center gap-3"><span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${online ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}><Camera className="h-4 w-4" /></span><span className="min-w-0"><span className="block truncate text-sm font-medium text-slate-900">{camera.name || camera.camera_id || "WLMS Camera"}</span><span className="block truncate text-xs text-slate-500">{status?.state || "Not configured"}{status?.last_test_at ? ` · Tested ${formatTime(status.last_test_at)}` : ""}</span></span></span>
-                  <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${online ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{online ? "Online" : "Offline"}</span>
-                </Link>;
-              })}
+            <div className="mt-3 grid gap-4">
+              {data.cameras.slice(0, 6).map((camera) => (
+                <FarmCameraOperations
+                  key={camera.id}
+                  camera={camera}
+                  status={cameraStatusById.get(String(camera.id))}
+                />
+              ))}
             </div>
           )}
           {!loading && data.cameraStatuses.some((item) => item.media_service_available === false) && <p className="mt-3 text-xs text-amber-700">Camera streaming service status is unavailable. The displayed connection state may be incomplete.</p>}
