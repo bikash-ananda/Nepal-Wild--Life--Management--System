@@ -9,7 +9,7 @@ The API maintains normalized PostgreSQL tables:
 - `wlms_local_levels` — 753 local levels
 - `wlms_wards` — 6,743 wards
 
-The rows are seeded idempotently from `src/data/nepalAdministrativeLocations.master.json`. Official codes are retained as strings to preserve leading zeroes. Names and hierarchy are never inferred from GPS coordinates.
+The rows are seeded idempotently from `server/data/nepalAdministrativeLocations.master.json` (kept byte-for-byte aligned with the frontend selector dataset at `src/data/nepalAdministrativeLocations.master.json`). Official codes are retained as strings to preserve leading zeroes. Names and hierarchy are never inferred from GPS coordinates.
 
 ## Shared physical location identity
 
