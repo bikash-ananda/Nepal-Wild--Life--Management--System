@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-const masterPath = fileURLToPath(new URL("../../src/data/nepalAdministrativeLocations.master.json", import.meta.url));
+const masterPath = fileURLToPath(new URL("../data/nepalAdministrativeLocations.master.json", import.meta.url));
 
 export async function seedAdministrativeMaster(pool) {
   const raw = JSON.parse(await readFile(masterPath, "utf8"));
