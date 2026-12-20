@@ -11,14 +11,40 @@ const verificationOptions = [
   "False Detection", "Other"
 ];
 
+function initialReviewBoxes(sample) {
+  if (Array.isArray(sample?.bounding_boxes) && sample.bounding_boxes.length) return sample.bounding_boxes;
+  return (Array.isArray(sample?.model_detections) ? sample.model_detections : [])
+    .filter((detection) => Array.isArray(detection.bbox) && detection.bbox.length === 4)
+    .map((detection) => {
+      const [x, y, width, height] = detection.bbox.map(Number);
+      if (![x, y, width, height].every(Number.isFinite) || x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > 1.001 || y + height > 1.001) return null;
+      return {
+        x: x * 640,
+        y: y * 360,
+        w: width * 640,
+        h: height * 360,
+        x_norm: x,
+        y_norm: y,
+        width_norm: width,
+        height_norm: height,
+        label: `${detection.label || "Animal candidate"} · AI unverified`,
+      };
+    })
+    .filter(Boolean);
+}
+
 export default function VerificationCard({ sample, onVerify, onSkip }) {
-  const [boxes, setBoxes] = useState(sample.bounding_boxes || []);
+  const [boxes, setBoxes] = useState(() => initialReviewBoxes(sample));
   const [showBBox, setShowBBox] = useState(false);
   const [customLabel, setCustomLabel] = useState("");
 
   if (!sample) return null;
   const hasModelPrediction = Number.isFinite(sample.ai_confidence);
   const conf = hasModelPrediction ? Math.round(sample.ai_confidence * 100) : null;
+  const aiSpecies = String(sample.ai_prediction || sample.ai_result?.identification || "").trim();
+  const hasSpeciesCandidate = hasModelPrediction && aiSpecies && !["animal", "unknown", "unverified"].includes(aiSpecies.toLowerCase());
+  const speciesDetections = Array.isArray(sample.model_detections) ? sample.model_detections : [];
+  const hasAiBoxes = speciesDetections.some((detection) => Array.isArray(detection.bbox));
 
   const handleVerify = (label) => {
     onVerify(sample, label, boxes);
@@ -30,10 +56,14 @@ export default function VerificationCard({ sample, onVerify, onSkip }) {
       <div className="text-center mb-4">
         <div className="inline-flex items-center gap-1.5 text-sm font-semibold mb-1 text-amber-700">
           <span className="w-2 h-2 rounded-full bg-amber-500" />
-          {hasModelPrediction ? `General animal detector · ${conf}% model score · unverified` : "Unverified · human review required"}
+          {hasSpeciesCandidate
+            ? `SpeciesNet preliminary: ${aiSpecies} · ${conf}% · unverified`
+            : hasModelPrediction
+              ? `Animal candidate · ${conf}% detector score · unverified`
+              : "Unverified · human review required"}
         </div>
         <div className="text-lg font-bold text-slate-800">Review this wildlife capture.</div>
-        {hasModelPrediction && <div className="mt-1 text-xs text-slate-500">This score is not calibrated for monkey identification.</div>}
+        {hasModelPrediction && <div className="mt-1 text-xs text-slate-500">AI scores have not yet been validated for Nepal field conditions. Check the photo before confirming.</div>}
       </div>
 
       {/* Image / Video */}
@@ -44,7 +74,7 @@ export default function VerificationCard({ sample, onVerify, onSkip }) {
           <PrivateImage fileUri={sample.image_url} alt="Detection" className="w-full h-64 object-cover" />
         )}
         {hasModelPrediction && <div className="absolute top-2 left-2 bg-black/70 text-white text-xs px-2 py-1 rounded-lg backdrop-blur-sm">
-          Unverified animal candidate: <span className="font-semibold">{sample.ai_label || "Animal"}</span> · {conf}% model score
+          Unverified AI candidate: <span className="font-semibold">{aiSpecies || sample.ai_label || "Animal"}</span> · {conf}% score
         </div>}
         <div className="absolute top-2 right-2 bg-black/70 text-white text-[10px] px-2 py-1 rounded-lg backdrop-blur-sm flex items-center gap-1">
           <Camera className="w-3 h-3" /> {sample.camera_name || sample.camera_id || "Unknown"}
@@ -77,6 +107,7 @@ export default function VerificationCard({ sample, onVerify, onSkip }) {
       </div>
 
       {/* Bounding Box Toggle */}
+      {hasAiBoxes && <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">AI-proposed boxes are unverified. Review, edit, or remove them before saving your human review.</div>}
       <button
         onClick={() => setShowBBox(!showBBox)}
         className="w-full flex items-center justify-between bg-slate-50 rounded-lg p-2.5 mb-3 text-xs font-medium text-slate-600 hover:bg-slate-100"
@@ -86,13 +117,17 @@ export default function VerificationCard({ sample, onVerify, onSkip }) {
       </button>
       {showBBox && (
         <div className="mb-3">
-          <BoundingBoxEditor imageUrl={sample.image_url} initialBoxes={boxes} onChange={setBoxes} />
+          <BoundingBoxEditor imageUrl={sample.image_url} initialBoxes={boxes} onChange={setBoxes} className="" />
         </div>
       )}
 
-      {Array.isArray(sample.model_detections) && sample.model_detections.length > 0 && <div className="mb-3 rounded-lg bg-slate-50 p-3">
-        <div className="mb-2 text-[10px] font-medium uppercase text-slate-400">Raw detector output · {sample.ai_model_version || "model version unavailable"}</div>
-        <div className="space-y-1">{sample.model_detections.map((detection, i) => <div key={`${detection.label}-${i}`} className="flex justify-between gap-3 text-xs text-slate-600"><span>{detection.label}</span><span>{Math.round(detection.confidence * 100)}% score</span></div>)}</div>
+      {speciesDetections.length > 0 && <div className="mb-3 rounded-lg bg-slate-50 p-3">
+        <div className="mb-2 text-[10px] font-medium uppercase text-slate-400">AI detections · {sample.ai_model_version || "model version unavailable"}</div>
+        <div className="space-y-2">{speciesDetections.map((detection, i) => <div key={`${detection.label}-${i}`} className="text-xs text-slate-600">
+          <div className="flex justify-between gap-3"><span>Animal {i + 1}: <strong>{detection.label}</strong></span><span>{Math.round((Number(detection.confidence) || 0) * 100)}% score</span></div>
+          {detection.candidates?.length > 1 && <div className="mt-1 text-[11px] text-slate-500">Other candidates: {detection.candidates.slice(1, 4).map((candidate) => `${candidate.label} (${Math.round(candidate.score * 100)}%)`).join(", ")}</div>}
+          {detection.requires_expert_review && <div className="mt-1 text-[11px] font-medium text-amber-700">Needs researcher review</div>}
+        </div>)}</div>
       </div>}
 
       {/* Verification Options */}

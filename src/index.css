@@ -693,7 +693,7 @@ body { font-family: "Inter", "Noto Sans Devanagari", ui-sans-serif, system-ui, s
 .auth-shell .bg-card { background: #f5f2e9; }
 .hero-section { min-height: min(760px, 92vh); background: #0b241b !important; }
 .hero-section::before { content: ""; position: absolute; inset: 0; z-index: -2; background: linear-gradient(90deg, rgba(5,23,17,.88) 0%, rgba(5,23,17,.72) 48%, rgba(5,23,17,.36) 100%), url("/images/species/rhesus_macaque.jpg") center 38% / cover; }
-.hero-section::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: url("/images/topographic-contours.svg") center / 900px auto repeat, radial-gradient(ellipse at 82% 15%, rgba(199,220,158,.10), transparent 52%); opacity: .34; }
+.hero-section::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: url("./assets/topographic-contours.svg") center / 900px auto repeat, radial-gradient(ellipse at 82% 15%, rgba(199,220,158,.10), transparent 52%); opacity: .34; }
 .hero-grid-lines { display:none !important; }
 .hero-glow { background: radial-gradient(ellipse at 70% 20%, rgba(172,198,132,.10), transparent 48%); }
 .hero-photo-frame { border-color: rgba(244,241,230,.35); }

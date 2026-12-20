@@ -386,7 +386,20 @@ async function handleVerification(pool, body, user, hooks = {}) {
     const aiJob = await pool.query("SELECT id FROM wildlife_ai_jobs WHERE verification_sample_id = $1", [sampleId]);
     if (aiJob.rowCount) {
       await pool.query("INSERT INTO wildlife_ai_reviews (job_id, reviewer_id, decision, verified_label, notes) VALUES ($1, $2, $3, $4, $5)", [aiJob.rows[0].id, user.id, action === "confirmLabel" ? "confirmed" : "corrected", label, String(body.review_notes || body.training_comment || "").slice(0, 2000)]);
-      await pool.query("UPDATE wildlife_ai_jobs SET status = $2, result = jsonb_build_object($3, $4::text, $5, true, $6, true, $7, $8, $9, $10::text), updated_at = now() WHERE id = $1", [aiJob.rows[0].id, "expert_verified", "identification", label, "verified", "final_identification", "review_status", "expert_verified", "reviewed_at", reviewedAt]);
+      await pool.query(
+        `UPDATE wildlife_ai_jobs
+         SET status = 'expert_verified',
+             result = COALESCE(result, '{}'::jsonb) || jsonb_build_object(
+               'human_review', jsonb_build_object(
+                 'decision', $2::text,
+                 'verified_label', $3::text,
+                 'reviewed_at', $4::text
+               )
+             ),
+             updated_at = now()
+         WHERE id = $1`,
+        [aiJob.rows[0].id, action === "confirmLabel" ? "confirmed" : "corrected", label, reviewedAt]
+      );
     }
     await updateRecord(pool, "WildlifeObservation", String(sample.observation_id), {
       verified: true, review_status: "verified", species_name: label,

@@ -48,6 +48,9 @@ test("unavailable mesh and communications adapters are blocked, not marked succe
   {agent:"communications",capability:"delivery_status",status:"provider_not_connected"},
   {agent:"software-engineering",capability:"bug_analysis",status:"provider_not_connected"},
   {agent:"wildlife-recognition",capability:"detection_review",status:"model_inference_not_configured"},
+  {agent:"wildlife-recognition",capability:"detection_review",status:"inference_pending"},
+  {agent:"wildlife-recognition",capability:"detection_review",status:"inference_job_not_found"},
+  {agent:"wildlife-recognition",capability:"detection_review",status:"verification_sample_reference_required"},
  ];
  for(const item of cases){
   const service=createAgentTaskService(fakePool(),{adapters:{[item.agent]:async()=>({status:item.status,sent:false})}});

@@ -1,79 +1,78 @@
-# Google SpeciesNet — isolated WLMS evaluation
+# WLMS SpeciesNet worker
 
-This folder adds a reproducible, **non-production evaluation path** for Google's pretrained SpeciesNet. It does not train a model, commit model weights, change the live API, or enable automatic farmer-facing predictions.
+This is a local, CPU-only SpeciesNet worker for the existing WLMS photo queue. It makes no paid inference calls and does not download model files at runtime. The Compose profile is opt-in and the model cache is mounted read-only.
 
-## Why this candidate
+## What is connected
 
-SpeciesNet is Google's camera-trap ensemble: MegaDetector locates animals/people/vehicles and an EfficientNetV2-M classifier predicts from 2,000+ labels. Google reports training on 65M+ camera-trap images. Its published taxonomy includes rhesus monkey and northern plains gray langur. This establishes label coverage, not Nepal/Pokhara accuracy.
+- Mobile photo capture already persists a `wildlife_ai_jobs` row. The worker claims small batches, runs the pinned SpeciesNet ensemble, and stores model output, per-animal boxes, taxonomy, confidence, package/model version, verified artifact SHA-256 values, and review state on that durable job.
+- New photos are processed automatically while the worker is running. Jobs stay queued while it is stopped.
+- The worker role has no access to `app_records`, user accounts, camera credentials, notification contacts, or human-review rows. The API enriches authorized `VerificationSample` responses with the linked job result.
+- Predictions stay **unverified**. A SpeciesNet score is an AI score, not a Nepal-specific accuracy claim. Human review remains the source of a confirmed observation.
+- The worker fails closed unless its local model manifest matches the pinned model and package and every listed artifact matches its SHA-256.
 
-Official sources:
-- Code and instructions: https://github.com/google/cameratrapai
-- Model weights: https://www.kaggle.com/models/google/speciesnet
-- SpeciesNet 4.0.3a crop model: `kaggle:google/speciesnet/pyTorch/v4.0.3a/1`
-- SpeciesNet 4.0.3b whole-image model: `kaggle:google/speciesnet/pyTorch/v4.0.3b/1`
+The worker is not enabled by default. Do not start it until an operator has provisioned an offline cache, a separate PostgreSQL worker credential, and completed the isolated smoke test below. No production model download or inference was performed as part of this code change.
 
-## Controlled setup
+## Pinned runtime
 
-Use a disposable research VM or developer workstation first, not the production VPS. Python 3.10/3.11 is recommended by the upstream package documentation.
+- Package: `speciesnet==4.0.3`
+- Model: `kaggle:google/speciesnet/pyTorch/v4.0.3a/1`
+- Country hint: `NPL`
+- CPU only, bounded two-photo worker batches, maximum eight job claims per worker invocation.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r ai_pipeline/speciesnet/requirements.txt
-python -m speciesnet.scripts.run_model --help
-```
+Model package license, model-weight terms, MegaDetector terms, upstream attribution, model revision, and downloaded artifact hashes must be reviewed and recorded separately. Do not commit weights, credentials, wildlife media, or manifest files.
 
-The first inference automatically retrieves model artifacts from the upstream providers. Run only against a small, permission-cleared sample directory. Keep the cache outside the repository, for example:
+## Isolated first-image test
 
-```bash
-export SPECIESNET_CACHE="/var/tmp/wlms-speciesnet-cache"
-mkdir -p "$SPECIESNET_CACHE" /var/tmp/wlms-speciesnet-input
-```
+Use an approved, privacy-cleared image on a disposable research workstation or VM. Do not use the live WLMS API for this test. Install the pinned requirements in an isolated Python 3.10/3.11 environment and let upstream fetch model files only into a controlled, non-repository cache. Do not run this step if the model terms or cache location are unclear.
 
-The exact cache variable is environment/runtime dependent; verify the package's actual cache location before a run and ensure no model artifacts land in this repository. Do not assume the example variable is honored by every upstream dependency.
-
-## One-image / small-batch smoke test
+Run one input and inspect the saved output:
 
 ```bash
 python -m speciesnet.scripts.run_model \
-  --folders "/path/to/approved/sample-images" \
-  --predictions_json "/var/tmp/wlms-speciesnet-results.json" \
+  --filepaths /path/to/approved-one-image.jpg \
+  --predictions_json /var/tmp/wlms-speciesnet-smoke.json \
   --country NPL \
-  --model "kaggle:google/speciesnet/pyTorch/v4.0.3a/1"
+  --model 'kaggle:google/speciesnet/pyTorch/v4.0.3a/1' \
+  --bypass_prompts --noprogress_bars
 ```
 
-Use ISO 3166-1 alpha-3 `NPL` for Nepal. The upstream command runs its own MegaDetector plus SpeciesNet classifier. This is acceptable for an **isolated end-to-end baseline test only**. Do not place this full ensemble behind the live WLMS API because WLMS already has a SPARROW/MegaDetector first-stage detector; doing so would duplicate detection and consume unnecessary CPU/RAM.
+Check that the result includes a SpeciesNet ensemble prediction, model version, and expected detector/classification components. A failed or incomplete result must go to expert review. This test proves only that the model runs and its output can be parsed; it does not prove species accuracy in Pokhara or Nepal.
 
-## Production integration design (not enabled)
+## Prepare an offline cache
 
-The intended production path is:
+Copy only the tested runtime files into an operator-controlled cache directory mounted at `/model-cache`. Create `/model-cache/wlms-model-manifest.json` with the installed package version, exact model ID, and SHA-256 for every model artifact required by that release:
 
-1. WLMS's existing SPARROW detector produces animal bounding boxes.
-2. An adapter converts SPARROW boxes to the exact SpeciesNet detector JSON schema.
-3. Run SpeciesNet's `--classifier_only` stage against those boxes (or use its documented classifier component directly).
-4. Run SpeciesNet's `--ensemble_only` stage with classifier output and detector output, using `--country NPL`.
-5. Convert the processed result through `wildlife_ai.speciesnet_adapter`.
-6. Persist prediction provenance and send low-confidence, unsupported, failed, or conflicting cases to human review.
+```json
+{
+  "model_id": "kaggle:google/speciesnet/pyTorch/v4.0.3a/1",
+  "package_version": "4.0.3",
+  "artifacts": [
+    {"path": "relative/path/to/model-artifact", "sha256": "64-character-lowercase-sha256"}
+  ]
+}
+```
 
-Before enabling step 2–4, verify schema compatibility against the pinned upstream release and add fixture-based tests. Never treat a missing model response as a negative vote. Never call an unverified prediction a confirmed sighting, and do not trigger deterrents or emergency calls from raw model output.
+The example path and hash are placeholders, not valid model evidence. Use the paths and hashes of the actual tested cache. Keep the cache read-only for the worker.
 
-## Version and license controls
+After `server/schema.sql` has run, provision the restricted worker role as the database owner. Supply `SPECIESNET_DB_PASSWORD` through the existing secret-management process when running `server/sql/speciesnet-worker-role-provisioning.sql`; do not put the password in the repository or shell history. The role is limited to media file references and queue operations and cannot read capture JSON or exact coordinates.
 
-- Pin this evaluation environment to `speciesnet==4.0.3` because the existing WLMS JSON adapter targets the documented 4.0.3 output structure. Upgrade only with fixture tests and an explicit model/taxonomy version change.
-- Keep the package license, model-weight terms, MegaDetector-weight terms, Kaggle terms, and third-party dependencies recorded separately. Do not assume the Python package license automatically grants rights to every downloaded artifact.
-- Preserve upstream attribution and cite the SpeciesNet paper in research outputs.
-- Record model ID, package version, artifact revision, taxonomy/label version, SHA-256, retrieval date, preprocessing, CPU/RAM, latency, and evaluation metrics.
-- Never commit model weights, Kaggle credentials, wildlife image datasets, or sample images to Git.
+## Staged WLMS rollout
 
-## Acceptance gate
+Do this only after the isolated one-image test and cache hash verification:
 
-Do not connect this to the farmer-facing endpoint until all of the following are complete:
-- Weight download and checksum recorded in an isolated cache.
-- One-image inference succeeds and output is parsed by the existing adapter.
-- Human-labelled, camera/site-separated Nepal evaluation is complete.
-- Per-target-species precision/recall, confusion, abstention rate, CPU/RAM and latency are reported.
-- SpeciesNet output schema is tested with the SPARROW adapter without a second detector.
-- Reviewer workflow and provenance remain mandatory.
+1. Run the worker's `--verify-model-cache` check. It must pass before jobs are claimed.
+2. Start the opt-in `speciesnet` Compose profile with the dedicated worker role and approved read-only cache.
+3. Let it process the existing queued jobs. The worker claims up to two images at a time, retries bounded failures, and leaves final identification to a human.
+4. Use `--reconcile --limit 17 --dry-run` to count old, eligible capture records without printing image contents, names, or locations. Only after reviewing the count should an operator run reconciliation without `--dry-run`; it inserts missing jobs idempotently.
+5. New uploads continue entering the existing queue and are handled automatically while the worker is healthy.
+6. Check `wildlife_ai_jobs` status, model version and failures, and have authorized reviewers compare each output with the original photo. Preserve the original AI result when a reviewer corrects it.
 
-**Current status:** integration scaffold and operating instructions only. No SpeciesNet weights have been downloaded, no inference has been run, and no production service has been changed.
+The reconciler accepts only pending `VerificationSample` rows from approved capture sources with a linked `image/*` media asset and an existing observation. It returns counts only; it does not export reports, farmer details, or geographic coordinates to the worker.
+
+Do not use an unreviewed model output for emergency calls, farmer alerts, or deterrent-device control. Keep low-confidence, missing, rolled-up, mixed-species, or failed predictions in the reviewer queue.
+
+## Validation and known limits
+
+- Automated tests cover output policy, multiple animal results, bounding-box validation, worker leases/batching, cache integrity, scoped database behavior, and API/agent result states.
+- The code has not been tested with real SpeciesNet weights, the 17 production photos, or production credentials. Real inference, Nepal species metrics, image-to-SpeciesNet schema compatibility with this installed artifact, and production rollout remain unverified until the staged steps above are performed.
+- Measure target-species precision/recall, abstention, night-image behavior, CPU/RAM, and latency against a human-labelled, camera/site-separated Nepal dataset before treating the model as suitable for operational warning.

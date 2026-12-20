@@ -106,6 +106,45 @@ test("database pagination applies site and recipient restrictions before limitin
   assert.deepEqual(queryParams, ["Alert", "officer-a", false, ["site-a"], 1, 0]);
   assert.deepEqual(rows.map((record) => record.id), ["alert-a"]);
 });
+test("authorized verification samples include the durable per-animal SpeciesNet result", async () => {
+  const statements = [];
+  const pool = { async query(sql, params) {
+    statements.push({ sql, params });
+    if (sql.includes("FROM wildlife_ai_jobs WHERE capture_id = ANY")) {
+      return { rows: [{
+        capture_id: "capture-a",
+        status: "ai_identified_unverified",
+        model_version: "4.0.3a",
+        result: {
+          identification: "rhesus macaque",
+          confidence: 0.88,
+          animal_count: 2,
+          verified: false,
+          detections: [
+            { identification: "rhesus macaque", confidence: 0.88, detection_confidence: 0.94, bbox_xywh: [0.1, 0.2, 0.3, 0.4], requires_expert_review: false },
+            { identification: "rhesus macaque", confidence: 0.81, detection_confidence: 0.9, bbox_xywh: [0.5, 0.2, 0.2, 0.4], requires_expert_review: false },
+          ],
+        },
+      }] };
+    }
+    return { rows: [{
+      id: "sample-a",
+      data: { capture_id: "capture-a", status: "pending", image_url: "/api/media/media-a" },
+      created_at: "2026-12-01T00:00:00.000Z",
+      updated_at: "2026-12-01T00:00:00.000Z",
+    }] };
+  } };
+
+  const rows = await listRecords(pool, "VerificationSample", {}, { limit: 10 }, { role: "admin", id: "admin-1", site_ids: [] });
+  assert.equal(rows[0].ai_job_status, "ai_identified_unverified");
+  assert.equal(rows[0].ai_prediction, "rhesus macaque");
+  assert.equal(rows[0].ai_confidence, 0.88);
+  assert.equal(rows[0].ai_model_version, "4.0.3a");
+  assert.equal(rows[0].model_detections.length, 2);
+  assert.deepEqual(rows[0].model_detections[1].bbox, [0.5, 0.2, 0.2, 0.4]);
+  assert.equal(rows[0].ai_result.verified, false);
+  assert.match(statements[1].sql, /capture_id = ANY\(\$1::text\[\]\)/);
+});
 test("record filters reject excessive complexity and unsupported operators", () => {
   assert.throws(() => validateFilter({ name: { $unknown: "x" } }), { statusCode: 400 });
   assert.throws(() => validateFilter({ name: { $regex: "x".repeat(129) } }), { statusCode: 400 });

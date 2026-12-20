@@ -54,6 +54,135 @@ def _raw_candidates(raw: Any) -> list[dict[str, Any]]:
     return candidates
 
 
+def _detection_bbox(value: Any) -> list[float] | None:
+    """Keep SpeciesNet's normalized xywh box only when it is safe to render."""
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        return None
+    try:
+        x, y, width, height = (float(part) for part in value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not all(0.0 <= part <= 1.0 for part in (x, y, width, height)):
+        return None
+    if width <= 0 or height <= 0 or x + width > 1.001 or y + height > 1.001:
+        return None
+    return [round(part, 6) for part in (x, y, width, height)]
+
+
+def _animal_results(prediction: dict[str, Any]) -> list[dict[str, Any]]:
+    """Preserve a result for each animal box instead of collapsing a photo to one label."""
+    items = prediction.get("detections")
+    if not isinstance(items, list):
+        return []
+    results: list[dict[str, Any]] = []
+    for index, item in enumerate(items[:100]):
+        if not isinstance(item, dict) or str(item.get("category")) != "1":
+            continue
+        processed = item.get("processed_classification")
+        if isinstance(processed, dict):
+            result = _evaluate_classification(
+                processed.get("class"),
+                processed.get("score"),
+                processed.get("source"),
+                _raw_candidates(item.get("raw_classifications")),
+            )
+        else:
+            result = {
+                "identification": None,
+                "confidence": None,
+                "confidence_percent": None,
+                "threshold": THRESHOLD,
+                "requires_expert_review": True,
+                "status": "expert_review_required",
+                "reason": "species_classification_missing",
+                "taxonomy": None,
+                "prediction_source": None,
+                "candidates": _raw_candidates(item.get("raw_classifications")),
+                "verified": False,
+                "final_identification": False,
+            }
+        result.update({
+            "detection_index": index,
+            "bbox_xywh": _detection_bbox(item.get("bbox")),
+            "detection_confidence": _score(item.get("conf")),
+        })
+        results.append(result)
+    return results
+
+
+def _summarize_animals(detections: list[dict[str, Any]]) -> dict[str, Any]:
+    if not detections:
+        return {
+            "status": "expert_review_required",
+            "identification": None,
+            "confidence": None,
+            "confidence_percent": None,
+            "threshold": THRESHOLD,
+            "requires_expert_review": True,
+            "reason": "no_species_level_ensemble_prediction",
+            "candidates": [],
+            "verified": False,
+            "final_identification": False,
+            "animal_count": 0,
+            "detections": [],
+        }
+
+    identified = [item for item in detections if item.get("identification")]
+    labels = {str(item["identification"]).casefold() for item in identified}
+    if len(labels) > 1:
+        candidates = [
+            {
+                "label": item["identification"],
+                "score": item.get("confidence"),
+                "detection_index": item["detection_index"],
+            }
+            for item in identified
+        ]
+        return {
+            "status": "expert_review_required",
+            "identification": None,
+            "confidence": None,
+            "confidence_percent": None,
+            "threshold": THRESHOLD,
+            "requires_expert_review": True,
+            "reason": "multiple_species_in_image",
+            "candidates": candidates[:10],
+            "verified": False,
+            "final_identification": False,
+            "animal_count": len(detections),
+            "detections": detections,
+        }
+
+    if not identified:
+        summary = {
+            "status": "expert_review_required",
+            "identification": None,
+            "confidence": None,
+            "confidence_percent": None,
+            "threshold": THRESHOLD,
+            "requires_expert_review": True,
+            "reason": "no_species_level_ensemble_prediction",
+            "candidates": [],
+            "verified": False,
+            "final_identification": False,
+        }
+    else:
+        summary = max(
+            identified,
+            key=lambda item: item.get("confidence") if item.get("confidence") is not None else -1,
+        ).copy()
+        summary["requires_expert_review"] = any(item.get("requires_expert_review") for item in detections)
+        if summary["requires_expert_review"]:
+            summary["status"] = "expert_review_required"
+            summary["reason"] = "one_or_more_animal_detections_require_review"
+
+    summary["animal_count"] = len(detections)
+    summary["detections"] = detections
+    summary["verified"] = False
+    summary["final_identification"] = False
+    return summary
+
+
 def _evaluate_classification(
     taxon_value: Any,
     score_value: Any,
@@ -133,66 +262,40 @@ def evaluate_prediction(prediction: dict[str, Any]) -> dict[str, Any]:
             "final_identification": False,
         }
 
+    animal_detections = _animal_results(prediction)
+
     # Official SpeciesNet run_model full-ensemble schema.
     if prediction.get("prediction") is not None or prediction.get("prediction_score") is not None:
-        return _evaluate_classification(
+        result = _evaluate_classification(
             prediction.get("prediction"),
             prediction.get("prediction_score"),
             prediction.get("prediction_source"),
             _raw_candidates(prediction.get("classifications")),
         )
+        classified_detections = [item for item in animal_detections if item.get("identification")]
+        if classified_detections:
+            return _summarize_animals(animal_detections)
+        result["animal_count"] = len(animal_detections)
+        result["detections"] = animal_detections
+        if len(animal_detections) > 1:
+            result.update({
+                "status": "expert_review_required",
+                "requires_expert_review": True,
+                "reason": "per_animal_species_classification_missing",
+            })
+        return result
 
     # Compatibility with the processed_classification structure captured in WLMS field tests.
     processed = prediction.get("processed_classification")
     if isinstance(processed, dict):
-        return _evaluate_classification(
+        result = _evaluate_classification(
             processed.get("class"),
             processed.get("score"),
             processed.get("source"),
             _raw_candidates(prediction.get("raw_classifications")),
         )
+        result["animal_count"] = len(animal_detections)
+        result["detections"] = animal_detections
+        return result
 
-    detections = prediction.get("detections") or []
-    processed_detections = [
-        item for item in detections
-        if isinstance(item, dict) and str(item.get("category")) == "1" and isinstance(item.get("processed_classification"), dict)
-    ]
-    evaluated = [
-        _evaluate_classification(
-            item["processed_classification"].get("class"),
-            item["processed_classification"].get("score"),
-            item["processed_classification"].get("source"),
-            _raw_candidates(item.get("raw_classifications")),
-        )
-        for item in processed_detections
-    ]
-    evaluated = [item for item in evaluated if item.get("identification")]
-    if len({item["identification"] for item in evaluated}) > 1:
-        return {
-            "status": "expert_review_required",
-            "identification": None,
-            "confidence": None,
-            "confidence_percent": None,
-            "threshold": THRESHOLD,
-            "requires_expert_review": True,
-            "reason": "multiple_processed_predictions_disagree",
-            "candidates": evaluated[:5],
-            "verified": False,
-            "final_identification": False,
-        }
-    if evaluated:
-        best = max(evaluated, key=lambda item: item["confidence"] if item["confidence"] is not None else -1)
-        return best
-
-    return {
-        "status": "expert_review_required",
-        "identification": None,
-        "confidence": None,
-        "confidence_percent": None,
-        "threshold": THRESHOLD,
-        "requires_expert_review": True,
-        "reason": "no_species_level_ensemble_prediction",
-        "candidates": _raw_candidates(prediction.get("classifications")),
-        "verified": False,
-        "final_identification": False,
-    }
+    return _summarize_animals(animal_detections)

@@ -127,6 +127,9 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     init: true
+    cpus: 2.0
+    mem_limit: 3g
+    pids_limit: 128
     user: "${SPECIESNET_UID:-10001}:${SPECIESNET_GID:-10001}"
     read_only: true
     cap_drop:
@@ -134,21 +137,26 @@ services:
     security_opt:
       - no-new-privileges:true
     tmpfs:
-      - /tmp:size=2g,mode=1777
+      - /tmp:size=1g,mode=1777
     environment:
       PGHOST: db
       PGPORT: 5432
       PGDATABASE: ${POSTGRES_DB:-nepal_wildlife}
-      PGUSER: ${POSTGRES_USER:-wildlife}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGUSER: ${SPECIESNET_DB_USER:-wlms_speciesnet_worker}
+      PGPASSWORD: ${SPECIESNET_DB_PASSWORD:-}
+      SPECIESNET_APP_DB_USER: ${POSTGRES_USER:-wildlife}
       MEDIA_ROOT: /data/media
       KAGGLEHUB_CACHE: /model-cache
       XDG_CACHE_HOME: /model-cache
       TORCH_HOME: /model-cache/torch
       SPECIESNET_MODEL: ${SPECIESNET_MODEL:-kaggle:google/speciesnet/pyTorch/v4.0.3a/1}
+      SPECIESNET_CACHE_ROOT: /model-cache
+      SPECIESNET_CACHE_MANIFEST: /model-cache/wlms-model-manifest.json
+      SPECIESNET_TAXONOMY_RELEASE: ${SPECIESNET_TAXONOMY_RELEASE:-}
       SPECIESNET_POLL_SECONDS: 5
       SPECIESNET_MAX_ATTEMPTS: 3
       SPECIESNET_TIMEOUT_SECONDS: 900
+      SPECIESNET_BATCH_SIZE: 2
     volumes:
       - media_data:/data/media:ro
       - ${SPECIESNET_CACHE_DIR:-./data/speciesnet-cache}:/model-cache:ro
