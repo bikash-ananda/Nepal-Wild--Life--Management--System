@@ -29,7 +29,7 @@ export default function NepalLocationSelect({ value = {}, onChange, lang = "np",
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="grid gap-1.5 text-sm font-semibold">
         {label("प्रदेश", "Province")}
-        <select name={`${prefix}_province`} className={fieldClass} value={selectedProvince?.code || ""}
+        <select className={fieldClass} value={selectedProvince?.code || ""}
           onChange={(event) => {
             const province = provinces.find((item) => String(item.code) === event.target.value);
             update({ province: province ? (lang === "np" ? province.nameNe : province.name) : "", district: "", municipality: "", ward: "" });
@@ -37,20 +37,20 @@ export default function NepalLocationSelect({ value = {}, onChange, lang = "np",
           <option value="">{label("प्रदेश छान्नुहोस्", "Choose province")}</option>
           {provinces.map((item) => <option key={item.code} value={item.code}>{lang === "np" ? item.nameNe : item.name}</option>)}
         </select>
-        <input type="hidden" name={`${prefix}_province`} value={selectedProvince ? (lang === "np" ? selectedProvince.nameNe : selectedProvince.name) : ""} />
+        <input type="hidden" name={prefix === "report" ? "province" : `${prefix}_province`} value={selectedProvince ? (lang === "np" ? selectedProvince.nameNe : selectedProvince.name) : ""} />
       </label>
       <label className="grid gap-1.5 text-sm font-semibold">
         {label("जिल्ला", "District")}
-        <select name={`${prefix}_district`} className={fieldClass} value={selectedDistrict} disabled={!provinceCode}
+        <select className={fieldClass} value={selectedDistrict} disabled={!provinceCode}
           onChange={(event) => update({ district: event.target.value, municipality: "", ward: "" })}>
           <option value="">{label("जिल्ला छान्नुहोस्", "Choose district")}</option>
           {districts.map((item) => <option key={item} value={item}>{item}</option>)}
         </select>
-        <input type="hidden" name={`${prefix}_district`} value={selectedDistrict} />
+        <input type="hidden" name={prefix === "report" ? "district" : `${prefix}_district`} value={selectedDistrict} />
       </label>
       <label className="grid gap-1.5 text-sm font-semibold">
         {label("पालिका / गाउँपालिका", "Municipality / Rural municipality")}
-        <select name={`${prefix}_municipality`} className={fieldClass} value={selectedMunicipality?.code || ""} disabled={!selectedDistrict}
+        <select className={fieldClass} value={selectedMunicipality?.code || ""} disabled={!selectedDistrict}
           onChange={(event) => {
             const municipality = municipalities.find((item) => item.code === event.target.value);
             update({ municipality: municipality ? (lang === "np" ? municipality.nameNe : municipality.name) : "", ward: "" });
@@ -58,11 +58,11 @@ export default function NepalLocationSelect({ value = {}, onChange, lang = "np",
           <option value="">{label("पालिका छान्नुहोस्", "Choose local level")}</option>
           {municipalities.map((item) => <option key={item.code} value={item.code}>{lang === "np" ? item.nameNe : item.name}</option>)}
         </select>
-        <input type="hidden" name={`${prefix}_municipality`} value={selectedMunicipality ? (lang === "np" ? selectedMunicipality.nameNe : selectedMunicipality.name) : ""} />
+        <input type="hidden" name={prefix === "report" ? "municipality" : `${prefix}_municipality`} value={selectedMunicipality ? (lang === "np" ? selectedMunicipality.nameNe : selectedMunicipality.name) : ""} />
       </label>
       <label className="grid gap-1.5 text-sm font-semibold">
         {label("वडा नं.", "Ward number")}
-        <select name={`${prefix}_ward`} className={fieldClass} value={value.ward || ""} disabled={!selectedMunicipality}
+        <select className={fieldClass} value={value.ward || ""} disabled={!selectedMunicipality}
           onChange={(event) => update({ ward: event.target.value })}>
           <option value="">{label("वडा छान्नुहोस्", "Choose ward")}</option>
           {wardOptions.map((ward) => <option key={ward} value={String(ward)}>{lang === "np" ? ward.toLocaleString("ne-NP") : ward}</option>)}
