@@ -1,88 +1,89 @@
 import {
-  LayoutDashboard, MapPin, Camera, Activity, Target, BookOpen,
-  Zap, FileBarChart, Map, Shield, Brain, Workflow,
-  Cpu, Settings, Phone, Globe, BarChart3, FileSpreadsheet, Scale,
-  Users, Cable, Bell, Leaf, LineChart, ShieldAlert, Swords, Eye, Footprints, Fingerprint, History, Gamepad2, Trophy, ListOrdered, Route, BellRing, MessageCircle, Code2, Bot
+  LayoutDashboard, Camera, Activity, Target, BookOpen, Zap, FileBarChart,
+  Map, Shield, Brain, Workflow, Cpu, Settings, Phone, Globe, BarChart3,
+  FileSpreadsheet, Scale, Users, Cable, Bell, Leaf, LineChart, ShieldAlert,
+  Swords, Eye, Footprints, Fingerprint, History, Gamepad2, Trophy,
+  ListOrdered, Route, BellRing, MessageCircle, Code2, Bot
 } from "lucide-react";
 
-const ALL_ROLES = ["super_admin", "researcher", "user"];
-const ADMIN_ROLES = ["super_admin"];
-const RESEARCH_ROLES = ["super_admin", "researcher"];
-const TECH_ROLES = ["super_admin", "researcher", "user"];
+const ADMIN = ["super_admin"];
+const RESEARCH = ["super_admin", "researcher"];
+const FARM = ["super_admin", "user"];
+const DEVICE = ["super_admin", "researcher", "user"];
 
 export const navGroups = [
   {
     label: "Overview",
     items: [
-      { label: "Dashboard", path: "/", icon: LayoutDashboard, roles: ALL_ROLES },
-      { label: "Live Map", path: "/map", icon: Map, roles: ALL_ROLES },
-      { label: "Analytics", path: "/analytics", icon: BarChart3, roles: ["super_admin", "researcher", "user"] },
-      { label: "Detection Trends", path: "/detection-trends", icon: LineChart, roles: ALL_ROLES },
-      { label: "Site Comparison", path: "/site-comparison", icon: Scale, roles: ["super_admin", "researcher", "user"] },
-      { label: "Leaderboard", path: "/leaderboard", icon: Trophy, roles: ALL_ROLES },
+      { label: "Dashboard", path: "/", icon: LayoutDashboard, roles: DEVICE },
+      { label: "Live Map", path: "/map", icon: Map, roles: DEVICE },
+      { label: "Analytics", path: "/analytics", icon: RESEARCH },
+      { label: "Detection Trends", path: "/detection-trends", icon: LineChart, roles: RESEARCH },
+      { label: "Site Comparison", path: "/site-comparison", icon: Scale, roles: RESEARCH },
+      { label: "Leaderboard", path: "/leaderboard", icon: Trophy, roles: DEVICE },
     ],
   },
   {
     label: "Wildlife",
     items: [
-      { label: "Detections", path: "/detections", icon: Target, roles: ALL_ROLES },
-      { label: "Incidents", path: "/incidents", icon: ShieldAlert, roles: ALL_ROLES },
-      { label: "HWC Cases", path: "/hwc", icon: Swords, roles: ALL_ROLES },
-      { label: "Field Capture", path: "/field-capture", icon: Camera, roles: ALL_ROLES },
-      { label: "Sightings", path: "/sightings", icon: Eye, roles: ALL_ROLES },
-      { label: "Individuals", path: "/individuals", icon: Fingerprint, roles: ALL_ROLES },
-      { label: "Sighting History", path: "/sighting-history", icon: History, roles: ALL_ROLES },
-      { label: "Movement Map", path: "/movement-map", icon: Route, roles: ALL_ROLES },
-      { label: "National Wildlife", path: "/national-wildlife", icon: Globe, roles: ALL_ROLES },
-      { label: "Patrols", path: "/patrols", icon: Footprints, roles: ALL_ROLES },
-      { label: "Alerts", path: "/notifications", icon: Bell, roles: ALL_ROLES },
-      { label: "Predictions", path: "/predictions", icon: Brain, roles: ["super_admin", "researcher", "user"] },
-      { label: "Decision Engine", path: "/decision-engine", icon: Zap, roles: ADMIN_ROLES },
-      { label: "AI Response", path: "/ai-response", icon: Shield, roles: ["super_admin", "researcher", "user"] },
-      { label: "Deterrents", path: "/deterrents", icon: Zap, roles: TECH_ROLES.concat(["user"]) },
-      { label: "Automation", path: "/automation", icon: Workflow, roles: ADMIN_ROLES },
+      { label: "Detections", path: "/detections", icon: Target, roles: DEVICE },
+      { label: "Incidents", path: "/incidents", icon: ShieldAlert, roles: DEVICE },
+      { label: "HWC Cases", path: "/hwc", icon: Swords, roles: DEVICE },
+      { label: "Field Capture", path: "/field-capture", icon: Camera, roles: DEVICE },
+      { label: "Sightings", path: "/sightings", icon: Eye, roles: DEVICE },
+      { label: "Individuals", path: "/individuals", icon: Fingerprint, roles: RESEARCH },
+      { label: "Sighting History", path: "/sighting-history", icon: History, roles: RESEARCH },
+      { label: "Movement Map", path: "/movement-map", icon: Route, roles: RESEARCH },
+      { label: "National Wildlife", path: "/national-wildlife", icon: Globe, roles: DEVICE },
+      { label: "Patrols", path: "/patrols", icon: Footprints, roles: RESEARCH },
+      { label: "Alerts", path: "/notifications", icon: Bell, roles: DEVICE },
+      { label: "Predictions", path: "/predictions", icon: Brain, roles: RESEARCH },
+      { label: "Decision Engine", path: "/decision-engine", icon: Zap, roles: RESEARCH },
+      { label: "AI Response", path: "/ai-response", icon: Shield, roles: RESEARCH },
+      { label: "Deterrents", path: "/deterrents", icon: Zap, roles: FARM },
+      { label: "Automation", path: "/automation", icon: Workflow, roles: ADMIN },
     ],
   },
   {
     label: "AI & Learning",
     items: [
-      { label: "AI Verify", path: "/ai-verification", icon: Brain, roles: ["super_admin", "researcher", "user"] },
-      { label: "Verification Game", path: "/verification-game", icon: Gamepad2, roles: ALL_ROLES },
-      { label: "Expert Review", path: "/expert-review", icon: ListOrdered, roles: ADMIN_ROLES },
-      { label: "Self-Learning", path: "/ai-self-learning", icon: Brain, roles: ADMIN_ROLES },
-      { label: "AI Models", path: "/ai-models", icon: Cpu, roles: TECH_ROLES },
-      { label: "Dataset Builder", path: "/dataset-builder", icon: Cpu, roles: ADMIN_ROLES },
-      { label: "Species Learning", path: "/species-learning", icon: Cpu, roles: ADMIN_ROLES },
-      { label: "Knowledge Base", path: "/knowledge-base", icon: Globe, roles: ["super_admin", "researcher", "user"] },
+      { label: "AI Verify", path: "/ai-verification", icon: Brain, roles: RESEARCH },
+      { label: "Verification Game", path: "/verification-game", icon: Gamepad2, roles: DEVICE },
+      { label: "Expert Review", path: "/expert-review", icon: ListOrdered, roles: RESEARCH },
+      { label: "Self-Learning", path: "/ai-self-learning", icon: Brain, roles: ADMIN },
+      { label: "AI Models", path: "/ai-models", icon: Cpu, roles: RESEARCH },
+      { label: "Dataset Builder", path: "/dataset-builder", icon: Cpu, roles: RESEARCH },
+      { label: "Species Learning", path: "/species-learning", icon: Cpu, roles: RESEARCH },
+      { label: "Knowledge Base", path: "/knowledge-base", icon: Globe, roles: DEVICE },
     ],
   },
   {
     label: "Farms & Devices",
     items: [
-      { label: "Farms", path: "/sites", icon: Leaf, roles: ALL_ROLES },
-      { label: "Cameras", path: "/cameras", icon: Camera, roles: TECH_ROLES.concat(["user"]) },
-      { label: "Sensors", path: "/sensors", icon: Activity, roles: TECH_ROLES.concat(["user"]) },
-      { label: "Devices", path: "/devices", icon: Cpu, roles: TECH_ROLES.concat(["user"]) },
-      { label: "Device Dashboard", path: "/device-dashboard", icon: LayoutDashboard, roles: TECH_ROLES },
-      { label: "Edge Devices", path: "/edge-devices", icon: Cpu, roles: TECH_ROLES },
-      { label: "Device Admin", path: "/device-admin", icon: Settings, roles: ["super_admin"] },
-      { label: "Device Setup", path: "/device-setup", icon: Settings, roles: ["super_admin"] },
+      { label: "Farms", path: "/sites", icon: Leaf, roles: DEVICE },
+      { label: "Cameras", path: "/cameras", icon: Camera, roles: DEVICE },
+      { label: "Sensors", path: "/sensors", icon: Activity, roles: DEVICE },
+      { label: "Devices", path: "/devices", icon: Cpu, roles: DEVICE },
+      { label: "Device Dashboard", path: "/device-dashboard", icon: LayoutDashboard, roles: DEVICE },
+      { label: "Edge Devices", path: "/edge-devices", icon: Cpu, roles: ADMIN },
+      { label: "Device Admin", path: "/device-admin", icon: Settings, roles: ADMIN },
+      { label: "Device Setup", path: "/device-setup", icon: Settings, roles: FARM },
     ],
   },
   {
     label: "Team & Administration",
     items: [
-      { label: "Accounts & Site Access", path: "/accounts", icon: Users, roles: ["super_admin"] },
-      { label: "Farmer Alert Registrations", path: "/alert-subscribers", icon: BellRing, roles: ["super_admin"] },
-      { label: "WhatsApp AI Agent", path: "/whatsapp-agent", icon: MessageCircle, roles: ["super_admin"] },
-      { label: "Software Engineering Agent", path: "/software-engineering", icon: Code2, roles: ["super_admin"] },
-      { label: "Agent Operations", path: "/agent-operations", icon: Bot, roles: ["super_admin"] },
-      { label: "Research Manager", path: "/research-manager", icon: BookOpen, roles: RESEARCH_ROLES },
-      { label: "Team", path: "/team", icon: Users, roles: ALL_ROLES },
-      { label: "API & Integrations", path: "/api-integrations", icon: Cable, roles: ADMIN_ROLES },
-      { label: "Reports", path: "/reports", icon: FileBarChart, roles: ["super_admin", "researcher", "user"] },
-      { label: "Detection Reports", path: "/detection-reports", icon: FileSpreadsheet, roles: ["super_admin", "researcher", "user"] },
-      { label: "Voice Bot", path: "/voice-bot", icon: Phone, roles: ["super_admin", "researcher", "user"] },
+      { label: "Accounts & Site Access", path: "/accounts", icon: Users, roles: ADMIN },
+      { label: "Farmer Alert Registrations", path: "/alert-subscribers", icon: BellRing, roles: ADMIN },
+      { label: "WhatsApp AI Agent", path: "/whatsapp-agent", icon: MessageCircle, roles: ADMIN },
+      { label: "Software Engineering Agent", path: "/software-engineering", icon: Code2, roles: ADMIN },
+      { label: "Agent Operations", path: "/agent-operations", icon: Bot, roles: ADMIN },
+      { label: "Research Manager", path: "/research-manager", icon: BookOpen, roles: RESEARCH },
+      { label: "Team", path: "/team", icon: Users, roles: RESEARCH },
+      { label: "API & Integrations", path: "/api-integrations", icon: Cable, roles: ADMIN },
+      { label: "Reports", path: "/reports", icon: FileBarChart, roles: DEVICE },
+      { label: "Detection Reports", path: "/detection-reports", icon: FileSpreadsheet, roles: DEVICE },
+      { label: "Voice Bot", path: "/voice-bot", icon: Phone, roles: DEVICE },
     ],
   },
 ];
@@ -94,8 +95,7 @@ export const roleLabels = {
 };
 
 export function canAccessNav(userRole, allowedRoles) {
-  if (!userRole) return false;
-  return allowedRoles.includes(userRole);
+  return Boolean(userRole) && allowedRoles.includes(userRole);
 }
 
 export function getFilteredNavGroups(userRole) {
@@ -110,7 +110,7 @@ export function getFilteredNavGroups(userRole) {
 export const mobileNavItems = [
   { label: "Home", path: "/", icon: LayoutDashboard },
   { label: "Capture", path: "/field-capture", icon: Camera },
-  { label: "Map", path: "/map", icon: Map },
+  { label: "Farms", path: "/sites", icon: Leaf },
   { label: "Alerts", path: "/notifications", icon: Bell },
-  { label: "Team", path: "/team", icon: Users },
+  { label: "Devices", path: "/devices", icon: Cpu },
 ];
