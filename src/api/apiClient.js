@@ -199,13 +199,6 @@ async function upload(path, { file, fields = {} }) {
 export const api = {
   entities,
 
-  location: {
-    reverseGeocode: (coordinates) => request("/api/public/geocode/reverse", {
-      method: "POST",
-      body: JSON.stringify(coordinates),
-    }),
-  },
-
   functions: {
     invoke: async (name, body = {}) => {
       const result = await request(
