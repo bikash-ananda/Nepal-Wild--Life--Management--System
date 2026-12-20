@@ -8,6 +8,7 @@ import {
 import { api } from "@/api/apiClient";
 import VoiceReportAssistant from "@/components/VoiceReportAssistant";
 import NepalLocationSelect from "@/components/NepalLocationSelect";
+import { matchAdministrativeLocation } from "@/lib/nepalLocations";
 import { useToast } from "@/components/ui/use-toast";
 import { useLanguage } from "@/lib/LanguageContext";
 import { createOfflineReportId, enqueueOfflineReport, getOfflineReport, getOfflineReports, syncOfflineReports, retryFailedOfflineReports, requestOfflineReportSync, requestOfflineStoragePersistence } from "@/lib/offlinePublicReports";
@@ -287,7 +288,7 @@ export default function PublicLanding() {
   const [alertAdministrativeLocation, setAlertAdministrativeLocation] = useState(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem("wams-alert-preferences-v1") || "null");
-      return { province: saved?.province || "", district: saved?.district || "", municipality: saved?.municipality || "", ward: saved?.ward || "" };
+      return { province: saved?.province || "", province_code: saved?.province_code || "", district: saved?.district || "", district_code: saved?.district_code || "", municipality: saved?.municipality || "", municipality_code: saved?.municipality_code || "", ward: saved?.ward || "", ward_code: saved?.ward_code || "" };
     } catch { return { province: "", district: "", municipality: "", ward: "" }; }
   });
   const [guideRatings, setGuideRatings] = useState(() => {
@@ -301,7 +302,7 @@ export default function PublicLanding() {
   const [form, setForm] = useState({
     loss_type: "crop", crop_type: "", livestock_type: "", estimated_loss_npr: "",
     description: "", reporter_name: "", reporter_phone: "", country: "Nepal", province: "",
-    district: "", municipality: "", ward: "", location_name: "", consent: false,
+    district: "", district_code: "", municipality: "", municipality_code: "", ward: "", ward_code: "", province_code: "", location_name: "", consent: false,
   });
   const t = copy[lang];
   const guidePrompts = useMemo(() => getReportPrompts(form.loss_type, lang), [form.loss_type, lang]);
@@ -321,6 +322,11 @@ export default function PublicLanding() {
       setAlertLongitude(String(position.coords.longitude));
       setAlertLocationAccuracy(position.coords.accuracy);
       setAlertLocationSource("gps");
+      api.location.reverseGeocode({ latitude: position.coords.latitude, longitude: position.coords.longitude })
+        .then((suggestion) => {
+          if (suggestion?.configured) setAlertAdministrativeLocation((prior) => ({ ...prior, ...matchAdministrativeLocation(suggestion) }));
+        })
+        .catch(() => {});
       setAlertLocationBusy(false);
     }, (error) => {
       setAlertLocationBusy(false);
@@ -493,10 +499,7 @@ export default function PublicLanding() {
       } else {
         setForm((prior) => ({
           ...prior,
-          province: result.province || prior.province,
-          district: result.district || prior.district,
-          municipality: result.municipality || prior.municipality,
-          ward: result.ward || prior.ward,
+          ...matchAdministrativeLocation(result),
           location_name: result.display_name || prior.location_name,
         }));
         setLookupMessage(t.geocodeReview);
@@ -680,9 +683,13 @@ export default function PublicLanding() {
                 phone: String(data.get("alert_phone") || "").trim(),
                 email: emailValue,
                 province: String(data.get("alert_province") || "").trim(),
+                province_code: String(data.get("alert_province_code") || "").trim(),
                 district: String(data.get("alert_district") || "").trim(),
+                district_code: String(data.get("alert_district_code") || "").trim(),
                 municipality: String(data.get("alert_municipality") || "").trim(),
+                municipality_code: String(data.get("alert_municipality_code") || "").trim(),
                 ward: String(data.get("alert_ward") || "").trim(),
+                ward_code: String(data.get("alert_ward_code") || "").trim(),
                 latitude,
                 longitude,
                 location_accuracy_m: alertLocationAccuracy,
