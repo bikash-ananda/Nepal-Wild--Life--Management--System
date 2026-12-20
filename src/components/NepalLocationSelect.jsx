@@ -20,7 +20,7 @@ export default function NepalLocationSelect({ value = {}, onChange, lang = "np",
   const label = (np, en) => lang === "np" ? np : en;
   const display = (item) => lang === "np" ? item.nameNe : (item.nameEn || item.nameNe);
   const fieldName = (name) => prefix === "report" ? name : `${prefix}_${name}`;
-  const update = (patch) => onChange?.({ ...value, ...patch });
+  const update = (patch) => onChange?.({ ...value, ...patch, needs_confirmation: false });
   const names = getLocationNames({ province_code: selectedProvince?.code, district_code: selectedDistrict?.code, municipality_code: selectedMunicipality?.code, ward: selectedWard?.number });
 
   return (
@@ -77,6 +77,11 @@ export default function NepalLocationSelect({ value = {}, onChange, lang = "np",
         <input type="hidden" name={fieldName("ward")} value={selectedWard ? String(selectedWard.number) : ""} />
         <input type="hidden" name={fieldName("ward_code")} value={selectedWard?.code || ""} />
       </label>
+      {value.needs_confirmation && (
+        <p className="sm:col-span-2 text-xs text-amber-700" role="status">
+          {label("GPS बाट अनुमान गरिएको स्थान हो। सुरक्षित गर्नुअघि प्रदेश, जिल्ला, पालिका र वडा जाँच गर्नुहोस्।", "GPS suggested this area. Verify the province, district, municipality and ward before saving.")}
+        </p>
+      )}
     </div>
   );
 }
