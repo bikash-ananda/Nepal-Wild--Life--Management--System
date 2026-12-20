@@ -35,7 +35,7 @@ export default function NepalLocationSelect({ value = {}, onChange, lang = "np",
           {provinces.map((item) => <option key={item.code} value={item.code}>{display(item)}</option>)}
         </select>
         <input type="hidden" name={fieldName("province")} value={names.province} />
-        <input type="hidden" name={fieldName("province_code")} value={value.province_code || ""} />
+        <input type="hidden" name={fieldName("province_code")} value={selectedProvince?.code || ""} />
       </label>
       <label className="grid gap-1.5 text-sm font-semibold">
         {label("जिल्ला", "District")}
@@ -48,7 +48,7 @@ export default function NepalLocationSelect({ value = {}, onChange, lang = "np",
           {districts.map((item) => <option key={item.code} value={item.code}>{display(item)}</option>)}
         </select>
         <input type="hidden" name={fieldName("district")} value={names.district} />
-        <input type="hidden" name={fieldName("district_code")} value={value.district_code || ""} />
+        <input type="hidden" name={fieldName("district_code")} value={selectedDistrict?.code || ""} />
       </label>
       <label className="grid gap-1.5 text-sm font-semibold">
         {label("पालिका / गाउँपालिका", "Municipality / Rural municipality")}
@@ -61,7 +61,7 @@ export default function NepalLocationSelect({ value = {}, onChange, lang = "np",
           {localLevels.map((item) => <option key={item.code} value={item.code}>{display(item)}</option>)}
         </select>
         <input type="hidden" name={fieldName("municipality")} value={names.municipality} />
-        <input type="hidden" name={fieldName("municipality_code")} value={value.municipality_code || ""} />
+        <input type="hidden" name={fieldName("municipality_code")} value={selectedMunicipality?.code || ""} />
       </label>
       <label className="grid gap-1.5 text-sm font-semibold">
         {label("वडा नं.", "Ward number")}
