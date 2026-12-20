@@ -53,7 +53,7 @@ export default function ResearchManager() {
   const [editing, setEditing] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const allowed = ["admin", "researcher"].includes(user?.role);
+  const allowed = ["super_admin", "researcher"].includes(user?.role);
 
   const load = async () => {
     setLoading(true);
