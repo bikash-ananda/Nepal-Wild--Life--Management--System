@@ -3,6 +3,7 @@ import { addAudit } from "./db.js";
 import { entities } from "./entities.js";
 import { publicUser } from "./auth.js";
 import { routeReportToOfficers } from "./report-routing.js";
+import { linkRecordLocation } from "./locations.js";
 
 const privilegedEntities = new Set([
   "AIModel", "AuditLog", "AutomationRule", "Camera", "CameraPreset", "DatasetRecord", "Device", "DeviceTemplate",
@@ -116,7 +117,7 @@ export function normalizeListOptions(value, fallbackLimit) {
 
 function view(row, entity) {
   const raw = asObject(row.data);
-  const record = { ...sanitizeInventory(entity, raw), id: row.id };
+  const record = { ...sanitizeInventory(entity, raw), id: row.id, location_id: row.location_id || raw.location_id || null };
   if (row.created_by) Object.defineProperty(record, "__created_by", { value: String(row.created_by), enumerable: false });
   record.created_date = record.created_date || row.created_at;
   record.created_at = record.created_at || row.created_at;
@@ -284,7 +285,7 @@ export async function getRecord(pool, entity, id) {
     return result.rows[0] ? publicUser(result.rows[0]) : null;
   }
   const result = await pool.query(
-    "SELECT id, data, created_at, updated_at, created_by FROM app_records WHERE entity = $1 AND id = $2", [entity, id]
+    "SELECT id, data, location_id, created_at, updated_at, created_by FROM app_records WHERE entity = $1 AND id = $2", [entity, id]
   );
   return result.rows[0] ? view(result.rows[0], entity) : null;
 }
@@ -348,13 +349,13 @@ export async function listRecords(pool, entity, filter = {}, options = {}, user 
       const orderBy = sortKey ? `${sortColumn} ${direction} NULLS LAST` : "created_at DESC";
       params.push(limit, offset);
       result = await pool.query(
-        `SELECT id, data, created_at, updated_at, created_by FROM app_records WHERE ${clauses.join(" AND ")} ORDER BY ${orderBy} LIMIT $${params.length - 1} OFFSET $${params.length}`,
+        `SELECT id, data, location_id, created_at, updated_at, created_by FROM app_records WHERE ${clauses.join(" AND ")} ORDER BY ${orderBy} LIMIT $${params.length - 1} OFFSET $${params.length}`,
         params
       );
       paginatedInDatabase = true;
     } else {
       result = await pool.query(
-        "SELECT id, data, created_at, updated_at, created_by FROM app_records WHERE entity = $1 ORDER BY created_at DESC LIMIT 5000", [entity]
+        "SELECT id, data, location_id, created_at, updated_at, created_by FROM app_records WHERE entity = $1 ORDER BY created_at DESC LIMIT 5000", [entity]
       );
     }
     records = result.rows.map((row) => view(row, entity));
@@ -385,9 +386,10 @@ export async function createRecord(pool, entity, payload, actorId = null) {
   if (!data.created_at) data.created_at = data.created_date;
   data.updated_date = now;
   data.updated_at = now;
+  const locationId = await linkRecordLocation(pool, entity, data);
   const result = await pool.query(
-    "INSERT INTO app_records (entity, id, data, created_by, updated_by) VALUES ($1, $2, $3::jsonb, $4, $4) RETURNING id, data, created_at, updated_at, created_by",
-    [entity, id, JSON.stringify(data), actorId || null]
+    "INSERT INTO app_records (entity, id, data, location_id, created_by, updated_by) VALUES ($1, $2, $3::jsonb, $4, $5, $5) RETURNING id, data, location_id, created_at, updated_at, created_by",
+    [entity, id, JSON.stringify(data), locationId, actorId || null]
   );
   await addAudit(actorId, "record.create", entity, id);
   return view(result.rows[0], entity);
@@ -400,9 +402,10 @@ export async function updateRecord(pool, entity, id, patch, actorId = null) {
   const merged = { ...existing, ...asObject(patch), id, updated_date: now, updated_at: now };
   const data = { ...normalizeLocationFields(sanitizeInventory(entity, merged)), id, updated_date: now, updated_at: now };
   enforcePilotActions(entity, data);
+  const locationId = await linkRecordLocation(pool, entity, data, existing.location_id);
   const result = await pool.query(
-    "UPDATE app_records SET data = $3::jsonb, updated_at = now(), updated_by = $4 WHERE entity = $1 AND id = $2 RETURNING id, data, created_at, updated_at, created_by",
-    [entity, id, JSON.stringify(data), actorId || null]
+    "UPDATE app_records SET data = $3::jsonb, location_id = $4, updated_at = now(), updated_by = $5 WHERE entity = $1 AND id = $2 RETURNING id, data, location_id, created_at, updated_at, created_by",
+    [entity, id, JSON.stringify(data), locationId, actorId || null]
   );
   await addAudit(actorId, "record.update", entity, id);
   return view(result.rows[0], entity);
