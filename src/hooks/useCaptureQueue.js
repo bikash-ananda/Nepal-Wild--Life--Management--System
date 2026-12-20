@@ -142,7 +142,6 @@ export function useCaptureQueue(online, onProcessed) {
             action: "processCapture",
             capture_id: item.capture_id,
             photo_uri: upload.file_uri,
-            audio_uri: audioUri || undefined,
             latitude: item.latitude,
             longitude: item.longitude,
             accuracy: item.accuracy,

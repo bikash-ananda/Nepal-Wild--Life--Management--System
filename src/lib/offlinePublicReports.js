@@ -2,6 +2,13 @@ const DB_NAME = "wams-offline-reports";
 const DB_VERSION = 1;
 const STORE = "reports";
 const SYNC_TAG = "wams-public-report-sync";
+export const PUBLIC_CAPTURE_CONSENT_VERSION = "wlms-public-capture-v2";
+
+export function hasCurrentPublicCaptureConsent(payload) {
+  return payload?.consent === true
+    && Boolean(payload?.consent_at)
+    && payload?.consent_text_version === PUBLIC_CAPTURE_CONSENT_VERSION;
+}
 
 export async function requestOfflineStoragePersistence() {
   try {
@@ -108,7 +115,7 @@ export async function saveCaptureDraft({ id, payload, photoBlob, audioBlob = nul
     audio_blob: audioBlob,
     status: "draft",
     consent_at: consentAt || null,
-    consent_text_version: consentAt ? "wlms-public-capture-v1" : null,
+    consent_text_version: consentAt ? PUBLIC_CAPTURE_CONSENT_VERSION : null,
     attempts: 0,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
@@ -221,8 +228,10 @@ async function postJson(path, payload) {
 }
 
 async function sendCapture(record) {
-  if (record.payload?.consent !== true || !record.payload?.consent_at || record.payload?.consent_text_version !== "wlms-public-capture-v2") {
-    throw new Error("Please review and accept the current photo and location consent before uploading.");
+  if (!hasCurrentPublicCaptureConsent(record.payload)) {
+    const error = new Error("Please review and accept the current photo and location consent before uploading.");
+    error.status = 400;
+    throw error;
   }
   const reportToken = record.payload?.report_access_token || createReportAccessToken();
   const reportPayload = { ...record.payload, report_access_token: reportToken };

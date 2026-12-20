@@ -8,7 +8,19 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/use-toast";
-import { createOfflineReportId, createReportAccessToken, enqueueOfflineReport, saveCaptureDraft, deleteOfflineReport, getOfflineReport, getOfflineReports, updateOfflineReport, syncOfflineReports, requestOfflineReportSync, requestOfflineStoragePersistence, isTerminalPhotoReportStatus } from "@/lib/offlinePublicReports";
+import { PUBLIC_CAPTURE_CONSENT_VERSION, createOfflineReportId, createReportAccessToken, enqueueOfflineReport, saveCaptureDraft, deleteOfflineReport, getOfflineReport, getOfflineReports, updateOfflineReport, syncOfflineReports, requestOfflineReportSync, requestOfflineStoragePersistence, isTerminalPhotoReportStatus } from "@/lib/offlinePublicReports";
+
+const CONSENT_STORAGE_KEY = "wlms-photo-location-consent-v2";
+const CONSENT_AT_STORAGE_KEY = "wlms-photo-location-consent-at-v2";
+
+function readCurrentPhotoLocationConsentAt() {
+  try {
+    if (window.localStorage.getItem(CONSENT_STORAGE_KEY) !== "accepted") return null;
+    return window.localStorage.getItem(CONSENT_AT_STORAGE_KEY) || null;
+  } catch {
+    return null;
+  }
+}
 
 const labels = {
   en: {
@@ -75,12 +87,11 @@ export default function PublicCapture() {
   const [captureMetadata, setCaptureMetadata] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const CONSENT_STORAGE_KEY = "wlms-photo-location-consent-v2";
-  const [consent, setConsent] = useState(() => { try { return window.localStorage.getItem(CONSENT_STORAGE_KEY) === "accepted"; } catch { return false; } });
-  const [consentAt, setConsentAt] = useState(() => { try { return window.localStorage.getItem("wlms-photo-location-consent-at-v2") || null; } catch { return null; } });
-  const [consentPromptOpen, setConsentPromptOpen] = useState(() => { try { return window.localStorage.getItem(CONSENT_STORAGE_KEY) !== "accepted"; } catch { return true; } });
+  const [consentAt, setConsentAt] = useState(readCurrentPhotoLocationConsentAt);
+  const [consent, setConsent] = useState(() => Boolean(readCurrentPhotoLocationConsentAt()));
+  const [consentPromptOpen, setConsentPromptOpen] = useState(() => !readCurrentPhotoLocationConsentAt());
   const [captureLocationBusy, setCaptureLocationBusy] = useState(false);
-  const acceptPhotoLocationTerms = () => { const acceptedAt = new Date().toISOString(); try { window.localStorage.setItem(CONSENT_STORAGE_KEY, "accepted"); window.localStorage.setItem("wlms-photo-location-consent-at-v2", acceptedAt); } catch {} setConsent(true); setConsentAt(acceptedAt); setConsentPromptOpen(false); };
+  const acceptPhotoLocationTerms = () => { const acceptedAt = new Date().toISOString(); try { window.localStorage.setItem(CONSENT_STORAGE_KEY, "accepted"); window.localStorage.setItem(CONSENT_AT_STORAGE_KEY, acceptedAt); } catch {} setConsent(true); setConsentAt(acceptedAt); setConsentPromptOpen(false); };
 
   useEffect(() => {
     let restoredUrl = null;
@@ -92,8 +103,9 @@ export default function PublicCapture() {
       restoredUrl = URL.createObjectURL(draft.photo_blob);
       const payload = draft.payload || {};
       setPendingPhoto(restoredUrl);
-      setConsent(true);
-      setConsentAt(payload.consent_at || draft.consent_at || null);
+      const currentConsentAt = readCurrentPhotoLocationConsentAt();
+      setConsent(Boolean(currentConsentAt));
+      setConsentAt(currentConsentAt);
       setCaptureMetadata({
         capture_id: draft.id,
         captured_at: payload.captured_at || draft.created_at,
@@ -237,7 +249,7 @@ export default function PublicCapture() {
       location_captured_at: freshFix?.timestamp ? new Date(freshFix.timestamp).toISOString() : null,
       consent: true,
       consent_at: consentAt,
-      consent_text_version: "wlms-public-capture-v1",
+      consent_text_version: PUBLIC_CAPTURE_CONSENT_VERSION,
       report_access_token: reportAccessToken,
     };
     setCaptureMetadata({ capture_id: captureId, captured_at: capturedAt, coords: freshFix });
@@ -263,7 +275,7 @@ export default function PublicCapture() {
           location_captured_at: locationCapturedAt,
           consent: true,
           consent_at: consentAt,
-          consent_text_version: "wlms-public-capture-v1",
+          consent_text_version: PUBLIC_CAPTURE_CONSENT_VERSION,
         },
         status: "draft",
       });
@@ -288,7 +300,7 @@ export default function PublicCapture() {
         ...(existingDraft?.payload || {}),
         consent: true,
         consent_at: consentAt || existingDraft?.payload?.consent_at || new Date().toISOString(),
-        consent_text_version: "wlms-public-capture-v1",
+        consent_text_version: PUBLIC_CAPTURE_CONSENT_VERSION,
         latitude: point.latitude,
         longitude: point.longitude,
         accuracy: manualPoint ? null : point.accuracy ?? null,
@@ -471,8 +483,10 @@ export default function PublicCapture() {
                 <p className="mt-2 text-xl font-extrabold leading-snug text-slate-950 sm:text-2xl">
                   {reportResult.status === "waiting_for_upload"
                     ? (lang === "np" ? "फोनमा सुरक्षित — सर्भरमा पठाउन बाँकी" : "Saved on this phone — waiting to upload")
-                    : ["queued", "running", "still_processing"].includes(reportResult.status)
-                      ? (lang === "np" ? "फोटो प्राप्त भयो — AI विश्लेषण हुँदैछ" : "Photo received — AI analysis in progress")
+                    : reportResult.status === "queued"
+                      ? (lang === "np" ? "फोटो प्राप्त भयो — सर्भरमा प्रक्रिया हुन बाँकी" : "Photo received — waiting for server processing")
+                      : ["running", "still_processing"].includes(reportResult.status)
+                        ? (lang === "np" ? "AI विश्लेषण जारी छ" : "AI analysis is running")
                       : reportResult.status === "ai_identified_unverified"
                         ? (lang === "np" ? "AI को प्रारम्भिक पहिचान" : "AI preliminary identification")
                         : reportResult.status === "expert_verified"
@@ -517,8 +531,10 @@ export default function PublicCapture() {
             <h2 className="text-sm font-bold text-slate-900">{lang === "np" ? "तपाईंको फोटो प्रतिवेदन" : "Your photo report"}</h2>
             {reportResult.status === "waiting_for_upload" ? (
               <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "रिपोर्ट फोनमा सुरक्षित छ। इन्टरनेट जडान भएपछि सर्भरमा पठाइनेछ।" : "The report is saved on this phone and will upload when internet is available."}</p>
-            ) : ["queued", "running"].includes(reportResult.status) ? (
-              <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "तस्बिर प्राप्त भयो। AI विश्लेषण हुँदैछ।" : "Photo received. AI analysis is running."}</p>
+            ) : reportResult.status === "queued" ? (
+              <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "तस्बिर प्राप्त भयो। सर्भरमा प्रक्रिया हुन बाँकी छ।" : "Photo received. Waiting for server processing."}</p>
+            ) : reportResult.status === "running" ? (
+              <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "AI विश्लेषण हुँदैछ।" : "AI analysis is running."}</p>
             ) : reportResult.status === "still_processing" ? (
               <p className="mt-2 text-sm text-slate-700">{lang === "np" ? "विश्लेषण जारी छ। यो प्रतिवेदन फोनमा सुरक्षित छ; एप फेरि खोल्दा पछिल्लो अवस्था स्वतः जाँचिनेछ।" : "Analysis is still running. This report is saved on this phone and will be checked again when you reopen the app."}</p>
             ) : reportResult.status === "ai_identified_unverified" ? (

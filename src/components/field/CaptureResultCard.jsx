@@ -50,7 +50,7 @@ export default function CaptureResultCard({ item, onRetry, onRemove }) {
           {item.status === "processing" || item.status === "pending" ? (
             <div className="flex items-center gap-2 mt-2 text-sm text-slate-500">
               {item.status === "processing" && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{item.status === "pending" ? "Waiting for connection to sync…" : "Classifying animal…"}</span>
+              <span>{item.status === "pending" ? "Waiting for connection to sync…" : "Submitting capture…"}</span>
             </div>
           ) : item.status === "failed" ? (
             <p className="mt-2 text-xs text-rose-600 line-clamp-2">{item.error || "Processing failed"}</p>
