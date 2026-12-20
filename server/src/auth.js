@@ -3,26 +3,33 @@ import { createHash, randomBytes } from "node:crypto";
 import nodemailer from "nodemailer";
 import { addAudit } from "./db.js";
 
-// Public WLMS accounts expose only three roles. Legacy operational roles remain
+// Public WLMS accounts expose least-privilege roles. Legacy operational roles remain
 // accepted internally so existing permissions can be preserved during migration.
-export const allowedRoles = new Set(["super_admin", "researcher", "user"]);
+export const allowedRoles = new Set(["super_admin", "researcher", "farmer", "user"]);
 const legacyRoleFor = (role) => {
   if (role === "super_admin" || role === "admin") return "admin";
   if (role === "researcher") return "researcher";
+  if (role === "farmer") return "farmer";
   if (role === "user") return "user";
   return null;
 };
 const publicRoleFor = (role) => {
   if (role === "admin" || role === "super_admin") return "super_admin";
   if (role === "researcher" || role === "reviewer") return "researcher";
+  if (role === "farmer") return "farmer";
   return "user";
 };
+
+export function emailVerificationTokenHash(token) {
+  return createHash("sha256").update(String(token || "")).digest("hex");
+}
 
 export function publicUser(row) {
   return {
     id: String(row.id), email: row.email, full_name: row.full_name, role: publicRoleFor(row.role),
     status: row.status, site_ids: row.site_ids || [], created_at: row.created_at,
     updated_at: row.updated_at, last_login_at: row.last_login_at,
+    email_verified_at: row.email_verified_at || null,
   };
 }
 
@@ -37,7 +44,7 @@ export async function requireAuth(request, reply) {
     return reply.code(401).send({ error: "Session expired" });
   }
   const result = await request.server.pg.query(
-    "SELECT id, email, full_name, role, status, site_ids, session_version, created_at, updated_at, last_login_at FROM app_users WHERE id = $1",
+    "SELECT id, email, full_name, role, status, site_ids, session_version, email_verified_at, created_at, updated_at, last_login_at FROM app_users WHERE id = $1",
     [claims.sub]
   );
   const row = result.rows[0];
@@ -73,14 +80,14 @@ async function createUser(pool, payload, actorId = null, status = "active") {
   const password = String(payload.password || "");
   const fullName = String(payload.full_name || payload.name || "").trim();
   const requestedRole = String(payload.role || "user");
-  // Self-registration may request only User or Researcher. Both remain pending
-  // for review; privileged Super Admin accounts are created by an existing admin.
+  // Email-verified self-registration may request only Farmer/User or Researcher.
+  // Privileged Super Admin accounts are created by the bootstrap or an admin.
   const role = status === "pending"
-    ? (requestedRole === "researcher" ? "researcher" : requestedRole === "user" ? "user" : null)
+    ? (requestedRole === "researcher" ? "researcher" : requestedRole === "farmer" ? "farmer" : requestedRole === "user" ? "user" : null)
     : legacyRoleFor(requestedRole);
   if (!email.includes("@")) throw Object.assign(new Error("Enter a valid email address."), { statusCode: 400 });
   if (password.length < 12) throw Object.assign(new Error("Password must be at least 12 characters."), { statusCode: 400 });
-  if (!role || !allowedRoles.has(requestedRole) || (status === "pending" && !["user", "researcher"].includes(requestedRole))) throw Object.assign(new Error("Self-registration is available only for User and Researcher accounts."), { statusCode: 400 });
+  if (!role || !allowedRoles.has(requestedRole) || (status === "pending" && !["farmer", "user", "researcher"].includes(requestedRole))) throw Object.assign(new Error("Self-registration is available only for Farmer and Researcher accounts."), { statusCode: 400 });
   const passwordHash = await bcrypt.hash(password, 12);
   const siteIds = await validateSiteIds(pool, payload.site_ids);
   const result = await pool.query(
@@ -136,13 +143,116 @@ export async function seedAdmin(app, pool) {
   app.log.info("Created the primary WLMS Super Admin account from deployment environment.");
 }
 
+function verificationMailConfig() {
+  const host = String(process.env.SMTP_HOST || "").trim();
+  const from = String(process.env.SMTP_FROM || process.env.SMTP_USER || "").trim();
+  const appOrigin = String(process.env.APP_ORIGIN || "").trim();
+  if (!host || !from || !appOrigin) {
+    throw Object.assign(new Error("Email verification is not configured. Ask a WLMS administrator to configure the existing SMTP settings."), { statusCode: 503 });
+  }
+  let origin;
+  try {
+    origin = new URL(appOrigin);
+  } catch {
+    throw Object.assign(new Error("Email verification is not configured correctly."), { statusCode: 503 });
+  }
+  if (process.env.NODE_ENV === "production" && origin.protocol !== "https:") {
+    throw Object.assign(new Error("Email verification requires the HTTPS application address."), { statusCode: 503 });
+  }
+  return {
+    origin: origin.origin,
+    from,
+    transport: nodemailer.createTransport({
+      host,
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: process.env.SMTP_SECURE === "true",
+      auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD || "" } : undefined,
+    }),
+  };
+}
+
+async function issueEmailVerification(pool, user, mailConfig) {
+  const token = randomBytes(32).toString("hex");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT id FROM app_users WHERE id = $1 FOR UPDATE", [user.id]);
+    await client.query(
+      "UPDATE email_verification_tokens SET consumed_at = now() WHERE user_id = $1 AND consumed_at IS NULL",
+      [user.id]
+    );
+    await client.query(
+      "INSERT INTO email_verification_tokens (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '24 hours')",
+      [emailVerificationTokenHash(token), user.id]
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  const link = `${mailConfig.origin}/verify-email?token=${encodeURIComponent(token)}`;
+  await mailConfig.transport.sendMail({
+    from: mailConfig.from,
+    to: user.email,
+    subject: "Verify your WLMS email / WLMS इमेल प्रमाणित गर्नुहोस्",
+    text: [
+      "Please verify your email address to activate your WLMS account. This link expires in 24 hours:",
+      link,
+      "",
+      "आफ्नो WLMS खाता सक्रिय गर्न इमेल ठेगाना प्रमाणित गर्नुहोस्। यो लिंक २४ घण्टामा समाप्त हुनेछ:",
+      link,
+      "",
+      "If you did not request this account, ignore this message.",
+      "तपाईंले खाता अनुरोध गर्नुभएको होइन भने यो सन्देश बेवास्ता गर्नुहोस्।",
+    ].join("\n"),
+  });
+}
+
+export async function verifyEmailToken(pool, token, audit = addAudit) {
+  const suppliedToken = String(token || "");
+  if (!/^[a-f0-9]{64}$/i.test(suppliedToken)) return null;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found = await client.query(
+      `SELECT t.user_id, u.email, u.role, u.status
+       FROM email_verification_tokens t
+       JOIN app_users u ON u.id = t.user_id
+       WHERE t.token_hash = $1 AND t.consumed_at IS NULL AND t.expires_at > now()
+       FOR UPDATE OF t, u`,
+      [emailVerificationTokenHash(suppliedToken)]
+    );
+    const row = found.rows[0];
+    if (!row || row.status === "disabled") {
+      await client.query("ROLLBACK");
+      return null;
+    }
+    await client.query("UPDATE email_verification_tokens SET consumed_at = now() WHERE token_hash = $1", [emailVerificationTokenHash(suppliedToken)]);
+    await client.query(
+      "UPDATE app_users SET email_verified_at = COALESCE(email_verified_at, now()), status = 'active', updated_at = now() WHERE id = $1",
+      [row.user_id]
+    );
+    await client.query("COMMIT");
+    await audit(row.user_id, "auth.email_verified", "User", String(row.user_id), { role: row.role });
+    return { email: row.email, role: publicRoleFor(row.role) };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export function registerAuthRoutes(app, pool) {
   app.post("/api/auth/login", { config: { rateLimit: { max: 10, timeWindow: "15 minutes" } } }, async (request, reply) => {
     if (!checkOrigin(request, reply)) return;
     const email = String(request.body?.email || "").trim().toLowerCase();
     const password = String(request.body?.password || "");
     const result = await pool.query(
-      "SELECT id, email, password_hash, full_name, role, status, site_ids, session_version, created_at, updated_at FROM app_users WHERE email = $1",
+      "SELECT id, email, password_hash, full_name, role, status, site_ids, session_version, email_verified_at, created_at, updated_at FROM app_users WHERE email = $1",
       [email]
     );
     const row = result.rows[0];
@@ -170,11 +280,73 @@ export function registerAuthRoutes(app, pool) {
       return reply.code(403).send({ error: "Registration is closed. Ask an administrator to create your account." });
     }
     const requestedRole = String(request.body?.role || "user");
-    if (!["user", "researcher"].includes(requestedRole)) {
-      return reply.code(400).send({ error: "Choose User or Researcher. Super Admin accounts can only be created by an existing administrator." });
+    if (!["farmer", "user", "researcher"].includes(requestedRole)) {
+      return reply.code(400).send({ error: "Choose Farmer or Researcher. Super Admin accounts can only be created by an existing administrator." });
     }
-    const user = await createUser(pool, { ...(request.body || {}), role: requestedRole }, null, "pending");
-    return reply.code(202).send({ pending: true, role: user.role, email: user.email });
+    let mailConfig;
+    try {
+      mailConfig = verificationMailConfig();
+    } catch (error) {
+      return reply.code(error.statusCode || 503).send({ error: error.message });
+    }
+    const email = String(request.body?.email || "").trim().toLowerCase();
+    const role = legacyRoleFor(requestedRole);
+    const existing = await pool.query("SELECT id, email, role, status, email_verified_at FROM app_users WHERE email = $1", [email]);
+    let user = existing.rows[0] || null;
+    if (!user) {
+      try {
+        user = await createUser(pool, { ...(request.body || {}), role: requestedRole }, null, "pending");
+      } catch (error) {
+        if (error.code !== "23505") throw error;
+        return reply.code(202).send({ verification_required: true });
+      }
+    }
+    if (user.status === "pending" && !user.email_verified_at && user.role === role) {
+      try {
+        await issueEmailVerification(pool, user, mailConfig);
+      } catch (error) {
+        request.log.error({ code: error.code || "smtp_error" }, "WLMS account verification email could not be sent");
+        return reply.code(503).send({ error: "The account is saved but the verification email could not be sent. Use Resend verification or contact a WLMS administrator." });
+      }
+    }
+    return reply.code(202).send({ verification_required: true });
+  });
+
+  app.post("/api/auth/verify-email", {
+    config: { rateLimit: { max: 10, timeWindow: "1 hour" } },
+  }, async (request, reply) => {
+    if (!checkOrigin(request, reply)) return;
+    const result = await verifyEmailToken(pool, request.body?.token);
+    if (!result) return reply.code(400).send({ error: "This verification link is invalid or expired. Request a new one." });
+    return { verified: true, role: result.role };
+  });
+
+  app.post("/api/auth/resend-verification", {
+    config: { rateLimit: { max: 3, timeWindow: "1 hour" } },
+  }, async (request, reply) => {
+    if (!checkOrigin(request, reply)) return;
+    const email = String(request.body?.email || "").trim().toLowerCase();
+    if (!email) return reply.code(400).send({ error: "Enter the email address used for registration." });
+    let mailConfig;
+    try {
+      mailConfig = verificationMailConfig();
+    } catch (error) {
+      return reply.code(error.statusCode || 503).send({ error: error.message });
+    }
+    const result = await pool.query(
+      "SELECT id, email, role, status, email_verified_at FROM app_users WHERE email = $1",
+      [email]
+    );
+    const user = result.rows[0];
+    if (user && user.status === "pending" && !user.email_verified_at && ["farmer", "user", "researcher"].includes(user.role)) {
+      try {
+        await issueEmailVerification(pool, user, mailConfig);
+      } catch (error) {
+        request.log.error({ code: error.code || "smtp_error" }, "WLMS account verification email could not be resent");
+        return reply.code(503).send({ error: "The verification email could not be sent. Try again later or contact a WLMS administrator." });
+      }
+    }
+    return { success: true };
   });
 
   app.post("/api/auth/request-password-reset", { config: { rateLimit: { max: 5, timeWindow: "1 hour" } } }, async (request, reply) => {
@@ -223,7 +395,7 @@ export function registerAuthRoutes(app, pool) {
 
   app.get("/api/admin/users", { preHandler: requireAuth }, async (request, reply) => {
     if (request.user.role !== "admin") return reply.code(403).send({ error: "Administrator access required." });
-    const result = await pool.query("SELECT id, email, full_name, role, status, site_ids, created_at, updated_at, last_login_at FROM app_users ORDER BY created_at DESC");
+    const result = await pool.query("SELECT id, email, full_name, role, status, site_ids, email_verified_at, created_at, updated_at, last_login_at FROM app_users ORDER BY created_at DESC");
     return result.rows.map(publicUser);
   });
 

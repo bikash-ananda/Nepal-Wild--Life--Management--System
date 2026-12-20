@@ -9,13 +9,15 @@ CREATE TABLE IF NOT EXISTS app_users (
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'pending', 'disabled')),
   site_ids text[] NOT NULL DEFAULT ARRAY[]::text[],
   session_version integer NOT NULL DEFAULT 0,
+  email_verified_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   last_login_at timestamptz
 );
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 0;
--- New self-registered accounts use the standard User role. Existing role values
--- are intentionally preserved; auth.js maps legacy roles to the three public account types.
+ALTER TABLE app_users ADD COLUMN IF NOT EXISTS email_verified_at timestamptz;
+-- Existing role values are intentionally preserved; auth.js maps legacy roles
+-- to the public Super Admin, Researcher, Farmer, and User account types.
 ALTER TABLE app_users ALTER COLUMN role SET DEFAULT 'user';
 
 CREATE TABLE IF NOT EXISTS app_records (
@@ -159,6 +161,17 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
   consumed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS email_verification_tokens (
+  token_hash text PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  consumed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS email_verification_tokens_user_idx
+  ON email_verification_tokens (user_id, expires_at DESC)
+  WHERE consumed_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS automation_runs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

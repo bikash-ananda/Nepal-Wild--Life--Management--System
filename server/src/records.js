@@ -11,7 +11,7 @@ const privilegedEntities = new Set([
   "NotificationRule", "ResponseProtocol", "Sensor", "StreamSession", "TeamMember", "TrainingJob", "User", "VerificationSample",
 ]);
 const unscopedPrivilegedReaders = new Map([
-  ["CameraPreset", new Set(["user"])],
+  ["CameraPreset", new Set(["user", "farmer"])],
   ["VerificationSample", new Set(["reviewer"])],
 ]);
 const siteSensitiveReportEntities = new Set([
@@ -227,7 +227,7 @@ export function canWrite(user, entity) {
   if (superAdminOnlyWriteEntities.has(entity)) return user.role === "admin";
   if (["admin", "researcher"].includes(user.role)) return true;
   // Standard users may submit and manage only their own wildlife/conflict reports.
-  if (user.role === "user") return ["HwcCase", "Incident", "WildlifeObservation"].includes(entity);
+  if (["user", "farmer"].includes(user.role)) return ["HwcCase", "Incident", "WildlifeObservation"].includes(entity);
   return fieldWriteEntities.has(entity) && ["reviewer", "field_officer", "field_worker", "community_reporter"].includes(user.role);
 }
 
@@ -250,7 +250,7 @@ export function canReadSite(user, record) {
 }
 
 function canModifyRecord(user, record) {
-  if (user.role !== "user") return true;
+  if (!["user", "farmer"].includes(user.role)) return true;
   const owners = [record.__created_by, record.created_by, record.reported_by, record.reporter_id, record.user_id]
     .filter((value) => value != null).map(String);
   return owners.includes(String(user.id));
@@ -279,7 +279,7 @@ export function canReadRecord(user, entity, record) {
 export async function getRecord(pool, entity, id) {
   if (entity === "User") {
     const result = await pool.query(
-      "SELECT id, email, full_name, role, status, site_ids, created_at, updated_at, last_login_at FROM app_users WHERE id = $1",
+      "SELECT id, email, full_name, role, status, site_ids, email_verified_at, created_at, updated_at, last_login_at FROM app_users WHERE id = $1",
       [id]
     );
     return result.rows[0] ? publicUser(result.rows[0]) : null;
@@ -301,7 +301,7 @@ export async function listRecords(pool, entity, filter = {}, options = {}, user 
   if (entity === "User") {
     if (user?.role !== "admin") throw Object.assign(new Error("Administrator access required."), { statusCode: 403 });
     const result = await pool.query(
-      "SELECT id, email, full_name, role, status, site_ids, created_at, updated_at, last_login_at FROM app_users ORDER BY created_at DESC LIMIT 500"
+      "SELECT id, email, full_name, role, status, site_ids, email_verified_at, created_at, updated_at, last_login_at FROM app_users ORDER BY created_at DESC LIMIT 500"
     );
     records = result.rows.map(publicUser);
   } else {

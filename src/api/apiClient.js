@@ -587,23 +587,35 @@ export const api = {
         body: JSON.stringify(payload),
       }),
 
+    verifyEmail: (token) =>
+      request("/api/auth/verify-email", {
+        method: "POST",
+        body: JSON.stringify({ token }),
+      }),
+
+    resendVerification: (email) =>
+      request("/api/auth/resend-verification", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      }),
+
     loginWithProvider: () => {
       throw new Error(
         "External sign-in is not configured for this deployment."
       );
     },
 
-    verifyOtp: () => {
-      throw new Error(
-        "Email verification is not enabled. New accounts need administrator approval."
-      );
-    },
+    verifyOtp: (token) =>
+      request("/api/auth/verify-email", {
+        method: "POST",
+        body: JSON.stringify({ token }),
+      }),
 
-    resendOtp: () => {
-      throw new Error(
-        "Email verification is not enabled. New accounts need administrator approval."
-      );
-    },
+    resendOtp: (email) =>
+      request("/api/auth/resend-verification", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      }),
 
     setToken: () => {},
   },

@@ -73,7 +73,7 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
   if (isPublic && body.consent !== true) {
     throw Object.assign(new Error("Consent is required before submitting a public wildlife photo."), { statusCode: 400 });
   }
-  if (user && !["admin", "researcher", "reviewer", "field_officer", "field_worker", "community_reporter", "user"].includes(user.role)) {
+  if (user && !["admin", "researcher", "reviewer", "field_officer", "field_worker", "community_reporter", "user", "farmer"].includes(user.role)) {
     throw Object.assign(new Error("Your account cannot submit field observations."), { statusCode: 403 });
   }
   const reportToken = String(body.report_access_token || "");

@@ -385,7 +385,7 @@ function SystemDashboard() {
 
 export default function Home() {
   const { user } = useAuth();
-  if (user?.role === "user") return <UserDashboard />;
+  if (["farmer", "user"].includes(user?.role)) return <UserDashboard />;
   if (user?.role === "researcher") return <ResearcherDashboard />;
   return <SystemDashboard />;
 }

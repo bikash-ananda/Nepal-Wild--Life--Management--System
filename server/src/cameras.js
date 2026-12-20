@@ -9,8 +9,8 @@ import { audioEvidenceEnabled, cameraAudioAvailable } from "./audio-policy.js";
 import { deterrenceAllowed, normalizeTunnelProfile, p2pEnabled, p2pTarget, parsePortRange, privateControlRoute } from "./p2p-tunnel.js";
 
 const managerRoles = new Set(["admin"]);
-const farmOperatorRoles = new Set(["admin", "user"]);
-const viewerRoles = new Set(["admin", "researcher", "reviewer", "technician", "user"]);
+const farmOperatorRoles = new Set(["admin", "user", "farmer"]);
+const viewerRoles = new Set(["admin", "researcher", "reviewer", "technician", "user", "farmer"]);
 const mediaApiBase = () => process.env.MEDIAMTX_API_URL || "http://mediamtx:9997";
 
 function httpError(statusCode, message) {
