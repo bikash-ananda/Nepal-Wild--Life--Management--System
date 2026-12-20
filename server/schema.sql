@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS app_users (
   email text NOT NULL UNIQUE,
   password_hash text NOT NULL,
   full_name text NOT NULL DEFAULT '',
-  role text NOT NULL DEFAULT 'field_worker',
+  role text NOT NULL DEFAULT 'user',
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'pending', 'disabled')),
   site_ids text[] NOT NULL DEFAULT ARRAY[]::text[],
   session_version integer NOT NULL DEFAULT 0,
