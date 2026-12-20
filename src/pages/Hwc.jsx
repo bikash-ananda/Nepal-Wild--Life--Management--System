@@ -205,10 +205,24 @@ export default function Hwc() {
               <CurrentLocationButton onCapture={async ({ latitude, longitude, accuracy }) => {
                 setForm((current) => ({ ...current, latitude: String(latitude), longitude: String(longitude), location_accuracy_m: accuracy, location_source: "gps" }));
                 try {
+                  const spatial = await api.locations.resolve({ latitude, longitude });
+                  if (spatial?.match) {
+                    setForm((current) => ({ ...current, ...spatial.match, location_source: "gps" }));
+                    return;
+                  }
                   const suggestion = await api.public.reverseGeocode({ latitude, longitude });
                   if (suggestion?.configured) setForm((current) => ({ ...current, ...matchAdministrativeLocation(suggestion), location_name: suggestion.display_name || current.location_name }));
-                } catch { /* GPS coordinates remain available; the user can choose the area manually. */ }
+                } catch {
+                  try {
+                    const suggestion = await api.public.reverseGeocode({ latitude, longitude });
+                    if (suggestion?.configured) setForm((current) => ({ ...current, ...matchAdministrativeLocation(suggestion), location_name: suggestion.display_name || current.location_name }));
+                  } catch { /* GPS coordinates remain available; the user can choose the area manually. */ }
+                }
               }} />
+            </div>
+            <div className="col-span-2 rounded-xl border border-slate-200 p-3">
+              <div className="mb-2 text-sm font-semibold text-slate-700">{t("common.locationArea")}</div>
+              <NepalLocationSelect value={form} onChange={setForm} lang="np" prefix="report" />
             </div>
             <div className="col-span-2 space-y-1.5">
               <Label>{t("common.locationArea")}</Label>
