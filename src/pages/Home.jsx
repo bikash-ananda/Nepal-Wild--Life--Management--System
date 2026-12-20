@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useAuth } from "@/lib/AuthContext";
 import UserDashboard from "@/components/UserDashboard";
+import ResearcherDashboard from "@/components/ResearcherDashboard";
 import { Link } from "react-router-dom";
 import {
   Camera, Target, AlertTriangle, TrendingUp, Zap, Cpu,
@@ -385,5 +386,6 @@ function SystemDashboard() {
 export default function Home() {
   const { user } = useAuth();
   if (user?.role === "user") return <UserDashboard />;
+  if (user?.role === "researcher") return <ResearcherDashboard />;
   return <SystemDashboard />;
 }
