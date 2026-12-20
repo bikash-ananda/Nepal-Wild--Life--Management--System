@@ -4,6 +4,7 @@ import { api } from "@/api/apiClient";
 import PageHeader from "@/components/PageHeader";
 import StatusBadge from "@/components/StatusBadge";
 import EmptyState from "@/components/EmptyState";
+import NepalLocationSelect from "@/components/NepalLocationSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -20,7 +21,7 @@ export default function Sites() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", code: "", region: "District", latitude: "", longitude: "", address: "", geofence_radius_m: 100 });
+  const [form, setForm] = useState({ name: "", code: "", region: "District", latitude: "", longitude: "", address: "", geofence_radius_m: 100, province: "", province_code: "", district: "", district_code: "", municipality: "", municipality_code: "", ward: "", ward_code: "" });
 
   const load = () => {
     setLoading(true);
@@ -48,7 +49,7 @@ export default function Sites() {
       });
       toast({ title: "Site created" });
       setOpen(false);
-      setForm({ name: "", code: "", region: "District", latitude: "", longitude: "", address: "", geofence_radius_m: 100 });
+      setForm({ name: "", code: "", region: "District", latitude: "", longitude: "", address: "", geofence_radius_m: 100, province: "", province_code: "", district: "", district_code: "", municipality: "", municipality_code: "", ward: "", ward_code: "" });
       load();
     } catch (e) {
       toast({ title: "Failed to create site", variant: "destructive" });
@@ -91,6 +92,10 @@ export default function Sites() {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+                <div className="col-span-2 rounded-xl border border-slate-200 p-3">
+                  <div className="mb-2 text-sm font-semibold text-slate-700">Administrative location</div>
+                  <NepalLocationSelect value={form} onChange={setForm} lang="np" prefix="site" />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Latitude</Label>
