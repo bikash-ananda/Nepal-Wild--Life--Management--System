@@ -631,6 +631,86 @@ CREATE INDEX IF NOT EXISTS wildlife_ai_jobs_queue_idx
 CREATE INDEX IF NOT EXISTS wildlife_ai_jobs_observation_idx
   ON wildlife_ai_jobs (observation_id);
 
+-- Reconcile old pending photo captures without exposing observation JSON or
+-- precise locations to the SpeciesNet worker. The optional dry run returns a
+-- count only; apply is idempotent on wildlife_ai_jobs.capture_id.
+CREATE OR REPLACE FUNCTION public.wlms_reconcile_speciesnet_jobs(
+  p_limit integer,
+  p_apply boolean DEFAULT false
+) RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+  affected integer := 0;
+BEGIN
+  IF p_limit < 1 OR p_limit > 1000 THEN
+    RAISE EXCEPTION 'reconciliation limit must be between 1 and 1000';
+  END IF;
+
+  IF NOT p_apply THEN
+    SELECT count(*)::integer INTO affected
+    FROM (
+      SELECT sample.id
+      FROM public.app_records AS sample
+      JOIN public.app_records AS observation
+        ON observation.entity = 'WildlifeObservation'
+       AND observation.id = sample.data->>'observation_id'
+      JOIN public.media_assets AS media
+        ON media.id::text = substring(sample.data->>'image_url' FROM '/api/media/([0-9a-fA-F-]{36})$')
+       AND media.content_type LIKE 'image/%'
+      WHERE sample.entity = 'VerificationSample'
+        AND sample.data->>'status' = 'pending'
+        AND sample.data->>'source' IN ('public_capture', 'field_capture', 'recovered_capture')
+        AND NULLIF(sample.data->>'capture_id', '') IS NOT NULL
+        AND sample.data->>'image_url' ~ '/api/media/[0-9a-fA-F-]{36}$'
+        AND NOT EXISTS (
+          SELECT 1 FROM public.wildlife_ai_jobs AS job
+          WHERE job.capture_id = sample.data->>'capture_id'
+        )
+      ORDER BY sample.created_at, sample.id
+      LIMIT p_limit
+    ) AS candidates;
+    RETURN affected;
+  END IF;
+
+  WITH candidates AS (
+    SELECT sample.data->>'capture_id' AS capture_id,
+           sample.data->>'observation_id' AS observation_id,
+           sample.id AS verification_sample_id,
+           media.id AS media_asset_id
+    FROM public.app_records AS sample
+    JOIN public.app_records AS observation
+      ON observation.entity = 'WildlifeObservation'
+     AND observation.id = sample.data->>'observation_id'
+    JOIN public.media_assets AS media
+      ON media.id::text = substring(sample.data->>'image_url' FROM '/api/media/([0-9a-fA-F-]{36})$')
+     AND media.content_type LIKE 'image/%'
+    WHERE sample.entity = 'VerificationSample'
+      AND sample.data->>'status' = 'pending'
+      AND sample.data->>'source' IN ('public_capture', 'field_capture', 'recovered_capture')
+      AND NULLIF(sample.data->>'capture_id', '') IS NOT NULL
+      AND sample.data->>'image_url' ~ '/api/media/[0-9a-fA-F-]{36}$'
+      AND NOT EXISTS (
+        SELECT 1 FROM public.wildlife_ai_jobs AS job
+        WHERE job.capture_id = sample.data->>'capture_id'
+      )
+    ORDER BY sample.created_at, sample.id
+    LIMIT p_limit
+  )
+  INSERT INTO public.wildlife_ai_jobs (
+    capture_id, observation_id, verification_sample_id, media_asset_id
+  )
+  SELECT capture_id, observation_id, verification_sample_id, media_asset_id
+  FROM candidates
+  ON CONFLICT (capture_id) DO NOTHING;
+  GET DIAGNOSTICS affected = ROW_COUNT;
+  RETURN affected;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.wlms_reconcile_speciesnet_jobs(integer, boolean) FROM PUBLIC;
+
 CREATE TABLE IF NOT EXISTS wildlife_ai_reviews (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   job_id uuid NOT NULL REFERENCES wildlife_ai_jobs(id) ON DELETE RESTRICT,

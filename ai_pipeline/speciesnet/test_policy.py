@@ -65,6 +65,33 @@ class SpeciesNetPolicyTests(unittest.TestCase):
         self.assertEqual(result["status"], "expert_review_required")
         self.assertEqual(result["reason"], "detector_output_not_species_identification")
 
+    def test_image_level_prediction_is_preserved_when_boxes_have_no_individual_classifier(self):
+        result = evaluate_prediction({
+            "prediction": TIGER,
+            "prediction_score": 0.85,
+            "prediction_source": "classifier",
+            "detections": [{"category": "1", "bbox": [0.1, 0.2, 0.3, 0.4], "conf": 0.91}],
+        })
+        self.assertEqual(result["identification"], "tiger")
+        self.assertEqual(result["animal_count"], 1)
+        self.assertEqual(result["detections"][0]["bbox_xywh"], [0.1, 0.2, 0.3, 0.4])
+        self.assertFalse(result["requires_expert_review"])
+
+    def test_image_level_prediction_with_multiple_unclassified_boxes_requires_review(self):
+        result = evaluate_prediction({
+            "prediction": TIGER,
+            "prediction_score": 0.85,
+            "prediction_source": "classifier",
+            "detections": [
+                {"category": "1", "bbox": [0.1, 0.2, 0.3, 0.4]},
+                {"category": "1", "bbox": [0.5, 0.2, 0.3, 0.4]},
+            ],
+        })
+        self.assertEqual(result["reason"], "per_animal_species_classification_missing")
+        self.assertEqual(result["identification"], "tiger")
+        self.assertEqual(result["animal_count"], 2)
+        self.assertTrue(result["requires_expert_review"])
+
     def test_human_detection_is_not_used_by_processed_output_fallback(self):
         result = evaluate_prediction({"detections": [{
             "category": "2", "label": "human", "conf": 0.999,
@@ -100,6 +127,47 @@ class SpeciesNetPolicyTests(unittest.TestCase):
             "class": TIGER, "score": 0.90, "source": "classifier",
         }})
         self.assertEqual(result["status"], "ai_identified_unverified")
+
+    def test_multiple_same_species_animals_keep_separate_boxes(self):
+        result = evaluate_prediction({
+            "prediction": TIGER,
+            "prediction_score": 0.91,
+            "prediction_source": "classifier",
+            "detections": [
+                {"category": "1", "bbox": [0.1, 0.2, 0.3, 0.4], "conf": 0.95,
+                 "processed_classification": {"class": TIGER, "score": 0.91, "source": "classifier"}},
+                {"category": 1, "bbox": [0.6, 0.2, 0.25, 0.5], "conf": 0.89,
+                 "processed_classification": {"class": TIGER, "score": 0.83, "source": "classifier"}},
+            ],
+        })
+        self.assertEqual(result["animal_count"], 2)
+        self.assertEqual(len(result["detections"]), 2)
+        self.assertEqual(result["detections"][1]["bbox_xywh"], [0.6, 0.2, 0.25, 0.5])
+        self.assertEqual(result["identification"], "tiger")
+        self.assertFalse(result["verified"])
+        self.assertFalse(result["final_identification"])
+
+    def test_multiple_species_force_expert_review_without_losing_detections(self):
+        leopard = "taxon;mammalia;carnivora;felidae;panthera;pardus;leopard"
+        result = evaluate_prediction({"detections": [
+            {"category": "1", "bbox": [0.1, 0.1, 0.3, 0.3],
+             "processed_classification": {"class": TIGER, "score": 0.93, "source": "classifier"}},
+            {"category": "1", "bbox": [0.5, 0.1, 0.3, 0.3],
+             "processed_classification": {"class": leopard, "score": 0.94, "source": "classifier"}},
+        ]})
+        self.assertEqual(result["reason"], "multiple_species_in_image")
+        self.assertIsNone(result["identification"])
+        self.assertEqual(result["animal_count"], 2)
+        self.assertEqual(len(result["detections"]), 2)
+        self.assertTrue(result["requires_expert_review"])
+        self.assertFalse(result["verified"])
+
+    def test_invalid_or_out_of_bounds_detection_box_is_not_exposed(self):
+        result = evaluate_prediction({"detections": [
+            {"category": "1", "bbox": [0.8, 0.1, 0.4, 0.2],
+             "processed_classification": {"class": TIGER, "score": 0.93, "source": "classifier"}},
+        ]})
+        self.assertIsNone(result["detections"][0]["bbox_xywh"])
 
 
 if __name__ == "__main__":

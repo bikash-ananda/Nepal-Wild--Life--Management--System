@@ -232,6 +232,9 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
         "provider_not_connected",
         "security_agent_unavailable",
         "unsupported_capability",
+        "inference_pending",
+        "inference_job_not_found",
+        "verification_sample_reference_required",
       ]);
       if (unavailableStatuses.has(String(result.status || ""))) {
         return transition(taskId, "blocked", { type: "executor", id: null }, {

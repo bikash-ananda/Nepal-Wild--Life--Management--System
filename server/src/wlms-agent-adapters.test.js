@@ -168,6 +168,68 @@ test("Communications Agent drafts but does not send messages without provider in
   assert.equal(delivery.status, "provider_not_connected");
 });
 
+test("Wildlife Recognition Agent returns the linked SpeciesNet prediction as unverified", async () => {
+  let queryArgs;
+  const pool = { async query(sql, args) {
+    assert.match(sql, /JOIN app_records AS sample/);
+    queryArgs = args;
+    return { rows: [{
+      status: "ai_identified_unverified",
+      model_version: "4.0.3a",
+      updated_at: "2026-12-20T00:00:00Z",
+      result: { model_id: "SpeciesNet", identification: "rhesus macaque", confidence: 0.88, verified: false },
+    }] };
+  } };
+  const result = await createWlmsAgentAdapters(pool)["wildlife-recognition"]({ task: {
+    requested_capability: "image_analysis",
+    site_id: "site-21",
+    input_refs: [{ type: "verification_sample", id: "sample-1" }],
+  } });
+  assert.deepEqual(queryArgs, ["sample-1", "site-21"]);
+  assert.equal(result.status, "prediction_ready");
+  assert.equal(result.result.identification, "rhesus macaque");
+  assert.equal(result.verification, "unverified");
+  assert.equal(result.requiresHumanReview, true);
+});
+
+test("Wildlife Recognition Agent reports pending inference instead of claiming a result", async () => {
+  const pool = { async query() { return { rows: [{ status: "queued", result: {}, updated_at: "2026-12-20T00:00:00Z" }] }; } };
+  const result = await createWlmsAgentAdapters(pool)["wildlife-recognition"]({ task: {
+    requested_capability: "detection_review",
+    site_id: "site-21",
+    input_refs: [{ type: "verification_sample", id: "sample-1" }],
+  } });
+  assert.equal(result.status, "inference_pending");
+  assert.equal(result.queueStatus, "queued");
+  assert.equal(result.verification, "unverified");
+});
+
+test("Wildlife Recognition Agent keeps the model result separate from a human correction", async () => {
+  const original = { identification: "rhesus macaque", confidence: 0.71, verified: false };
+  const humanReview = { decision: "corrected", verified_label: "leopard", reviewed_at: "2026-12-20T00:00:00Z" };
+  const pool = { async query() { return { rows: [{
+    status: "expert_verified", model_version: "4.0.3a", result: { ...original, human_review: humanReview },
+  }] }; } };
+  const result = await createWlmsAgentAdapters(pool)["wildlife-recognition"]({ task: {
+    requested_capability: "detection_review",
+    input_refs: [{ type: "verification_sample", id: "sample-1" }],
+  } });
+  assert.equal(result.verification, "human_verified");
+  assert.deepEqual(result.result.human_review, humanReview);
+  assert.equal(result.result.identification, "rhesus macaque");
+  assert.equal(result.requiresHumanReview, false);
+});
+
+test("Wildlife Recognition Agent requires an authorized sample reference", async () => {
+  let queried = false;
+  const pool = { async query() { queried = true; return { rows: [] }; } };
+  const result = await createWlmsAgentAdapters(pool)["wildlife-recognition"]({ task: {
+    requested_capability: "image_analysis", input_refs: [],
+  } });
+  assert.equal(result.status, "verification_sample_reference_required");
+  assert.equal(queried, false);
+});
+
 
 test("Field Research observation assist checks a linked site-scoped record without writing or classifying", async () => {
   let sql = "";

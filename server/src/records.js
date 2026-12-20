@@ -287,7 +287,51 @@ export async function getRecord(pool, entity, id) {
   const result = await pool.query(
     "SELECT id, data, location_id, created_at, updated_at, created_by FROM app_records WHERE entity = $1 AND id = $2", [entity, id]
   );
-  return result.rows[0] ? view(result.rows[0], entity) : null;
+  if (!result.rows[0]) return null;
+  const record = view(result.rows[0], entity);
+  if (entity !== "VerificationSample" || !record.capture_id) return record;
+  const job = await pool.query(
+    "SELECT status, result, model_version, updated_at FROM wildlife_ai_jobs WHERE capture_id = $1",
+    [record.capture_id]
+  );
+  return job.rows[0] ? mergeSpeciesNetJob(record, job.rows[0]) : record;
+}
+
+function mergeSpeciesNetJob(record, job) {
+  const result = job.result && typeof job.result === "object" && !Array.isArray(job.result) ? job.result : {};
+  const detections = Array.isArray(result.detections) ? result.detections : [];
+  return {
+    ...record,
+    ai_job_status: job.status,
+    ai_result: result,
+    ai_prediction: result.identification ?? record.ai_prediction ?? null,
+    ai_confidence: result.confidence !== null && result.confidence !== undefined && Number.isFinite(Number(result.confidence))
+      ? Number(result.confidence) : record.ai_confidence ?? null,
+    ai_model_version: job.model_version || result.model_version || record.ai_model_version || null,
+    model_detections: detections.map((detection) => ({
+      label: detection.identification || "Animal candidate",
+      confidence: detection.confidence !== null && detection.confidence !== undefined && Number.isFinite(Number(detection.confidence))
+        ? Number(detection.confidence) : Number(detection.detection_confidence) || 0,
+      bbox: detection.bbox_xywh || null,
+      candidates: Array.isArray(detection.candidates) ? detection.candidates : [],
+      requires_expert_review: Boolean(detection.requires_expert_review),
+    })),
+  };
+}
+
+async function attachSpeciesNetJobs(pool, records) {
+  const samples = records.filter((record) => typeof record.capture_id === "string" && record.capture_id);
+  if (!samples.length) return records;
+  const captures = samples.map((record) => record.capture_id);
+  const result = await pool.query(
+    "SELECT capture_id, status, result, model_version, updated_at FROM wildlife_ai_jobs WHERE capture_id = ANY($1::text[])",
+    [captures]
+  );
+  const byCapture = new Map(result.rows.map((job) => [String(job.capture_id), job]));
+  return records.map((record) => {
+    const job = byCapture.get(String(record.capture_id || ""));
+    return job ? mergeSpeciesNetJob(record, job) : record;
+  });
 }
 
 export async function listRecords(pool, entity, filter = {}, options = {}, user = null) {
@@ -363,6 +407,9 @@ export async function listRecords(pool, entity, filter = {}, options = {}, user 
   records = records.filter((record) => matchesFilter(record, filter));
   if (user) records = records.filter((record) => canReadRecord(user, entity, record));
   if (options.site_id) records = records.filter((record) => String(record.site_id) === String(options.site_id));
+  if (entity === "VerificationSample" && records.length) {
+    records = await attachSpeciesNetJobs(pool, records);
+  }
   if (!paginatedInDatabase) records = sortRecords(records, options.sort || null);
   if (options.distinct) {
     return [...new Set(records.map((record) => valueAt(record, options.distinct)).filter((value) => value != null))];

@@ -31,7 +31,7 @@ const labels = {
   np: {
     title: "WLMS — मानव–वन्यजन्तु व्यवस्थापन प्रणाली", subtitle: "विश्वको जुनसुकै ठाउँबाट वन्यजन्तुको जानकारी दिनुहोस् — खाता आवश्यक छैन",
     gpsLoading: "GPS खोज्दै…", gpsLocked: "GPS प्राप्त भयो", noGps: "GPS स्थान प्राप्त भएन", enableGps: "GPS ले इन्टरनेटबिना पनि उपग्रहबाट स्थान लिन सक्छ। स्थान अनुमति दिनुहोस्; HTTPS आवश्यक छ। केही ठाउँमा स्थान पत्ता लगाउन समय लाग्न सक्छ।", refreshGps: "GPS लिनुहोस् / फेरि खोज्नुहोस्", gettingGps: "स्थान खोज्दै…", manualCoordinates: "वा निर्देशाङ्क आफैँ लेख्नुहोस्", latitude: "अक्षांश", longitude: "देशान्तर", coordinatePair: "अक्षांश र देशान्तर दुवै लेख्नुहोस् वा दुवै खाली छोड्नुहोस्।", coordinateInvalid: "निर्देशाङ्क जाँच्नुहोस्: अक्षांश −९० देखि ९० र देशान्तर −१८० देखि १८० सम्म।",
-    captured: "तस्बिर खिचियो", retake: "फेरि खिच्नुहोस्", name: "तपाईंको नाम (वैकल्पिक)", namePlaceholder: "जस्तै: राम शर्मा", country: "देश", countryPlaceholder: "जस्तै: नेपाल", countryRequired: "तस्बिर खिचिएको देश लेख्नुहोस्।", province: "प्रदेश / राज्य / क्षेत्र (वैकल्पिक)", district: "जिल्ला / काउन्टी (वैकल्पिक)", location: "स्थान / क्षेत्र", locationPlaceholder: "सहर, गाउँ, खेत वा चिनारीको स्थान", notes: "टिप्पणी (वैकल्पिक)", notesPlaceholder: "जनावरले के गरिरहेको थियो?", submit: "समीक्षाका लागि पठाउनुहोस्", submitting: "पठाउँदै…", thankYou: "धन्यवाद! तपाईंको विवरण प्राप्त भयो।", flagship: "प्राथमिक प्रजाति — समीक्षकले हेर्नुपर्ने", privacy: "तस्बिर निजी रूपमा सुरक्षित हुन्छ। पुष्टि भएको मान्नुअघि विवरण समीक्षा गरिन्छ।", consentBeforeCapture: "तस्बिर खिचेर सुरक्षित गर्नुअघि स्वीकृति आवश्यक छ। तस्बिर खिच्नुअघि स्वीकृति फिर्ता लिन सक्नुहुन्छ।", backgroundSyncNote: "रिपोर्ट पठाएपछि विवरण लाममा राखिन्छ। एप बन्द भएपछि स्वतः पठिने सुविधा ब्राउजर र फोनमा निर्भर हुन्छ; सम्भव भए सर्भरबाट प्राप्त भएको पुष्टि नहुँदासम्म WLMS खुला राख्नुहोस्।", submitted: "तपाईंको विवरण मानव समीक्षाका लागि प्राप्त भयो।", language: "English", consent: "यो तस्बिर, खिचिएको समय र मैले दिएको GPS स्थान WLMS ले सुरक्षित गरी वन्यजन्तु अवलोकन तथा सुरक्षा विश्लेषणका लागि अधिकृत समीक्षकलाई पठाउन सक्छ भन्नेमा म सहमत छु। वास्तविक स्थानमा पहुँच सीमित हुनेछ।", locationRequired: "स्थान आवश्यक छ। GPS अनुमति दिनुहोस् वा दुवै निर्देशाङ्क आफैँ लेख्नुहोस्।", gpsPrecision: "GPS अनुमानित हुन्छ। पठाउनुअघि देखाइएको शुद्धता जाँच्नुहोस्।", consentBeforeCapture: "क्यामेरा खुल्नुअघि WLMS ले तस्बिर खिचिएको समय र फोनबाट उपलब्ध GPS स्थान प्रयोग गर्ने कुरामा सहमति दिनुहोस्। GPS अनुमति दिनुभएको अवस्थामा मात्र स्थान जोडिनेछ। यो विवरण वन्यजन्तु अवलोकन तथा सुरक्षा विश्लेषणका लागि अधिकृत समीक्षकसँग साझा गरिनेछ। तपाईंको सहमति यही फोनमा सुरक्षित हुन्छ र सर्त परिवर्तन नभएसम्म फेरि सोधिने छैन।",
+    captured: "तस्बिर खिचियो", retake: "फेरि खिच्नुहोस्", name: "तपाईंको नाम (वैकल्पिक)", namePlaceholder: "जस्तै: राम शर्मा", country: "देश", countryPlaceholder: "जस्तै: नेपाल", countryRequired: "तस्बिर खिचिएको देश लेख्नुहोस्।", province: "प्रदेश / राज्य / क्षेत्र (वैकल्पिक)", district: "जिल्ला / काउन्टी (वैकल्पिक)", location: "स्थान / क्षेत्र", locationPlaceholder: "सहर, गाउँ, खेत वा चिनारीको स्थान", notes: "टिप्पणी (वैकल्पिक)", notesPlaceholder: "जनावरले के गरिरहेको थियो?", submit: "समीक्षाका लागि पठाउनुहोस्", submitting: "पठाउँदै…", thankYou: "धन्यवाद! तपाईंको विवरण प्राप्त भयो।", flagship: "प्राथमिक प्रजाति — समीक्षकले हेर्नुपर्ने", privacy: "तस्बिर निजी रूपमा सुरक्षित हुन्छ। पुष्टि भएको मान्नुअघि विवरण समीक्षा गरिन्छ।", backgroundSyncNote: "रिपोर्ट पठाएपछि विवरण लाममा राखिन्छ। एप बन्द भएपछि स्वतः पठिने सुविधा ब्राउजर र फोनमा निर्भर हुन्छ; सम्भव भए सर्भरबाट प्राप्त भएको पुष्टि नहुँदासम्म WLMS खुला राख्नुहोस्।", submitted: "तपाईंको विवरण मानव समीक्षाका लागि प्राप्त भयो।", language: "English", consent: "यो तस्बिर, खिचिएको समय र मैले दिएको GPS स्थान WLMS ले सुरक्षित गरी वन्यजन्तु अवलोकन तथा सुरक्षा विश्लेषणका लागि अधिकृत समीक्षकलाई पठाउन सक्छ भन्नेमा म सहमत छु। वास्तविक स्थानमा पहुँच सीमित हुनेछ।", locationRequired: "स्थान आवश्यक छ। GPS अनुमति दिनुहोस् वा दुवै निर्देशाङ्क आफैँ लेख्नुहोस्।", gpsPrecision: "GPS अनुमानित हुन्छ। पठाउनुअघि देखाइएको शुद्धता जाँच्नुहोस्।", consentBeforeCapture: "क्यामेरा खुल्नुअघि WLMS ले तस्बिर खिचिएको समय र फोनबाट उपलब्ध GPS स्थान प्रयोग गर्ने कुरामा सहमति दिनुहोस्। GPS अनुमति दिनुभएको अवस्थामा मात्र स्थान जोडिनेछ। यो विवरण वन्यजन्तु अवलोकन तथा सुरक्षा विश्लेषणका लागि अधिकृत समीक्षकसँग साझा गरिनेछ। तपाईंको सहमति यही फोनमा सुरक्षित हुन्छ र सर्त परिवर्तन नभएसम्म फेरि सोधिने छैन।",
   },
 };
 
@@ -501,6 +501,17 @@ export default function PublicCapture() {
                       : ""}
                   </p>
                 )}
+                {Array.isArray(reportResult.result?.detections) && reportResult.result.detections.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-xs text-slate-600">
+                    {reportResult.result.detections.map((detection, index) => (
+                      <li key={`capture-detection-${index}`}>
+                        {lang === "np" ? `जनावर ${index + 1}: ` : `Animal ${index + 1}: `}
+                        {detection.identification || (lang === "np" ? "पहिचान बाँकी" : "identification pending")}
+                        {detection.confidence_percent != null ? ` · ${detection.confidence_percent}%` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <p className="mt-3 text-sm font-semibold leading-6 text-slate-700 sm:text-base">
                   {lang === "np" ? "स्थान" : "Location"}: {locationName || district || (captureMetadata?.coords
                     ? captureMetadata.coords.latitude.toFixed(5) + ", " + captureMetadata.coords.longitude.toFixed(5)
@@ -549,6 +560,17 @@ export default function PublicCapture() {
                 <p className="mt-2 text-sm font-semibold text-amber-800">{lang === "np" ? "विशेषज्ञ प्रमाणीकरण आवश्यक" : "Expert verification required"}</p>
                 <p className="mt-1 text-xs text-slate-600">{lang === "np" ? "AI ले प्रजाति निश्चित गर्न सकेन। विशेषज्ञको निर्णय नआएसम्म यसलाई अन्तिम पहिचान मानिँदैन।" : "The AI could not confidently identify a species. This is not a final identification until an expert reviews it."}</p>
               </>
+            )}
+            {Array.isArray(reportResult.result?.detections) && reportResult.result.detections.length > 0 && (
+              <ul className="mt-2 space-y-1 text-xs text-slate-600">
+                {reportResult.result.detections.map((detection, index) => (
+                  <li key={`report-detection-${index}`}>
+                    {lang === "np" ? `जनावर ${index + 1}: ` : `Animal ${index + 1}: `}
+                    {detection.identification || (lang === "np" ? "पहिचान बाँकी" : "identification pending")}
+                    {detection.confidence_percent != null ? ` · ${detection.confidence_percent}%` : ""}
+                  </li>
+                ))}
+              </ul>
             )}
             {reportResult.model_version && <p className="mt-2 text-[10px] text-slate-400">SpeciesNet {reportResult.model_version}</p>}
           </section>

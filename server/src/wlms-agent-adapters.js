@@ -103,13 +103,45 @@ export function createWlmsAgentAdapters(pool, observerPool = null, controlPool =
     },
     "wildlife-recognition": async ({ task }) => {
       if (!["image_analysis","detection_review"].includes(task.requested_capability)) return { status: "unsupported_capability" };
+      const sampleRef = (Array.isArray(task.input_refs) ? task.input_refs : [])
+        .find((ref) => ref?.type === "verification_sample" && typeof ref.id === "string");
+      if (!sampleRef) return { status: "verification_sample_reference_required", execution: "not_started" };
+      const job = await pool.query(
+        `SELECT job.status, job.result, job.model_version, job.updated_at
+         FROM wildlife_ai_jobs AS job
+         JOIN app_records AS sample
+           ON sample.entity = 'VerificationSample' AND sample.id = job.verification_sample_id
+         WHERE job.verification_sample_id = $1
+           AND ($2::text IS NULL OR NULLIF(sample.data->>'site_id', '') IS NOT DISTINCT FROM $2::text)
+         LIMIT 1`,
+        [sampleRef.id, task.site_id ? String(task.site_id) : null]
+      );
+      if (!job.rows[0]) return { status: "inference_job_not_found", execution: "not_started" };
+      const row = job.rows[0];
+      if (["queued", "running"].includes(String(row.status))) {
+        return {
+          status: "inference_pending",
+          execution: "durable_speciesnet_queue",
+          queueStatus: row.status,
+          verification: "unverified",
+          model: "SpeciesNet",
+          updatedAt: row.updated_at,
+        };
+      }
+      const result = row.result && typeof row.result === "object" && !Array.isArray(row.result) ? row.result : {};
+      const humanReview = result.human_review && typeof result.human_review === "object" ? result.human_review : null;
+      const verified = row.status === "expert_verified" && Boolean(humanReview?.verified_label);
       return {
-        status: "model_inference_not_configured",
-        execution: "not_started",
-        verification: "unverified",
-        model: null,
-        message: "The existing camera path supports general animal detection, but this task adapter is not connected to a SpeciesNet species-classification inference worker.",
-        safeNextStep: "Connect the tested SpeciesNet inference service and preserve human verification before accepting a species label.",
+        status: "prediction_ready",
+        execution: "durable_speciesnet_queue",
+        queueStatus: row.status,
+        verification: verified ? "human_verified" : "unverified",
+        model: result.model_id || "SpeciesNet",
+        modelVersion: row.model_version || result.model_version || null,
+        result,
+        humanReview,
+        requiresHumanReview: !verified,
+        updatedAt: row.updated_at,
       };
     },
     "wildlife-knowledge": async ({ task }) => {
