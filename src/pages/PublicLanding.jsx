@@ -322,7 +322,7 @@ export default function PublicLanding() {
       setAlertLongitude(String(position.coords.longitude));
       setAlertLocationAccuracy(position.coords.accuracy);
       setAlertLocationSource("gps");
-      api.location.reverseGeocode({ latitude: position.coords.latitude, longitude: position.coords.longitude })
+      api.public.reverseGeocode({ latitude: position.coords.latitude, longitude: position.coords.longitude })
         .then((suggestion) => {
           if (suggestion?.configured) setAlertAdministrativeLocation((prior) => ({ ...prior, ...matchAdministrativeLocation(suggestion) }));
         })
