@@ -8,7 +8,8 @@ import { audioEvidenceEnabled, cameraAudioAvailable } from "./audio-policy.js";
 import { deterrenceAllowed, normalizeTunnelProfile, p2pEnabled, p2pTarget, parsePortRange, privateControlRoute } from "./p2p-tunnel.js";
 
 const managerRoles = new Set(["admin", "technician"]);
-const viewerRoles = new Set(["admin", "researcher", "reviewer", "technician"]);
+const farmOperatorRoles = new Set(["admin", "user"]);
+const viewerRoles = new Set(["admin", "researcher", "reviewer", "technician", "user"]);
 const mediaApiBase = () => process.env.MEDIAMTX_API_URL || "http://mediamtx:9997";
 
 function httpError(statusCode, message) {
@@ -17,6 +18,12 @@ function httpError(statusCode, message) {
 
 function requireManager(user) {
   if (!managerRoles.has(user.role)) throw httpError(403, "Administrator or technician access is required.");
+}
+
+function requireFarmOperator(user) {
+  if (!farmOperatorRoles.has(user.role) && !managerRoles.has(user.role)) {
+    throw httpError(403, "Only an authorized farm user can operate this device.");
+  }
 }
 
 function requireSupportedPtzAdapter(camera, enabled) {
@@ -1197,7 +1204,7 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
     preHandler: requireAuth,
     config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
   }, async (request, reply) => {
-    requireManager(request.user);
+    requireFarmOperator(request.user);
     if (!checkOrigin(request, reply)) return;
     const camera = await authorizedCamera(pool, request.user, request.params.id);
     const connection = await controlProfileFor(pool, camera.id);
@@ -1258,7 +1265,7 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
     preHandler: requireAuth,
     config: { rateLimit: { max: 12, timeWindow: "1 minute" } },
   }, async (request, reply) => {
-    requireManager(request.user);
+    requireFarmOperator(request.user);
     if (!checkOrigin(request, reply)) return;
     const camera = await authorizedCamera(pool, request.user, request.params.id);
     const connection = await controlProfileFor(pool, camera.id);
