@@ -10,7 +10,7 @@ export async function connectWlmsAudioCall({
   onError,
   onEnded,
 }) {
-  const config = await api.calls.config();
+  const config = await api.calls.config(callId);
   const peer = new RTCPeerConnection({ iceServers: config?.ice_servers || [] });
   const remoteStream = new MediaStream();
   let socket;
