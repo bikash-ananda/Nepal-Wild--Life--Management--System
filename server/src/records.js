@@ -19,8 +19,12 @@ const siteSensitiveReportEntities = new Set([
   "CameraEvent", "DetectionEvent", "HwcCase", "Incident", "Patrol", "WildlifeObservation",
 ]);
 const fieldWriteEntities = new Set([
-  "AuditLog", "DatasetRecord", "HwcCase", "Incident", "Patrol",
-  "ResponseAction", "WildlifeObservation",
+  "HwcCase", "Incident", "Patrol", "ResponseAction", "WildlifeObservation",
+]);
+const protectedDeleteEntities = new Set([
+  "AnimalIndividual", "AuditLog", "CameraEvent", "ClassificationVote", "DatasetRecord",
+  "DetectionEvent", "HwcCase", "Incident", "Patrol", "Prediction", "ResponseAction",
+  "Species", "VerificationSample", "WildlifeObservation",
 ]);
 const technicianInventoryEntities = new Set(["Camera", "Device", "EdgeDevice", "Sensor"]);
 const inventoryFields = {
@@ -86,6 +90,18 @@ export function normalizeLocationFields(value) {
 }
 export function asObject(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+
+const serverManagedRecordFields = new Set([
+  "created_by", "updated_by", "__created_by",
+  "created_date", "created_at", "updated_date", "updated_at",
+]);
+
+/** Remove client-controlled copies of server-owned audit/clock fields. */
+export function stripServerManagedRecordFields(value) {
+  const data = { ...asObject(value) };
+  for (const field of serverManagedRecordFields) delete data[field];
+  return data;
 }
 
 function sanitizeInventory(entity, value) {
@@ -218,6 +234,11 @@ function sortRecords(records, sort) {
 }
 
 export function canWrite(user, entity) {
+  // AuditLog is written only through the dedicated append-only audit service.
+  if (entity === "AuditLog") return false;
+  // Dataset curation is restricted to research/admin roles; field reporting
+  // must not directly populate or alter the curated training dataset.
+  if (entity === "DatasetRecord") return ["admin", "researcher"].includes(user.role);
   if (entity === "User") return user.role === "admin";
   if (entity === "VerificationSample") return ["admin", "researcher", "reviewer"].includes(user.role);
   if (["admin", "researcher"].includes(user.role)) return true;
@@ -255,8 +276,12 @@ export function canReadRecord(user, entity, record) {
     const isSensitiveLocation = siteSensitiveReportEntities.has(entity) || hasCoordinates;
     if (isSensitiveLocation) {
       const userId = String(user.id);
-      const owners = [record.reported_by, record.reporter_id, record.created_by, record.user_id, record.__created_by]
-        .filter((id) => id != null).map(String);
+      // Relational app_records.created_by is authoritative when present.
+      // Legacy owner aliases are fallback-only for older rows without it.
+      const owners = record.__created_by != null
+        ? [String(record.__created_by)]
+        : [record.reported_by, record.reporter_id, record.created_by, record.user_id]
+          .filter((id) => id != null).map(String);
       if (!owners.includes(userId)) return false;
     }
   }
@@ -297,7 +322,12 @@ export async function listRecords(pool, entity, filter = {}, options = {}, user 
     const descending = requestedSort.startsWith("-");
     const sortKey = descending ? requestedSort.slice(1) : requestedSort;
     const sortableKeys = new Set(["", "created_date", "created_at", "updated_date", "updated_at", "id"]);
-    const useDatabasePagination = filterIsEmpty && !options.distinct && sortableKeys.has(sortKey);
+    // Sensitive reports use the canonical JavaScript visibility policy.
+    // Avoid a narrower SQL pre-filter that can omit owner aliases such as reporter_id/user_id.
+    const useDatabasePagination = filterIsEmpty && !options.distinct
+      && sortableKeys.has(sortKey)
+      && !((user && !["admin", "researcher", "reviewer"].includes(user.role))
+        && siteSensitiveReportEntities.has(entity));
     let result;
     if (useDatabasePagination) {
       const clauses = ["entity = $1"];
@@ -364,7 +394,7 @@ export async function listRecords(pool, entity, filter = {}, options = {}, user 
 }
 
 export async function createRecord(pool, entity, payload, actorId = null) {
-  payload = normalizeLocationFields(sanitizeInventory(entity, payload));
+  payload = normalizeLocationFields(sanitizeInventory(entity, stripServerManagedRecordFields(payload)));
   enforcePilotActions(entity, payload);
   const id = String(payload.id || randomUUID());
   const now = new Date().toISOString();
@@ -385,7 +415,8 @@ export async function updateRecord(pool, entity, id, patch, actorId = null) {
   const existing = await getRecord(pool, entity, id);
   if (!existing) return null;
   const now = new Date().toISOString();
-  const merged = { ...existing, ...asObject(patch), id, updated_date: now, updated_at: now };
+  const safePatch = stripServerManagedRecordFields(patch);
+  const merged = { ...stripServerManagedRecordFields(existing), ...safePatch, id, updated_date: now, updated_at: now };
   const data = { ...normalizeLocationFields(sanitizeInventory(entity, merged)), id, updated_date: now, updated_at: now };
   enforcePilotActions(entity, data);
   const result = await pool.query(
@@ -398,6 +429,9 @@ export async function updateRecord(pool, entity, id, patch, actorId = null) {
 
 export async function deleteRecord(pool, entity, id, actorId = null) {
   if (entity === "User") throw Object.assign(new Error("User accounts must be disabled, not deleted."), { statusCode: 405 });
+  if (protectedDeleteEntities.has(entity)) {
+    throw Object.assign(new Error("This scientific, review, or audit record is protected from generic deletion. Use an approved archive or correction workflow."), { statusCode: 409 });
+  }
   const result = await pool.query("DELETE FROM app_records WHERE entity = $1 AND id = $2 RETURNING id", [entity, id]);
   if (!result.rowCount) return false;
   await addAudit(actorId, "record.delete", entity, id);
@@ -465,7 +499,7 @@ export function registerRecordRoutes(app, pool, requireAuth, checkOrigin) {
     if (!checkOrigin(request, reply)) return;
     const current = await getRecord(pool, entity, id);
     if (!current) return reply.code(404).send({ error: "Record not found." });
-    if (!canReadSite(request.user, current)) return reply.code(403).send({ error: "You do not have access to this site." });
+    if (!canReadRecord(request.user, entity, current)) return reply.code(403).send({ error: "You do not have access to this record." });
     const patch = asObject(request.body);
     if (!canChangeRecordSite(request.user, current, patch)) return reply.code(403).send({ error: "You cannot change this record’s site assignment." });
     if (patch.site_id && !canReadSite(request.user, patch)) return reply.code(403).send({ error: "You do not have access to this site." });
@@ -480,7 +514,7 @@ export function registerRecordRoutes(app, pool, requireAuth, checkOrigin) {
     if (!checkOrigin(request, reply)) return;
     const current = await getRecord(pool, entity, id);
     if (!current) return reply.code(404).send({ error: "Record not found." });
-    if (!canReadSite(request.user, current)) return reply.code(403).send({ error: "You do not have access to this site." });
+    if (!canReadRecord(request.user, entity, current)) return reply.code(403).send({ error: "You do not have access to this record." });
     if (entity === "Camera") {
       const connection = await pool.query("SELECT 1 FROM camera_connections WHERE camera_id=$1", [id]);
       if (connection.rowCount) return reply.code(409).send({ error: "Remove this camera's server connection first so its media stream path is cleaned up." });

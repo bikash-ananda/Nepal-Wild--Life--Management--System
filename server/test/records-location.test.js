@@ -70,6 +70,22 @@ test("unassigned reports and exact-location records are visible only to their ow
   assert.equal(canReadRecord(fieldUser, "WildlifeObservation", { id: "sighting-2", latitude: 27.7, longitude: 85.3, __created_by: "other-user" }), false);
   assert.equal(canReadRecord(fieldUser, "Incident", { id: "incident-2", site_id: "site-b", reported_by: "field-user" }), false);
 });
+test("sensitive report lists use canonical owner aliases before pagination", async () => {
+  let queryText;
+  const pool = { async query(sql) {
+    queryText = sql;
+    return { rows: [
+      { id: "mine", data: { reporter_id: "field-user" }, created_at: "2026-02-03T00:00:00.000Z", updated_at: "2026-02-03T00:00:00.000Z" },
+      { id: "other", data: { reporter_id: "another-user" }, created_at: "2026-02-02T00:00:00.000Z", updated_at: "2026-02-02T00:00:00.000Z" },
+    ] };
+  } };
+  const rows = await listRecords(pool, "Incident", {}, { limit: 1 }, {
+    id: "field-user", role: "field_worker", site_ids: [],
+  });
+  assert.match(queryText, /LIMIT 5000/);
+  assert.deepEqual(rows.map((record) => record.id), ["mine"]);
+});
+
 test("unfiltered common lists paginate and sort in PostgreSQL", async () => {
   let queryText;
   let queryParams;

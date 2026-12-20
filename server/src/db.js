@@ -1,10 +1,16 @@
 import pg from "pg";
 import { readFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { createObjectStorageAdapter } from "./object-storage.js";
 
 const { Pool } = pg;
 
 export const mediaRoot = path.resolve(process.env.MEDIA_ROOT || "./data/media");
+export const objectStorage = createObjectStorageAdapter({
+  root: mediaRoot,
+  provider: process.env.OBJECT_STORAGE_PROVIDER || "local",
+  driver: null,
+});
 export const pool = new Pool({
   host: process.env.PGHOST || "127.0.0.1",
   port: Number(process.env.PGPORT || 5432),

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Target, Search, Zap, Download, Trash2, CheckCheck, CheckSquare, X } from "lucide-react";
+import { Target, Search, Zap, Download, CheckCheck, CheckSquare, X } from "lucide-react";
 import { api } from "@/api/apiClient";
 import PageHeader from "@/components/PageHeader";
 import StatusBadge from "@/components/StatusBadge";
@@ -59,18 +59,6 @@ export default function Detections() {
         api.entities.DetectionEvent.update(id, { status: "confirmed" })
       ));
       setEvents(prev => prev.map(e => selectedIds.includes(e.id) ? { ...e, status: "confirmed" } : e));
-      setSelectedIds([]);
-    } finally {
-      setBulkLoading(false);
-    }
-  };
-
-  const bulkDelete = async () => {
-    if (!window.confirm(`Delete ${selectedIds.length} detection event(s)? This cannot be undone.`)) return;
-    setBulkLoading(true);
-    try {
-      await Promise.all(selectedIds.map(id => api.entities.DetectionEvent.delete(id)));
-      setEvents(prev => prev.filter(e => !selectedIds.includes(e.id)));
       setSelectedIds([]);
     } finally {
       setBulkLoading(false);
@@ -161,9 +149,6 @@ export default function Detections() {
           </Button>
           <Button size="sm" variant="ghost" onClick={exportSelected} className="text-sky-300 hover:bg-sky-500/20 h-8">
             <Download className="w-4 h-4 mr-1.5" /> Export Selected
-          </Button>
-          <Button size="sm" variant="ghost" onClick={bulkDelete} disabled={bulkLoading} className="text-red-300 hover:bg-red-500/20 h-8">
-            <Trash2 className="w-4 h-4 mr-1.5" /> Delete
           </Button>
           <button onClick={() => setSelectedIds([])} className="ml-auto p-1.5 rounded-lg hover:bg-white/10">
             <X className="w-4 h-4" />
