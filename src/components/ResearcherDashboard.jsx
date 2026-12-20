@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/api/apiClient";
-import { BookOpen, Camera, ChartNoAxesCombined, ClipboardCheck, FileBarChart, Globe2, Map, RefreshCw, ShieldAlert, Target } from "lucide-react";
+import { BookOpen, Camera, BarChart3, ClipboardCheck, FileBarChart, Globe2, Map, RefreshCw, ShieldAlert, Target } from "lucide-react";
 
 const shortcuts = [
   { label: "Wildlife observations", description: "Review field and camera observations", href: "/sightings", icon: Target },
   { label: "AI verification", description: "Check model predictions and evidence", href: "/ai-verification", icon: ClipboardCheck },
-  { label: "Research analytics", description: "Explore trends and spatial patterns", href: "/analytics", icon: ChartNoAxesCombined },
+  { label: "Research analytics", description: "Explore trends and spatial patterns", href: "/analytics", icon: BarChart3 },
   { label: "Research library", description: "Manage research material", href: "/research-manager", icon: BookOpen },
   { label: "Camera observations", description: "Review camera records and events", href: "/cameras", icon: Camera },
   { label: "Research reports", description: "Prepare and review reports", href: "/reports", icon: FileBarChart },
