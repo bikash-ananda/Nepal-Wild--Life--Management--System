@@ -66,9 +66,9 @@ export async function resolveLocation(pool, payload, { source = "gps", kind = "f
   const match = result.match;
   const inserted = await pool.query(
     `INSERT INTO wlms_locations
-      (location_kind,label,latitude,longitude,accuracy_m,source,province_code,district_code,local_level_code,ward_code,ward_match_status,boundary_source)
+      (location_kind,label,latitude,longitude,accuracy_m,source,province_code,district_code,local_level_code,ward_code,ward_match_status,boundary_source,boundary_version)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
-       CASE WHEN $10::text IS NULL THEN '' ELSE COALESCE((SELECT boundary_source FROM wlms_wards WHERE code=$10),'') END)
+       COALESCE($12,''),COALESCE($13,''))
      RETURNING id`,
     [kind, String(label || "").slice(0, 250), coords.latitude, coords.longitude, accuracy, source,
       match?.province_code || null, match?.district_code || null, match?.municipality_code || null,
