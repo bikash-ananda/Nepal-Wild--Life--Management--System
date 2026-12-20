@@ -64,9 +64,12 @@ export async function seedAdministrativeMaster(pool) {
 function pointOnSegment(point, a, b, epsilon = 1e-10) {
   const cross = (point[1] - a[1]) * (b[0] - a[0]) - (point[0] - a[0]) * (b[1] - a[1]);
   if (Math.abs(cross) > epsilon) return false;
+  const length = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+  if (length <= epsilon) {
+    return (point[0] - a[0]) ** 2 + (point[1] - a[1]) ** 2 <= epsilon ** 2;
+  }
   const dot = (point[0] - a[0]) * (b[0] - a[0]) + (point[1] - a[1]) * (b[1] - a[1]);
   if (dot < -epsilon) return false;
-  const length = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
   return dot <= length + epsilon;
 }
 
