@@ -104,21 +104,36 @@ async function validateSiteIds(pool, value) {
 }
 
 export async function seedAdmin(app, pool) {
-  const email = String(process.env.BOOTSTRAP_ADMIN_EMAIL || "").trim().toLowerCase();
+  const primaryEmail = String(process.env.PRIMARY_SUPER_ADMIN_EMAIL || "bikashengineering100@gmail.com").trim().toLowerCase();
+  const email = String(process.env.BOOTSTRAP_ADMIN_EMAIL || primaryEmail).trim().toLowerCase();
   const password = process.env.BOOTSTRAP_ADMIN_PASSWORD || "";
-  if (!email || !password) return;
-  const existingAdmin = await pool.query("SELECT id FROM app_users WHERE email = $1 AND role = 'admin'", [email]);
-  if (existingAdmin.rowCount) return;
-  const owner = await pool.query("SELECT id FROM app_users WHERE email = $1", [email]);
-  if (owner.rowCount) throw new Error("BOOTSTRAP_ADMIN_EMAIL is already used by a non-admin account; choose a unique administrator email.");
-  const activeAdmin = await pool.query("SELECT id FROM app_users WHERE role = 'admin' AND status = 'active' LIMIT 1");
-  if (activeAdmin.rowCount) return;
+  if (!email) return;
+
+  // The configured primary account is promoted in place, preserving its password
+  // and data. This also repairs an older account that was previously created as User.
+  const existing = await pool.query("SELECT id, role, status FROM app_users WHERE email = $1", [email]);
+  if (existing.rowCount) {
+    if (existing.rows[0].role !== "admin" || existing.rows[0].status !== "active") {
+      await pool.query(
+        "UPDATE app_users SET role = 'admin', status = 'active', session_version = session_version + 1, updated_at = now() WHERE id = $1",
+        [existing.rows[0].id]
+      );
+      await addAudit(null, "user.primary_super_admin_promoted", "User", String(existing.rows[0].id), { email });
+      app.log.info("Promoted the configured primary WLMS Super Admin account.");
+    }
+    return;
+  }
+
+  if (!password) {
+    app.log.warn("Primary Super Admin account does not exist and BOOTSTRAP_ADMIN_PASSWORD is not configured.");
+    return;
+  }
   const passwordHash = await bcrypt.hash(password, 12);
   await pool.query(
     "INSERT INTO app_users (email, password_hash, full_name, role, status) VALUES ($1, $2, $3, 'admin', 'active')",
-    [email, passwordHash, process.env.BOOTSTRAP_ADMIN_NAME || "Wildlife Administrator"]
+    [email, passwordHash, process.env.BOOTSTRAP_ADMIN_NAME || "WLMS Primary Super Admin"]
   );
-  app.log.info("Created the first administrator account from deployment environment.");
+  app.log.info("Created the primary WLMS Super Admin account from deployment environment.");
 }
 
 export function registerAuthRoutes(app, pool) {
