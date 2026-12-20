@@ -2,13 +2,13 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/api/apiClient";
 import { useAuth } from "@/lib/AuthContext";
-import { Camera, Activity, Cpu, Bell, Leaf, MapPin, ShieldAlert, ArrowRight, RefreshCw } from "lucide-react";
+import { Camera, Activity, Cpu, Bell, Leaf, MapPin, ArrowRight, RefreshCw } from "lucide-react";
 
 const tiles = [
-  { label: "Cameras", key: "cameras", href: "/cameras", icon: Camera, description: "View your farm cameras" },
-  { label: "Sensors", key: "sensors", href: "/sensors", icon: Activity, description: "Monitor farm conditions" },
-  { label: "Devices", key: "devices", href: "/devices", icon: Cpu, description: "Manage connected devices" },
-  { label: "Deterrents", key: "deterrents", href: "/deterrents", icon: ShieldAlert, description: "Manage permitted alerts and deterrents" },
+  { label: "Cameras & Controls", key: "cameras", href: "/cameras", icon: Camera, description: "View cameras and open live controls" },
+  { label: "Sensors", key: "sensors", href: "/sensors", icon: Activity, description: "Monitor your farm sensors" },
+  { label: "Devices", key: "devices", href: "/devices", icon: Cpu, description: "View your connected equipment" },
+  { label: "Wildlife Alerts", key: "alerts", href: "/notifications", icon: Bell, description: "See alerts for your farm" },
 ];
 
 export default function UserDashboard() {
@@ -47,7 +47,7 @@ export default function UserDashboard() {
     cameras: data.cameras.length,
     sensors: data.sensors.length,
     devices: data.devices.length,
-    deterrents: data.devices.filter((item) => item.category === "deterrent").length,
+    alerts: data.alerts.length,
   };
 
   return (
