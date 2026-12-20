@@ -190,6 +190,28 @@ export async function backfillRecordLocationIds(pool) {
   return linked;
 }
 
+export async function backfillAlertSubscriptionLocationIds(pool) {
+  const result = await pool.query(
+    `SELECT id,name,farm_latitude AS latitude,farm_longitude AS longitude,
+            location_accuracy_m,location_source,province_code,district_code,
+            municipality_code,ward_code,ward
+       FROM alert_subscriptions WHERE location_id IS NULL ORDER BY created_at ASC`
+  );
+  let linked = 0;
+  for (const row of result.rows) {
+    try {
+      const locationId = await linkRecordLocation(pool, "Farm", row);
+      if (!locationId) continue;
+      await pool.query("UPDATE alert_subscriptions SET location_id=$2 WHERE id=$1 AND location_id IS NULL",
+        [row.id, locationId]);
+      linked += 1;
+    } catch (error) {
+      console.warn("Legacy farm location link skipped", row.id, error.message);
+    }
+  }
+  return linked;
+}
+
 export function registerLocationRoutes(app, pool, requireAuth, checkOrigin) {
   app.get("/api/locations/provinces", async () => {
     const result = await pool.query("SELECT code,name_en,name_ne FROM wlms_provinces ORDER BY code");
