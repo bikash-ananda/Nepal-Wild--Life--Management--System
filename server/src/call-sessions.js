@@ -51,7 +51,7 @@ export function buildCallIceConfiguration({ callId, stunUrls = "", turnUrls = ""
   // Coturn REST credentials are short-lived and derived on the server. The shared
   // secret is never returned to a browser; clients receive only a 10-minute credential.
   if (turns.length && String(turnSecret).length >= 32 && UUID_RE.test(String(callId || ""))) {
-    const username = `${Math.floor(nowSeconds) + 600}:${callId}`;
+    const username = `${Math.floor(nowSeconds) + 3600}:${callId}`;
     const credential = createHmac("sha1", String(turnSecret)).update(username).digest("base64");
     iceServers.push({ urls: turns, username, credential });
   }
@@ -256,18 +256,18 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
     socket.on("error", () => { void cleanup(); });
   }
 
-  app.get("/api/public/calls/config", async () => {
-    const defaultCallId = randomBytes(16).toString("hex");
-    // A synthetic UUID lets the shared config endpoint mint an expiring credential
-    // without associating a real caller or exposing any account data.
-    const callId = `${defaultCallId.slice(0, 8)}-${defaultCallId.slice(8, 12)}-4${defaultCallId.slice(13, 16)}-a${defaultCallId.slice(17, 20)}-${defaultCallId.slice(20, 32)}`;
-    const configuration = buildCallIceConfiguration({
-      callId,
+  app.get("/api/public/calls/:id/config", {
+    config: { rateLimit: { max: 30, timeWindow: "1 hour" } },
+  }, async (request, reply) => {
+    if (!validCallId(request, reply)) return;
+    const call = await loadCall(request.params.id);
+    if (!call) return reply.code(404).send({ error: "This WLMS call is no longer available." });
+    return buildCallIceConfiguration({
+      callId: String(call.id),
       stunUrls: process.env.WLMS_CALL_STUN_URLS,
       turnUrls: process.env.WLMS_CALL_TURN_URLS,
       turnSecret: process.env.WLMS_CALL_TURN_SECRET,
     });
-    return configuration;
   });
 
   app.post("/api/public/calls", {
@@ -310,7 +310,9 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
     return { call: publicCall(result.rows[0]) };
   });
 
-  app.post("/api/public/calls/:id/status", async (request, reply) => {
+  app.post("/api/public/calls/:id/status", {
+    config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
+  }, async (request, reply) => {
     if (!validCallId(request, reply)) return;
     const token = String(request.body?.caller_token || "");
     const result = await pool.query(
@@ -375,6 +377,12 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
     return { ended: true };
   });
 
+  const expiryTimer = setInterval(() => {
+    void pool.query("UPDATE app_call_sessions SET status = $expired$, ended_at = COALESCE(ended_at, now()), updated_at = now(), end_reason = $ttl_expired$ WHERE status IN ($assistant$, $waiting_staff$, $connected$) AND expires_at <= now()")
+      .catch((error) => app.log.warn({ err: error }, "Could not expire old WLMS call sessions"));
+  }, 60 * 1000);
+  expiryTimer.unref?.();
+  app.addHook("onClose", async () => clearInterval(expiryTimer));
   app.get("/api/public/calls/:id/signal", {
     websocket: true,
     config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
