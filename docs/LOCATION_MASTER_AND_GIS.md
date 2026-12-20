@@ -51,6 +51,7 @@ Check import coverage with:
 
 ## API
 
+- `GET /api/locations/metadata` (master version and GIS coverage)
 - `GET /api/locations/provinces`
 - `GET /api/locations/districts?province_code=4`
 - `GET /api/locations/local-levels?district_code=405`
