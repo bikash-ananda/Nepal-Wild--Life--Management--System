@@ -57,10 +57,13 @@ export function registerAlertSubscriptionRoutes(app, pool, requireAuth, checkOri
         && (!districtCode || /^\d{3}$/.test(districtCode))
         && (!municipalityCode || /^\d{5}$/.test(municipalityCode))
         && (!wardCode || /^\d{7}$/.test(wardCode))
+        && (!districtCode || Boolean(provinceCode))
+        && (!municipalityCode || Boolean(districtCode))
+        && (!wardCode || (Boolean(municipalityCode) && Boolean(ward)))
         && (!districtCode || !provinceCode || districtCode.startsWith(provinceCode))
         && (!municipalityCode || !districtCode || municipalityCode.startsWith(districtCode))
         && (!wardCode || !municipalityCode || wardCode.startsWith(municipalityCode))
-        && (!wardCode || !ward || wardCode.slice(-2) === String(Number(ward)).padStart(2, "0"));
+        && (!wardCode || wardCode.slice(-2) === String(Number(ward)).padStart(2, "0"));
       if (!validShape) return reply.code(400).send({ error: "Administrative location codes do not match the selected hierarchy." });
     }
     if (!phone && !email) return reply.code(400).send({ error: "Provide a phone number or email address." });
