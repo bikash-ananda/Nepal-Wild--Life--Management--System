@@ -1,21 +1,22 @@
 import React, { useMemo } from "react";
-import { getDistricts, getLocalLevels, getProvinces, getWards, getLocationNames } from "@/lib/nepalLocations";
+import { getDistricts, getLocalLevels, getProvinces, getWards, getLocationNames, matchAdministrativeLocation } from "@/lib/nepalLocations";
 
 const fieldClass = "min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400";
 
 export default function NepalLocationSelect({ value = {}, onChange, lang = "np", prefix = "location" }) {
   const provinces = getProvinces();
-  const selectedProvince = provinces.find((item) => String(item.code) === String(value.province_code))
+  const legacyMatch = matchAdministrativeLocation(value);
+  const selectedProvince = provinces.find((item) => String(item.code) === String(value.province_code || legacyMatch.province_code))
     || provinces.find((item) => [item.nameEn, item.nameNe].some((name) => name && name === value.province));
   const provinceCode = selectedProvince?.code || "";
   const districts = useMemo(() => getDistricts(provinceCode), [provinceCode]);
-  const selectedDistrict = districts.find((item) => String(item.code) === String(value.district_code))
+  const selectedDistrict = districts.find((item) => String(item.code) === String(value.district_code || legacyMatch.district_code))
     || districts.find((item) => [item.nameEn, item.nameNe].some((name) => name && name === value.district));
   const localLevels = useMemo(() => getLocalLevels(selectedDistrict?.code), [selectedDistrict?.code]);
-  const selectedMunicipality = localLevels.find((item) => String(item.code) === String(value.municipality_code))
+  const selectedMunicipality = localLevels.find((item) => String(item.code) === String(value.municipality_code || legacyMatch.municipality_code))
     || localLevels.find((item) => [item.nameEn, item.nameNe].some((name) => name && name === value.municipality));
   const wards = useMemo(() => getWards(selectedMunicipality?.code), [selectedMunicipality?.code]);
-  const selectedWard = wards.find((item) => String(item.number) === String(value.ward));
+  const selectedWard = wards.find((item) => String(item.number) === String(value.ward || legacyMatch.ward));
   const label = (np, en) => lang === "np" ? np : en;
   const display = (item) => lang === "np" ? item.nameNe : (item.nameEn || item.nameNe);
   const fieldName = (name) => prefix === "report" ? name : `${prefix}_${name}`;
