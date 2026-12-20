@@ -9,7 +9,7 @@ import StatusBadge from "@/components/StatusBadge";
 import DemoBadge from "@/components/DemoBadge";
 import PhotoUpload from "@/components/PhotoUpload";
 import CurrentLocationButton from "@/components/CurrentLocationButton";
-import AdministrativeLocationPicker from "@/components/AdministrativeLocationPicker";
+import NepalLocationSelect from "@/components/NepalLocationSelect";
 import { matchAdministrativeLocation } from "@/lib/nepalLocations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +23,7 @@ import { useLanguage } from "@/lib/LanguageContext";
 const CONFLICT_TYPES = ["crop_damage", "livestock_attack", "human_injury", "human_death", "property_damage", "wildlife_settlement", "wildlife_agriculture", "other"];
 
 export default function Hwc() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
