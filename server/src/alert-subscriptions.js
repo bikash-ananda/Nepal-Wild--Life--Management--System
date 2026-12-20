@@ -1,5 +1,6 @@
 import { addAudit } from "./db.js";
 import { matchActiveAlertSubscriptions } from "./alert-matching.js";
+import { linkRecordLocation } from "./locations.js";
 
 const allowedChannels = new Set(["email", "sms", "whatsapp_message", "whatsapp_call"]);
 const allowedRisks = new Set(["crop", "livestock", "elephant", "rhino", "tiger", "leopard", "monkey", "other"]);
@@ -90,16 +91,20 @@ export function registerAlertSubscriptionRoutes(app, pool, requireAuth, checkOri
     const language = ["ne", "en"].includes(String(body.language)) ? String(body.language) : "ne";
     const consentVersion = String(body.consent_text_version || "wlms-farmer-alert-consent-v1").slice(0, 80);
     const locationSource = body.location_source === "gps" ? "gps" : "manual";
+    const locationId = await linkRecordLocation(pool, "Farm", {
+      name, latitude, longitude, location_accuracy_m: accuracy, location_source: locationSource,
+      province_code: provinceCode, district_code: districtCode, municipality_code: municipalityCode, ward_code: wardCode, ward,
+    });
     const result = await pool.query(
       `INSERT INTO alert_subscriptions
-        (name, phone, email, province, district, municipality, ward,
+        (name, phone, email, province, district, municipality, ward, location_id,
          province_code, district_code, municipality_code, ward_code,
          farm_latitude, farm_longitude, location_accuracy_m, location_source, location_consent_at,
          channel_consents, risk_preferences, preferred_language, consent_text_version, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,now(),$16::jsonb,$17::text[],$18,$19,'pending_verification')
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now(),$17::jsonb,$18::text[],$19,$20,'pending_verification')
        RETURNING id, status, created_at`,
       [
-        name, phone || null, email || null, province, district, municipality, ward,
+        name, phone || null, email || null, province, district, municipality, ward, locationId,
         provinceCode, districtCode, municipalityCode, wardCode,
         latitude, longitude, accuracy, locationSource,
         JSON.stringify(Object.fromEntries(channels.map((channel) => [channel, { consented: true, consented_at: new Date().toISOString() }]))),
@@ -152,7 +157,7 @@ export function registerAlertSubscriptionRoutes(app, pool, requireAuth, checkOri
     const requestedLimit = Number.parseInt(request.query?.limit || "50", 10);
     const limit = Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, requestedLimit)) : 50;
     const result = await pool.query(
-      `SELECT id, name, phone, email, province, district, municipality, ward,
+      `SELECT id, name, phone, email, province, district, municipality, ward, location_id,
               province_code, district_code, municipality_code, ward_code,
               farm_latitude, farm_longitude, location_accuracy_m, location_source,
               channel_consents, risk_preferences, preferred_language, status,
