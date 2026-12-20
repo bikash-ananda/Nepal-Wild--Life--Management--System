@@ -257,6 +257,41 @@ export const api = {
     }),
   },
 
+  calls: {
+    config: () => request("/api/public/calls/config"),
+    start: (language = "ne") => request("/api/public/calls", {
+      method: "POST",
+      body: JSON.stringify({ language }),
+    }),
+    requestStaff: (id, callerToken, topic) => request(`/api/public/calls/${encodeURIComponent(id)}/request-staff`, {
+      method: "POST",
+      body: JSON.stringify({ caller_token: callerToken, topic }),
+    }),
+    status: (id, callerToken) => request(`/api/public/calls/${encodeURIComponent(id)}/status`, {
+      method: "POST",
+      body: JSON.stringify({ caller_token: callerToken }),
+    }),
+    end: (id, callerToken) => request(`/api/public/calls/${encodeURIComponent(id)}/end`, {
+      method: "POST",
+      body: JSON.stringify({ caller_token: callerToken }),
+    }),
+    queue: () => request("/api/admin/calls"),
+    accept: (id) => request(`/api/admin/calls/${encodeURIComponent(id)}/accept`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+    operatorEnd: (id) => request(`/api/admin/calls/${encodeURIComponent(id)}/end`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+    signalUrl: (id, role) => {
+      const prefix = role === "operator" ? "/api/admin/calls/" : "/api/public/calls/";
+      const url = new URL(endpoint(`${prefix}${encodeURIComponent(id)}/signal`), window.location.href);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      return url.toString();
+    },
+  },
+
   notifications: {
     pushConfig: () => request("/api/notifications/push-config"),
 
