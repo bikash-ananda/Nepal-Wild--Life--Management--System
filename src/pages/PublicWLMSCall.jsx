@@ -351,7 +351,7 @@ export default function PublicWLMSCall() {
                 <button type="button" onClick={endCall} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-rose-700 text-sm font-semibold text-white"><PhoneCall className="h-4 w-4" />{t.end}</button>
               </div>}
               {audioBlocked && <button type="button" onClick={() => audioRef.current?.play().then(() => setAudioBlocked(false)).catch(() => {})} className="min-h-11 w-full rounded-xl border border-slate-200 text-sm font-semibold">{t.noAudio}</button>}
-              <audio ref={audioRef} autoPlay playsInline className="hidden" />
+              <audio ref={audioRef} autoPlay className="hidden" />
             </div>
           )}
 
