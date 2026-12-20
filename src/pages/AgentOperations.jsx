@@ -61,7 +61,7 @@ export default function AgentOperations() {
     }
   }, []);
 
-  useEffect(() => { if (user?.role === "admin") load(); }, [user?.role, load]);
+  useEffect(() => { if (user?.role === "super_admin") load(); }, [user?.role, load]);
 
   const activeAgent = useMemo(() => agents.find((agent) => agent.id === selectedAgent), [agents, selectedAgent]);
   useEffect(() => {
