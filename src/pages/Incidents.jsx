@@ -29,7 +29,7 @@ export default function Incidents() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ type: "poaching", severity: "medium", species: "", description: "", latitude: "", longitude: "", location_name: "", province: "", province_code: "", district: "", district_code: "", municipality: "", municipality_code: "", ward: "", ward_code: "", occurred_at: "", site_id: "" });
+  const [form, setForm] = useState({ type: "poaching", severity: "medium", species: "", description: "", latitude: "", longitude: "", location_name: "", location_source: "manual", province: "", province_code: "", district: "", district_code: "", municipality: "", municipality_code: "", ward: "", ward_code: "", occurred_at: "", site_id: "" });
   const [sites, setSites] = useState([]);
   const [photos, setPhotos] = useState([]);
   const [creating, setCreating] = useState(false);
@@ -73,6 +73,7 @@ export default function Incidents() {
         latitude: form.latitude ? Number(form.latitude) : undefined,
         longitude: form.longitude ? Number(form.longitude) : undefined,
         location_accuracy_m: form.location_accuracy_m || undefined,
+        location_source: form.location_source || "manual",
         location_name: form.location_name,
         province: form.province,
         province_code: form.province_code,
