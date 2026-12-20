@@ -40,7 +40,7 @@ export default function Incidents() {
     load();
     Promise.all([api.entities.Site.list({ limit: 500 }), api.auth.me()]).then(([availableSites, me]) => {
       const assigned = (me?.site_ids || []).map(String);
-      setSites(availableSites.filter((site) => ["admin", "researcher"].includes(me?.role) || assigned.includes(String(site.id))));
+      setSites(availableSites.filter((site) => ["super_admin", "researcher"].includes(me?.role) || assigned.includes(String(site.id))));
     }).catch(() => setSites([]));
   }, []);
 
