@@ -3,13 +3,24 @@ import { createHash, randomBytes } from "node:crypto";
 import nodemailer from "nodemailer";
 import { addAudit } from "./db.js";
 
-export const allowedRoles = new Set([
-  "admin", "researcher", "reviewer", "field_officer", "field_worker", "community_reporter", "technician"
-]);
+// Public WLMS accounts expose only three roles. Legacy operational roles remain
+// accepted internally so existing permissions can be preserved during migration.
+export const allowedRoles = new Set(["super_admin", "researcher", "user"]);
+const legacyRoleFor = (role) => {
+  if (role === "super_admin" || role === "admin") return "admin";
+  if (role === "researcher") return "researcher";
+  if (role === "user") return "user";
+  return null;
+};
+const publicRoleFor = (role) => {
+  if (role === "admin" || role === "super_admin") return "super_admin";
+  if (role === "researcher" || role === "reviewer") return "researcher";
+  return "user";
+};
 
 export function publicUser(row) {
   return {
-    id: String(row.id), email: row.email, full_name: row.full_name, role: row.role,
+    id: String(row.id), email: row.email, full_name: row.full_name, role: publicRoleFor(row.role),
     status: row.status, site_ids: row.site_ids || [], created_at: row.created_at,
     updated_at: row.updated_at, last_login_at: row.last_login_at,
   };
@@ -34,7 +45,7 @@ export async function requireAuth(request, reply) {
     reply.clearCookie("nws_session", { path: "/" });
     return reply.code(401).send({ error: "Account is not active" });
   }
-  request.user = publicUser(row);
+  request.user = { ...publicUser(row), role: row.role };
 }
 
 export function checkOrigin(request, reply) {
@@ -61,10 +72,15 @@ async function createUser(pool, payload, actorId = null, status = "active") {
   const email = String(payload.email || "").trim().toLowerCase();
   const password = String(payload.password || "");
   const fullName = String(payload.full_name || payload.name || "").trim();
-  const role = String(payload.role || "field_worker");
+  const requestedRole = String(payload.role || "user");
+  // Self-registration may request only User or Researcher. Both remain pending
+  // for review; privileged Super Admin accounts are created by an existing admin.
+  const role = status === "pending"
+    ? (requestedRole === "researcher" ? "researcher" : requestedRole === "user" ? "user" : null)
+    : legacyRoleFor(requestedRole);
   if (!email.includes("@")) throw Object.assign(new Error("Enter a valid email address."), { statusCode: 400 });
   if (password.length < 12) throw Object.assign(new Error("Password must be at least 12 characters."), { statusCode: 400 });
-  if (!allowedRoles.has(role)) throw Object.assign(new Error("Unsupported user role."), { statusCode: 400 });
+  if (!role || !allowedRoles.has(requestedRole) || (status === "pending" && !["user", "researcher"].includes(requestedRole))) throw Object.assign(new Error("Self-registration is available only for User and Researcher accounts."), { statusCode: 400 });
   const passwordHash = await bcrypt.hash(password, 12);
   const siteIds = await validateSiteIds(pool, payload.site_ids);
   const result = await pool.query(
@@ -88,21 +104,36 @@ async function validateSiteIds(pool, value) {
 }
 
 export async function seedAdmin(app, pool) {
-  const email = String(process.env.BOOTSTRAP_ADMIN_EMAIL || "").trim().toLowerCase();
+  const primaryEmail = String(process.env.PRIMARY_SUPER_ADMIN_EMAIL || "bikashengineering100@gmail.com").trim().toLowerCase();
+  const email = String(process.env.BOOTSTRAP_ADMIN_EMAIL || primaryEmail).trim().toLowerCase();
   const password = process.env.BOOTSTRAP_ADMIN_PASSWORD || "";
-  if (!email || !password) return;
-  const existingAdmin = await pool.query("SELECT id FROM app_users WHERE email = $1 AND role = 'admin'", [email]);
-  if (existingAdmin.rowCount) return;
-  const owner = await pool.query("SELECT id FROM app_users WHERE email = $1", [email]);
-  if (owner.rowCount) throw new Error("BOOTSTRAP_ADMIN_EMAIL is already used by a non-admin account; choose a unique administrator email.");
-  const activeAdmin = await pool.query("SELECT id FROM app_users WHERE role = 'admin' AND status = 'active' LIMIT 1");
-  if (activeAdmin.rowCount) return;
+  if (!email) return;
+
+  // The configured primary account is promoted in place, preserving its password
+  // and data. This also repairs an older account that was previously created as User.
+  const existing = await pool.query("SELECT id, role, status FROM app_users WHERE email = $1", [email]);
+  if (existing.rowCount) {
+    if (existing.rows[0].role !== "admin" || existing.rows[0].status !== "active") {
+      await pool.query(
+        "UPDATE app_users SET role = 'admin', status = 'active', session_version = session_version + 1, updated_at = now() WHERE id = $1",
+        [existing.rows[0].id]
+      );
+      await addAudit(null, "user.primary_super_admin_promoted", "User", String(existing.rows[0].id), { email });
+      app.log.info("Promoted the configured primary WLMS Super Admin account.");
+    }
+    return;
+  }
+
+  if (!password) {
+    app.log.warn("Primary Super Admin account does not exist and BOOTSTRAP_ADMIN_PASSWORD is not configured.");
+    return;
+  }
   const passwordHash = await bcrypt.hash(password, 12);
   await pool.query(
     "INSERT INTO app_users (email, password_hash, full_name, role, status) VALUES ($1, $2, $3, 'admin', 'active')",
-    [email, passwordHash, process.env.BOOTSTRAP_ADMIN_NAME || "Wildlife Administrator"]
+    [email, passwordHash, process.env.BOOTSTRAP_ADMIN_NAME || "WLMS Primary Super Admin"]
   );
-  app.log.info("Created the first administrator account from deployment environment.");
+  app.log.info("Created the primary WLMS Super Admin account from deployment environment.");
 }
 
 export function registerAuthRoutes(app, pool) {
@@ -124,7 +155,7 @@ export function registerAuthRoutes(app, pool) {
     return { user: publicUser(row) };
   });
 
-  app.get("/api/auth/me", { preHandler: requireAuth }, async (request) => ({ user: request.user }));
+  app.get("/api/auth/me", { preHandler: requireAuth }, async (request) => ({ user: publicUser(request.user) }));
 
   app.post("/api/auth/logout", { preHandler: requireAuth }, async (request, reply) => {
     if (!checkOrigin(request, reply)) return;
@@ -135,11 +166,15 @@ export function registerAuthRoutes(app, pool) {
 
   app.post("/api/auth/register", { config: { rateLimit: { max: 5, timeWindow: "1 hour" } } }, async (request, reply) => {
     if (!checkOrigin(request, reply)) return;
-    if (process.env.ALLOW_SELF_REGISTRATION !== "true") {
+    if (process.env.ALLOW_SELF_REGISTRATION === "false") {
       return reply.code(403).send({ error: "Registration is closed. Ask an administrator to create your account." });
     }
-    const user = await createUser(pool, request.body || {}, null, "pending");
-    return reply.code(202).send({ pending: true, email: user.email });
+    const requestedRole = String(request.body?.role || "user");
+    if (!["user", "researcher"].includes(requestedRole)) {
+      return reply.code(400).send({ error: "Choose User or Researcher. Super Admin accounts can only be created by an existing administrator." });
+    }
+    const user = await createUser(pool, { ...(request.body || {}), role: requestedRole }, null, "pending");
+    return reply.code(202).send({ pending: true, role: user.role, email: user.email });
   });
 
   app.post("/api/auth/request-password-reset", { config: { rateLimit: { max: 5, timeWindow: "1 hour" } } }, async (request, reply) => {
@@ -204,13 +239,15 @@ export function registerAuthRoutes(app, pool) {
     if (!checkOrigin(request, reply)) return;
     const body = request.body || {};
     if (String(request.params.id) === String(request.user.id) &&
-      (body.status === "disabled" || (body.role && body.role !== "admin"))) {
+      (body.status === "disabled" || (body.role && !["super_admin", "admin"].includes(body.role)))) {
       return reply.code(400).send({ error: "You cannot disable or demote your own administrator account." });
     }
     const fields = [];
     const values = [];
-    if (body.role && allowedRoles.has(String(body.role))) {
-      values.push(String(body.role)); fields.push("role = $" + values.length);
+    const requestedRole = body.role == null ? null : String(body.role);
+    const storedRole = requestedRole ? legacyRoleFor(requestedRole) : null;
+    if (requestedRole && storedRole && allowedRoles.has(requestedRole)) {
+      values.push(storedRole); fields.push("role = $" + values.length);
     }
     if (body.status && ["active", "pending", "disabled"].includes(String(body.status))) {
       values.push(String(body.status)); fields.push("status = $" + values.length);
@@ -225,13 +262,18 @@ export function registerAuthRoutes(app, pool) {
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(716301)");
-      const current = await client.query("SELECT id, role, status FROM app_users WHERE id = $1 FOR UPDATE", [request.params.id]);
+      const current = await client.query("SELECT id, email, role, status FROM app_users WHERE id = $1 FOR UPDATE", [request.params.id]);
       if (!current.rowCount) {
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "User not found." });
       }
-      const nextRole = body.role && allowedRoles.has(String(body.role)) ? String(body.role) : current.rows[0].role;
+      const nextRole = requestedRole && storedRole && allowedRoles.has(requestedRole) ? storedRole : current.rows[0].role;
       const nextStatus = body.status && ["active", "pending", "disabled"].includes(String(body.status)) ? String(body.status) : current.rows[0].status;
+      const primaryEmail = String(process.env.PRIMARY_SUPER_ADMIN_EMAIL || "bikashengineering100@gmail.com").trim().toLowerCase();
+      if (String(current.rows[0].email).toLowerCase() === primaryEmail && (nextRole !== "admin" || nextStatus !== "active")) {
+        await client.query("ROLLBACK");
+        return reply.code(409).send({ error: "The primary WLMS Super Admin account cannot be demoted or disabled." });
+      }
       if (current.rows[0].role === "admin" && current.rows[0].status === "active" &&
         (nextRole !== "admin" || nextStatus !== "active")) {
         const admins = await client.query("SELECT count(*)::int AS count FROM app_users WHERE role = 'admin' AND status = 'active' AND id <> $1", [request.params.id]);

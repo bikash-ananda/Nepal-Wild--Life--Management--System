@@ -3,7 +3,7 @@ import { MoreVertical, Pencil, Trash2, FileText, Download, MapPin, Activity } fr
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import DeviceTypeIcon, { getCategoryColor } from "./DeviceTypeIcon";
 
-export default function DeviceCard({ device, onAction, onEdit }) {
+export default function DeviceCard({ device, onAction, onEdit, readOnly = false }) {
   const color = getCategoryColor(device.category);
   return <article className="rounded-2xl border border-slate-200 bg-white p-4">
     <div className="mb-3 flex items-start justify-between gap-3">
@@ -14,12 +14,11 @@ export default function DeviceCard({ device, onAction, onEdit }) {
       <DropdownMenu><DropdownMenuTrigger asChild><button className="rounded-lg p-1.5 hover:bg-slate-100" aria-label="Device inventory actions"><MoreVertical className="h-4 w-4 text-slate-400" /></button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
           <DropdownMenuItem onClick={() => onAction("view", device)}><Activity className="mr-2 h-4 w-4" /> View details</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => onEdit(device)}><Pencil className="mr-2 h-4 w-4" /> Edit record</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => onAction("move", device)}><MapPin className="mr-2 h-4 w-4" /> Change site</DropdownMenuItem>
+          {!readOnly && <DropdownMenuItem onClick={() => onEdit(device)}><Pencil className="mr-2 h-4 w-4" /> Edit record</DropdownMenuItem>}
+          {!readOnly && <DropdownMenuItem onClick={() => onAction("move", device)}><MapPin className="mr-2 h-4 w-4" /> Change site</DropdownMenuItem>}
           <DropdownMenuItem onClick={() => onAction("logs", device)}><FileText className="mr-2 h-4 w-4" /> View record history</DropdownMenuItem>
           <DropdownMenuItem onClick={() => onAction("export", device)}><Download className="mr-2 h-4 w-4" /> Export metadata</DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className="text-rose-600" onClick={() => onAction("remove", device)}><Trash2 className="mr-2 h-4 w-4" /> Remove record</DropdownMenuItem>
+          {!readOnly && <><DropdownMenuSeparator /><DropdownMenuItem className="text-rose-600" onClick={() => onAction("remove", device)}><Trash2 className="mr-2 h-4 w-4" /> Remove record</DropdownMenuItem></>}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

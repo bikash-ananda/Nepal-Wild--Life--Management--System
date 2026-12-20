@@ -42,7 +42,7 @@ export default function CameraDetail() {
   const { user } = useAuth();
   const { toast } = useToast();
 
-  const canManage = ["admin", "technician"].includes(user?.role);
+  const canManage = user?.role === "super_admin";
 
   const load = useCallback(async () => {
     setLoading(true);

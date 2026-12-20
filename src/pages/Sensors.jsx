@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Activity, Plus, Search, Battery, Signal } from "lucide-react";
 import { api } from "@/api/apiClient";
+import { useAuth } from "@/lib/AuthContext";
 import PageHeader from "@/components/PageHeader";
 import StatusBadge from "@/components/StatusBadge";
 import EmptyState from "@/components/EmptyState";
@@ -44,6 +45,8 @@ export default function Sensors() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", site_id: "", sensor_type: "pir_motion", signal_strength: 100, battery_level: 100 });
+  const { user } = useAuth();
+  const canManage = user?.role === "super_admin";
 
   const load = () => {
     setLoading(true);
@@ -90,7 +93,7 @@ export default function Sensors() {
         title="Sensors"
         description="Multi-sensor network for detection confirmation and environmental monitoring"
         icon={Activity}
-        actions={
+        actions={canManage && (
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
               <Button className="bg-emerald-600 hover:bg-emerald-700">
@@ -137,7 +140,7 @@ export default function Sensors() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
-        }
+        )}
       />
 
       <div className="flex flex-wrap items-center gap-2 mb-4">

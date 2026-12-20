@@ -17,7 +17,7 @@ export default function Cameras() {
   const [loading, setLoading] = useState(true);
   const [wizardOpen, setWizardOpen] = useState(false);
   const { user } = useAuth();
-  const canManage = ["admin", "technician"].includes(user?.role);
+  const canManage = user?.role === "super_admin";
 
   const load = () => {
     setLoading(true);

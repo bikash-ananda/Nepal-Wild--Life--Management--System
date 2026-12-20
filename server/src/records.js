@@ -10,9 +10,7 @@ const privilegedEntities = new Set([
   "NotificationRule", "ResponseProtocol", "Sensor", "StreamSession", "TeamMember", "TrainingJob", "User", "VerificationSample",
 ]);
 const unscopedPrivilegedReaders = new Map([
-  ["AIModel", new Set(["technician", "technical_operator"])],
-  ["CameraPreset", new Set(["technician", "technical_operator", "user"])],
-  ["DeviceTemplate", new Set(["technician", "technical_operator"])],
+  ["CameraPreset", new Set(["user"])],
   ["VerificationSample", new Set(["reviewer"])],
 ]);
 const siteSensitiveReportEntities = new Set([
@@ -22,7 +20,12 @@ const fieldWriteEntities = new Set([
   "AuditLog", "DatasetRecord", "HwcCase", "Incident", "Patrol",
   "ResponseAction", "WildlifeObservation",
 ]);
-const technicianInventoryEntities = new Set(["Camera", "Device", "EdgeDevice", "Sensor"]);
+const superAdminOnlyWriteEntities = new Set([
+  "AIModel", "AuditLog", "AutomationRule", "Camera", "CameraPreset", "Device",
+  "DeviceTemplate", "DeterrentDevice", "DeterrentRule", "EdgeDevice",
+  "NotificationContact", "NotificationRule", "ResponseProtocol", "Sensor",
+  "StreamSession", "TeamMember", "TrainingJob", "User",
+]);
 const inventoryFields = {
   Camera: new Set(["name", "camera_id", "brand", "model", "serial_number", "site_id", "site_name", "municipality", "district", "ward", "latitude", "longitude", "installation_description", "inventory_status"]),
   Device: new Set(["name", "device_uuid", "device_type", "category", "manufacturer", "model", "serial_number", "site_id", "site_name", "latitude", "longitude", "notes"]),
@@ -220,8 +223,10 @@ function sortRecords(records, sort) {
 export function canWrite(user, entity) {
   if (entity === "User") return user.role === "admin";
   if (entity === "VerificationSample") return ["admin", "researcher", "reviewer"].includes(user.role);
+  if (superAdminOnlyWriteEntities.has(entity)) return user.role === "admin";
   if (["admin", "researcher"].includes(user.role)) return true;
-  if (user.role === "technician" && technicianInventoryEntities.has(entity)) return true;
+  // Standard users may submit and manage only their own wildlife/conflict reports.
+  if (user.role === "user") return ["HwcCase", "Incident", "WildlifeObservation"].includes(entity);
   return fieldWriteEntities.has(entity) && ["reviewer", "field_officer", "field_worker", "community_reporter"].includes(user.role);
 }
 
@@ -241,6 +246,13 @@ export function canReadSite(user, record) {
   if (["admin", "researcher"].includes(user.role) || !record.site_id) return true;
   const siteIds = user.site_ids || [];
   return siteIds.includes(String(record.site_id));
+}
+
+function canModifyRecord(user, record) {
+  if (user.role !== "user") return true;
+  const owners = [record.__created_by, record.created_by, record.reported_by, record.reporter_id, record.user_id]
+    .filter((value) => value != null).map(String);
+  return owners.includes(String(user.id));
 }
 
 export function canReadRecord(user, entity, record) {
@@ -466,6 +478,7 @@ export function registerRecordRoutes(app, pool, requireAuth, checkOrigin) {
     const current = await getRecord(pool, entity, id);
     if (!current) return reply.code(404).send({ error: "Record not found." });
     if (!canReadSite(request.user, current)) return reply.code(403).send({ error: "You do not have access to this site." });
+    if (!canModifyRecord(request.user, current)) return reply.code(403).send({ error: "You can only update reports submitted by your own account." });
     const patch = asObject(request.body);
     if (!canChangeRecordSite(request.user, current, patch)) return reply.code(403).send({ error: "You cannot change this record’s site assignment." });
     if (patch.site_id && !canReadSite(request.user, patch)) return reply.code(403).send({ error: "You do not have access to this site." });
@@ -481,6 +494,7 @@ export function registerRecordRoutes(app, pool, requireAuth, checkOrigin) {
     const current = await getRecord(pool, entity, id);
     if (!current) return reply.code(404).send({ error: "Record not found." });
     if (!canReadSite(request.user, current)) return reply.code(403).send({ error: "You do not have access to this site." });
+    if (!canModifyRecord(request.user, current)) return reply.code(403).send({ error: "You can only delete reports submitted by your own account." });
     if (entity === "Camera") {
       const connection = await pool.query("SELECT 1 FROM camera_connections WHERE camera_id=$1", [id]);
       if (connection.rowCount) return reply.code(409).send({ error: "Remove this camera's server connection first so its media stream path is cleaned up." });

@@ -24,7 +24,7 @@ export default function Login() {
     setLoading(true);
     try {
       await api.auth.loginViaEmailPassword(email, password);
-      window.location.href = returnTo === "/" ? "/ai-verification" : returnTo;
+      window.location.href = returnTo === "/" ? "/" : returnTo;
     } catch (err) {
       setError(err.message || "Invalid email or password");
     } finally {
@@ -38,7 +38,7 @@ export default function Login() {
       icon={LogIn}
       title="Welcome back"
       subtitle="Log in to your account"
-      footer={<span>Need access? Contact your project administrator to request an account.</span>}
+      footer={<span>New to WLMS? <Link to="/register" className="text-primary font-medium hover:underline">Create an account</Link></span>}
     >
       {error && (
         <div className="mb-4 p-3 rounded-lg bg-destructive/10 text-destructive text-sm">

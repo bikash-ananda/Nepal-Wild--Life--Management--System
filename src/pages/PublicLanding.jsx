@@ -251,19 +251,6 @@ function explainLocationError(error, t) {
   return t.gpsTryAgain;
 }
 
-function PilotIllustration({ t }) {
-  const photo = species[0];
-  return (
-    <figure className="hero-photo-frame relative aspect-[.96/1] min-h-[330px] overflow-hidden rounded-[1.7rem] border border-white/15 shadow-[0_38px_110px_-46px_rgba(0,0,0,.55)] sm:aspect-[1.12/1] sm:min-h-[480px]">
-      <img src={photo.image} alt={t.artAlt} fetchPriority="high" loading="eager" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#071b16]/95 via-[#071b16]/15 to-transparent" aria-hidden="true" />
-      <figcaption className="absolute inset-x-4 bottom-4 rounded-xl bg-[#0b241b]/75 px-3 py-2 text-xs text-white/90 backdrop-blur-sm">
-        <a href={photo.source} target="_blank" rel="noreferrer" className="underline underline-offset-2">{t.photoCredit}: {photo.credit}</a>
-      </figcaption>
-    </figure>
-  );
-}
-
 export default function PublicLanding() {
   const { lang: appLanguage, setLang } = useLanguage();
   const lang = appLanguage === "ne" ? "np" : "en";
@@ -584,7 +571,7 @@ export default function PublicLanding() {
             <Link className="text-sm font-semibold text-emerald-800 hover:text-emerald-950" to={"/call-wlms?lang=" + lang}>{lang === "np" ? "WLMS मा कल" : "Call WLMS"}</Link>
           </nav>
           <div className="flex shrink-0 items-center gap-2">
-            
+
             <button type="button" onClick={() => setLanguage(lang === "en" ? "np" : "en")} className="inline-flex h-10 items-center gap-2 rounded-full border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50" aria-label={`Switch language: ${t.language}`}><Globe2 className="h-4 w-4" /><span>{t.language}</span></button>
             <button type="button" onClick={() => setMobileNav((value) => !value)} className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-700 transition-colors hover:bg-emerald-950/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 lg:hidden" aria-expanded={mobileNav} aria-controls="public-mobile-navigation" aria-label={mobileNav ? t.closeMenu : t.menu}>{mobileNav ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
           </div>
@@ -597,8 +584,8 @@ export default function PublicLanding() {
         <section className="hero-section relative isolate overflow-hidden bg-[#081c17] text-white">
           <div className="hero-glow absolute inset-0 -z-10" />
           <div className="hero-grid-lines absolute inset-0 -z-10" aria-hidden="true" />
-          <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 pb-12 pt-9 sm:px-6 sm:pb-20 sm:pt-14 lg:grid-cols-[1.02fr_.98fr] lg:gap-14 lg:px-8 lg:pb-24 lg:pt-16">
-            <div className="hero-copy">
+          <div className="mx-auto max-w-7xl px-4 pb-8 pt-7 sm:px-6 sm:pb-12 sm:pt-10 lg:px-8 lg:pb-14 lg:pt-12">
+            <div className="hero-copy mx-auto w-full max-w-4xl">
               <div className="hero-kicker inline-flex max-w-full items-center gap-2 rounded-full border px-3.5 py-2 text-[9px] font-bold uppercase tracking-[.11em] sm:text-[10px]"><span className="h-2 w-2 shrink-0 rounded-full bg-lime-300 ring-4 ring-lime-300/15" />{t.eyebrow}</div>
               <h1 className="hero-title mt-5 max-w-3xl text-[clamp(2.55rem,9vw,5rem)] font-semibold leading-[.99] tracking-[-.055em] text-white sm:mt-7">{t.heroTitle}</h1>
               <p className="hero-description mt-5 max-w-2xl text-[15px] leading-7 text-emerald-50/75 sm:mt-6 sm:text-lg sm:leading-8">{t.heroBody}</p>
@@ -609,7 +596,7 @@ export default function PublicLanding() {
               </div>
               <a href="#about" className="mt-5 inline-flex min-h-10 items-center gap-2 px-1 text-sm font-semibold text-lime-200 hover:text-white"><span>{t.scroll}</span><ChevronDown className="h-4 w-4 animate-bounce" /></a>
             </div>
-            <div className="hero-art relative mx-auto w-full max-w-xl lg:ml-auto"><div className="hero-photo-halo absolute -inset-4 -z-10 rounded-[2rem] blur-2xl" /><PilotIllustration t={t} /></div>
+
           </div>
           <div className="hero-proof-strip mx-auto grid max-w-7xl grid-cols-2 gap-2 border-t border-white/10 px-4 py-4 text-center sm:px-6 sm:py-5 lg:px-8">
             <div><strong className="block text-sm font-semibold text-white sm:text-base">{lang === "np" ? "नेपाल" : "Nepal"}</strong><span className="text-[9px] text-emerald-50/55 sm:text-[10px]">{lang === "np" ? "दीर्घकालीन परिकल्पना" : "long-term vision"}</span></div>

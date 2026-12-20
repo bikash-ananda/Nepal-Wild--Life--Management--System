@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { useAuth } from "@/lib/AuthContext";
+import UserDashboard from "@/components/UserDashboard";
+import ResearcherDashboard from "@/components/ResearcherDashboard";
 import { Link } from "react-router-dom";
 import {
   Camera, Target, AlertTriangle, TrendingUp, Zap, Cpu,
@@ -59,7 +62,7 @@ function timeAgo(dateStr) {
   return `${Math.floor(hrs / 24)} day ago`;
 }
 
-export default function Home() {
+function SystemDashboard() {
   const [loading, setLoading] = useState(true);
   const [location, setLocation] = useState("kaski");
   const [stats, setStats] = useState({
@@ -377,4 +380,12 @@ export default function Home() {
       </div>
     </div>
   );
+}
+
+
+export default function Home() {
+  const { user } = useAuth();
+  if (user?.role === "user") return <UserDashboard />;
+  if (user?.role === "researcher") return <ResearcherDashboard />;
+  return <SystemDashboard />;
 }

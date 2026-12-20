@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Mic, MicOff, PhoneCall, RefreshCw, ShieldCheck, Wifi, WifiOff } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
-import { Button } from "@/components/ui/button";
 import { api } from "@/api/apiClient";
 import { connectWlmsAudioCall } from "@/lib/wlmsCallRtc";
 
@@ -11,6 +10,22 @@ const TOPIC_LABELS = {
   safety_guidance: "Safety guidance",
   other: "Other",
 };
+
+function CallButton({ children, variant = "default", className = "", ...props }) {
+  const variantClasses = {
+    default: "bg-emerald-700 text-white hover:bg-emerald-800",
+    outline: "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50",
+    destructive: "bg-rose-700 text-white hover:bg-rose-800",
+  };
+  return (
+    <button
+      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 ${variantClasses[variant] || variantClasses.default} ${className}`}
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
 
 export default function WLMSCallCenter() {
   const [calls, setCalls] = useState([]);
@@ -99,6 +114,7 @@ export default function WLMSCallCenter() {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       const result = await api.calls.accept(call.id);
       accepted = true;
+      setMuted(false);
       setActiveCall(result.call);
       activeIdRef.current = call.id;
       setStatus("Waiting for the caller to join…");
@@ -170,9 +186,9 @@ export default function WLMSCallCenter() {
           <p className="mt-1 text-sm text-slate-500">Language: {activeCall.language === "ne" ? "Nepali" : "English"} · No call audio is recorded by WLMS.</p>
           <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-950" role="status">{status || "Connecting…"}</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={toggleMute}><span className="inline-flex items-center gap-2">{muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{muted ? "Unmute" : "Mute"}</span></Button>
-            <Button type="button" variant="destructive" onClick={endCall}><PhoneCall className="mr-2 h-4 w-4" />End call</Button>
-            {audioBlocked && <Button type="button" variant="outline" onClick={() => audioRef.current?.play().then(() => setAudioBlocked(false)).catch(() => {})}>Enable caller audio</Button>}
+            <CallButton type="button" variant="outline" onClick={toggleMute}><span className="inline-flex items-center gap-2">{muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{muted ? "Unmute" : "Mute"}</span></CallButton>
+            <CallButton type="button" variant="destructive" onClick={endCall}><PhoneCall className="mr-2 h-4 w-4" />End call</CallButton>
+            {audioBlocked && <CallButton type="button" variant="outline" onClick={() => audioRef.current?.play().then(() => setAudioBlocked(false)).catch(() => {})}>Enable caller audio</CallButton>}
           </div>
           <audio ref={audioRef} autoPlay className="hidden" />
         </section>
@@ -183,7 +199,7 @@ export default function WLMSCallCenter() {
               <h2 className="text-lg font-semibold text-slate-900">Waiting calls</h2>
               <p className="mt-1 text-sm text-slate-500">This page checks for calls every few seconds while it remains open.</p>
             </div>
-            <Button type="button" variant="outline" onClick={() => { setLoading(true); void loadQueue(); }} disabled={loading}><RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />Refresh</Button>
+            <CallButton type="button" variant="outline" onClick={() => { setLoading(true); void loadQueue(); }} disabled={loading}><RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />Refresh</CallButton>
           </div>
           {loading ? (
             <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-emerald-700" /></div>
@@ -199,10 +215,10 @@ export default function WLMSCallCenter() {
                     <h3 className="font-semibold text-slate-900">{TOPIC_LABELS[call.topic] || TOPIC_LABELS.other}</h3>
                     <p className="mt-1 text-sm text-slate-500">{call.language === "ne" ? "Nepali" : "English"} · Requested {new Date(call.created_at).toLocaleTimeString()}</p>
                   </div>
-                  <Button type="button" onClick={() => accept(call)} disabled={!online || Boolean(busyId)}>
+                  <CallButton type="button" onClick={() => accept(call)} disabled={!online || Boolean(busyId)}>
                     {busyId === call.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PhoneCall className="mr-2 h-4 w-4" />}
                     Answer
-                  </Button>
+                  </CallButton>
                 </article>
               ))}
             </div>
