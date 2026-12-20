@@ -76,6 +76,26 @@ export async function resolveLocation(pool, payload, { source = "gps", kind = "f
     );
     if (!hierarchy.rowCount) throw fail(400, "Selected administrative location codes do not match the master hierarchy.");
   }
+  if (hasAdminCodes && !matched) {
+    if ((districtCode && !provinceCode) || (municipalityCode && !districtCode) || (wardCode && !municipalityCode)
+      || (provinceCode && !/^[1-7]$/.test(provinceCode))
+      || (districtCode && !/^\d{3}$/.test(districtCode))
+      || (municipalityCode && !/^\d{5}$/.test(municipalityCode))
+      || (wardCode && !/^\d{7}$/.test(wardCode))) {
+      throw fail(400, "Administrative codes must include their complete parent hierarchy and valid code formats.");
+    }
+    const hierarchy = await pool.query(
+      `SELECT 1 FROM wlms_local_levels l
+        JOIN wlms_districts d ON d.code=l.district_code
+        WHERE ($1='' OR d.province_code=$1)
+          AND ($2='' OR l.district_code=$2)
+          AND ($3='' OR l.code=$3)
+          AND ($4='' OR EXISTS (SELECT 1 FROM wlms_wards w WHERE w.code=$4 AND w.local_level_code=l.code))
+        LIMIT 1`,
+      [provinceCode,districtCode,municipalityCode,wardCode]
+    );
+    if (!hierarchy.rowCount) throw fail(400, "Selected administrative location codes do not match the master hierarchy.");
+  }
   const inserted = await pool.query(
     `INSERT INTO wlms_locations
       (location_kind,label,latitude,longitude,accuracy_m,source,province_code,district_code,local_level_code,ward_code,ward_match_status,boundary_source)
