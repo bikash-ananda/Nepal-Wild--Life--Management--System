@@ -56,13 +56,7 @@ export default function WLMSCallCenter() {
     };
   }, [loadQueue]);
 
-  useEffect(() => {
-    let active = true;
-    api.calls.config().then((config) => {
-      if (active) setRelayConfigured(Boolean(config?.relay_configured));
-    }).catch(() => {});
-    return () => { active = false; };
-  }, []);
+
 
   const accept = async (call) => {
     if (busyId || !online) return;
