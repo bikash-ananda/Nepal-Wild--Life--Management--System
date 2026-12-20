@@ -20,7 +20,6 @@ export default function WLMSCallCenter() {
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [online, setOnline] = useState(() => navigator.onLine);
-  const [relayConfigured, setRelayConfigured] = useState(false);
   const [muted, setMuted] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const audioRef = useRef(null);
@@ -56,17 +55,50 @@ export default function WLMSCallCenter() {
     };
   }, [loadQueue]);
 
-
+  useEffect(() => {
+    if (!activeCall?.id) return undefined;
+    let active = true;
+    const check = async () => {
+      try {
+        const result = await api.calls.operatorStatus(activeCall.id);
+        if (active && result?.call && ["ended", "missed", "failed", "expired"].includes(result.call.status)) {
+          rtcRef.current?.close();
+          rtcRef.current = null;
+          activeIdRef.current = null;
+          setActiveCall(null);
+          setCalls((current) => current.filter((item) => item.id !== activeCall.id));
+          setStatus("The WLMS call has ended.");
+        }
+      } catch (pollError) {
+        if (active && pollError.status === 404) {
+          rtcRef.current?.close();
+          rtcRef.current = null;
+          activeIdRef.current = null;
+          setActiveCall(null);
+          setCalls((current) => current.filter((item) => item.id !== activeCall.id));
+          setStatus("The WLMS call has ended or expired.");
+        }
+      }
+    };
+    void check();
+    const timer = window.setInterval(check, 2500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [activeCall?.id]);
 
   const accept = async (call) => {
     if (busyId || !online) return;
     setBusyId(call.id);
     setError("");
     let stream;
+    let accepted = false;
     try {
       // Ask for the microphone directly from the staff member's Answer action.
       stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       const result = await api.calls.accept(call.id);
+      accepted = true;
       setActiveCall(result.call);
       activeIdRef.current = call.id;
       setStatus("Waiting for the caller to join…");
@@ -87,18 +119,12 @@ export default function WLMSCallCenter() {
           }
         },
         onError: (message) => setError(message),
-        onEnded: () => {
-          setStatus("The caller ended the call.");
-          setActiveCall(null);
-          activeIdRef.current = null;
-          setCalls((current) => current.filter((item) => item.id !== call.id));
-        },
       });
       rtcRef.current = connection;
-      setRelayConfigured(Boolean(connection.config?.relay_configured));
       setStatus("Waiting for the caller to join…");
     } catch (acceptError) {
       stream?.getTracks().forEach((track) => track.stop());
+      if (accepted) await api.calls.operatorEnd(call.id).catch(() => {});
       setError(acceptError.message || "Could not answer this WLMS call.");
       setActiveCall(null);
       activeIdRef.current = null;
@@ -137,10 +163,6 @@ export default function WLMSCallCenter() {
         {online ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
         {online ? "Internet connection is available." : "You are offline. Calls cannot connect until you are online."}
       </div>
-      {!relayConfigured && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
-        WLMS call relay is not configured or verified. Calls may not connect across different networks until the project server has an authorized STUN/TURN setup.
-      </div>}
-
       {activeCall ? (
         <section className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm" aria-live="polite">
           <p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Active WLMS call</p>

@@ -258,7 +258,6 @@ export const api = {
   },
 
   calls: {
-    config: (id) => request(`/api/public/calls/${encodeURIComponent(id)}/config`),
     start: (language = "ne") => request("/api/public/calls", {
       method: "POST",
       body: JSON.stringify({ language }),
@@ -271,6 +270,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ caller_token: callerToken }),
     }),
+    callerMediaTicket: (id, callerToken) => request(`/api/public/calls/${encodeURIComponent(id)}/media-ticket`, {
+      method: "POST",
+      body: JSON.stringify({ caller_token: callerToken }),
+    }),
     end: (id, callerToken) => request(`/api/public/calls/${encodeURIComponent(id)}/end`, {
       method: "POST",
       body: JSON.stringify({ caller_token: callerToken }),
@@ -280,16 +283,18 @@ export const api = {
       method: "POST",
       body: JSON.stringify({}),
     }),
+    operatorStatus: (id) => request(`/api/admin/calls/${encodeURIComponent(id)}/status`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+    operatorMediaTicket: (id) => request(`/api/admin/calls/${encodeURIComponent(id)}/media-ticket`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
     operatorEnd: (id) => request(`/api/admin/calls/${encodeURIComponent(id)}/end`, {
       method: "POST",
       body: JSON.stringify({}),
     }),
-    signalUrl: (id, role) => {
-      const prefix = role === "operator" ? "/api/admin/calls/" : "/api/public/calls/";
-      const url = new URL(endpoint(`${prefix}${encodeURIComponent(id)}/signal`), window.location.href);
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      return url.toString();
-    },
   },
 
   notifications: {

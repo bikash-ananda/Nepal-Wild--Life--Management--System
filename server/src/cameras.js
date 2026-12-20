@@ -4,6 +4,7 @@ import net from "node:net";
 import { addAudit } from "./db.js";
 import { canReadRecord, canReadSite, createRecord, getRecord } from "./records.js";
 import { deleteCameraSnapshot, saveCameraSnapshot } from "./media.js";
+import { authorizeCallMediaRequest } from "./call-sessions.js";
 import { audioEvidenceEnabled, cameraAudioAvailable } from "./audio-policy.js";
 import { deterrenceAllowed, normalizeTunnelProfile, p2pEnabled, p2pTarget, parsePortRange, privateControlRoute } from "./p2p-tunnel.js";
 
@@ -1491,6 +1492,26 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
       return reply.code(200).send({ status: "ok" });
     }
     const streamToken = body.token;
+    if (streamToken && ["publish", "read"].includes(body.action)) {
+      let claims;
+      try { claims = request.server.jwt.verify(String(streamToken)); } catch { return reply.code(401).send({ status: "error" }); }
+      if (claims.purpose === "wlms_app_call_media") {
+        if (body.protocol !== "webrtc") return reply.code(401).send({ status: "error" });
+        const callResult = await pool.query(
+          "SELECT id, status, operator_user_id, expires_at FROM app_call_sessions WHERE id = $1",
+          [claims.call_id]
+        );
+        const call = callResult.rows[0];
+        if (!authorizeCallMediaRequest({
+          claims,
+          action: String(body.action || ""),
+          protocol: String(body.protocol || ""),
+          path: String(body.path || ""),
+          call,
+        })) return reply.code(401).send({ status: "error" });
+        return reply.code(200).send({ status: "ok", expireAt: new Date(Number(claims.exp) * 1000).toISOString() });
+      }
+    }
     if (!streamToken || body.action !== "read" || !["webrtc", "hls"].includes(body.protocol)) return reply.code(401).send({ status: "error" });
     let claims;
     try { claims = request.server.jwt.verify(String(streamToken)); } catch { return reply.code(401).send({ status: "error" }); }

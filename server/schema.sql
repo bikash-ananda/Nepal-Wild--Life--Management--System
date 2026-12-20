@@ -635,6 +635,8 @@ CREATE TABLE IF NOT EXISTS app_call_sessions (
   expires_at timestamptz NOT NULL,
   end_reason text NOT NULL DEFAULT ''
 );
+ALTER TABLE app_call_sessions ADD COLUMN IF NOT EXISTS caller_heartbeat_at timestamptz;
+ALTER TABLE app_call_sessions ADD COLUMN IF NOT EXISTS operator_heartbeat_at timestamptz;
 CREATE INDEX IF NOT EXISTS app_call_sessions_queue_idx
   ON app_call_sessions (status, created_at)
   WHERE status IN ('waiting_staff', 'connected');

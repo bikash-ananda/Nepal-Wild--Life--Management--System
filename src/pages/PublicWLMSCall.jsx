@@ -29,8 +29,6 @@ const text = {
     online: "इन्टरनेट जडान उपलब्ध",
     offline: "इन्टरनेट छैन। फेरि जडान भएपछि मात्र WLMS कल चल्छ।",
     mic: "कलमा जोडिँदा मात्र माइक्रोफोन अनुमति मागिन्छ।",
-    noRelay: "WLMS को इन्टरनेट अडियो relay सेटअप जाँच्न बाँकी छ। कर्मचारीले उठाएपछि पनि यो नेटवर्कमा अडियो नजोडिन सक्छ।",
-    relayReady: "WLMS अडियो relay उपलब्ध छ।",
     noAudio: "अडियो आएन भने यो बटन थिचेर फेरि सुन्नुहोस्।",
     guideLabel: "स्वचालित आवाज मार्गदर्शन",
     guideLimit: "यो निश्चित सुरक्षा निर्देशन र विकल्पमा आधारित मार्गदर्शन हो; खुला कुराकानी गर्ने AI होइन।",
@@ -66,8 +64,6 @@ const text = {
     online: "Internet connection is available",
     offline: "No internet. WLMS calls work after you reconnect.",
     mic: "Microphone access is requested only when you join an audio call.",
-    noRelay: "The WLMS internet audio relay setup still needs verification. Audio may not connect on this network even after staff answers.",
-    relayReady: "WLMS audio relay is available.",
     noAudio: "If you cannot hear audio, tap this button to try again.",
     guideLabel: "Automated voice guide",
     guideLimit: "This guide uses fixed safety prompts and choices. It is not an open-conversation AI.",
@@ -108,7 +104,6 @@ export default function PublicWLMSCall() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [callState, setCallState] = useState("idle");
-  const [relayConfigured, setRelayConfigured] = useState(false);
   const [muted, setMuted] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const rtcRef = useRef(null);
@@ -138,10 +133,21 @@ export default function PublicWLMSCall() {
             ? { ...current, ...result.call, callerToken: current.callerToken }
             : current);
           if (result.call.status === "connected") setCallState((current) => current === "waiting_staff" ? "connected" : current);
-          if (["ended", "missed", "failed", "expired"].includes(result.call.status)) setCallState("ended");
+          if (result.call.status === "waiting_staff" && rtcRef.current) {
+            rtcRef.current.close();
+            rtcRef.current = null;
+            setCallState("waiting_staff");
+          }
+          if (["ended", "missed", "failed", "expired"].includes(result.call.status)) {
+            rtcRef.current?.close();
+            rtcRef.current = null;
+            setCallState("ended");
+          }
         }
       } catch (pollError) {
         if (active && pollError.status === 404) {
+          rtcRef.current?.close();
+          rtcRef.current = null;
           setCallState("expired");
           setError(t.error);
         }
@@ -161,13 +167,6 @@ export default function PublicWLMSCall() {
     setError("");
     try {
       const started = await api.calls.start(language === "np" ? "ne" : "en");
-      let config = null;
-      try {
-        config = await api.calls.config(started.call.id);
-      } catch {
-        // Keep the guided safety flow available even if voice relay configuration is unavailable.
-      }
-      setRelayConfigured(Boolean(config?.relay_configured));
       setSession({ ...started.call, callerToken: started.caller_token });
       setCallState("assistant");
       const line = language === "np"
@@ -236,13 +235,8 @@ export default function PublicWLMSCall() {
           }
         },
         onError: (message) => setError(message),
-        onEnded: () => {
-          setCallState("ended");
-          setSession((current) => current ? { ...current, status: "ended" } : current);
-        },
       });
       rtcRef.current = connection;
-      setRelayConfigured(Boolean(connection.config?.relay_configured));
       setCallState("connecting");
     } catch (joinError) {
       stream?.getTracks().forEach((track) => track.stop());
@@ -333,18 +327,16 @@ export default function PublicWLMSCall() {
                 <p className="font-semibold text-emerald-950">{t.waiting}</p>
                 <p className="mt-1 text-sm leading-6 text-emerald-900">{t.waitingBody}</p>
               </div>
-              {!relayConfigured && <p className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-950">{t.noRelay}</p>}
               <button type="button" onClick={endCall} className="min-h-11 w-full rounded-xl border border-slate-200 text-sm font-semibold">{t.cancel}</button>
             </div>
           )}
 
-          {session && ["connected", "connecting", "signaling", "checking", "in_call", "disconnected"].includes(callState) && (
+          {session && ["connected", "connecting", "in_call"].includes(callState) && (
             <div className="mt-6 space-y-4">
               <div className="rounded-2xl bg-emerald-50 p-4" role="status">
                 <p className="font-semibold text-emerald-950">{callState === "in_call" ? t.connected : t.joined}</p>
                 <p className="mt-1 text-sm text-emerald-900">{t.mic}</p>
               </div>
-              {!relayConfigured && <p className="rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-950">{t.noRelay}</p>}
               {!rtcRef.current && callState === "connected" && <button type="button" onClick={joinCall} disabled={busy || !online} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-950 px-5 text-sm font-semibold text-white disabled:opacity-50"><Mic className="h-4 w-4" />{busy ? "…" : t.join}</button>}
               {rtcRef.current && <div className="flex gap-2">
                 <button type="button" onClick={toggleMute} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 text-sm font-semibold">{muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}{muted ? t.unmute : t.mute}</button>

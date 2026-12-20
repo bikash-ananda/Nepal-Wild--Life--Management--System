@@ -1,14 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
 import {
-  buildCallIceConfiguration,
+  authorizeCallMediaRequest,
+  callMediaTicketTtl,
   isTerminalCallStatus,
   normalizeCallTopic,
-  parseCallSignal,
+  wlmsCallMediaPaths,
 } from "./call-sessions.js";
 
 const callId = "123e4567-e89b-42d3-a456-426614174000";
+const operatorId = "5d3b0918-fd2c-4c3e-9f0a-17e44b7e9150";
+const paths = wlmsCallMediaPaths(callId);
+const future = new Date(Date.now() + 60_000).toISOString();
+const call = { id: callId, status: "connected", operator_user_id: operatorId, expires_at: future };
 
 test("call topics are allowlisted and terminal statuses are explicit", () => {
   assert.equal(normalizeCallTopic("wildlife_sighting"), "wildlife_sighting");
@@ -17,59 +21,43 @@ test("call topics are allowlisted and terminal statuses are explicit", () => {
   assert.equal(isTerminalCallStatus("connected"), false);
 });
 
-test("call signaling accepts only bounded SDP, ICE, join, and hangup shapes", () => {
-  assert.deepEqual(parseCallSignal(JSON.stringify({ type: "join", caller_token: "a".repeat(43) })), {
-    type: "join",
-    caller_token: "a".repeat(43),
+test("call media paths are deterministic and require a valid UUID", () => {
+  assert.deepEqual(paths, {
+    caller: `wlms-call-${callId}-caller`,
+    operator: `wlms-call-${callId}-operator`,
   });
-  assert.deepEqual(parseCallSignal(JSON.stringify({
-    type: "offer",
-    payload: { type: "offer", sdp: "v=0\r\n" },
-  })), { type: "offer", payload: { type: "offer", sdp: "v=0\r\n" } });
-  assert.deepEqual(parseCallSignal(JSON.stringify({
-    type: "ice",
-    payload: { candidate: "candidate:1", sdpMid: "0", sdpMLineIndex: 0 },
-  })), {
-    type: "ice",
-    payload: { candidate: "candidate:1", sdpMid: "0", sdpMLineIndex: 0 },
-  });
-  assert.deepEqual(parseCallSignal(JSON.stringify({ type: "hangup", payload: { anything: true } })), {
-    type: "hangup",
-    payload: {},
-  });
-  assert.equal(parseCallSignal(JSON.stringify({ type: "join", caller_token: "short" })), null);
-  assert.equal(parseCallSignal(JSON.stringify({ type: "offer", payload: { type: "offer", sdp: "x".repeat(16001) } })), null);
-  assert.equal(parseCallSignal(JSON.stringify({ type: "ice", payload: { candidate: "candidate:1", sdpMLineIndex: 256 } })), null);
-  assert.equal(parseCallSignal(JSON.stringify({ type: "admin_sql", payload: {} })), null);
-  assert.equal(parseCallSignal("x".repeat(18001)), null);
+  assert.equal(wlmsCallMediaPaths("not-a-call-id"), null);
 });
 
-test("TURN credentials are short-lived, call-bound, and never reveal the shared secret", () => {
-  const secret = "test-shared-turn-secret-with-32-bytes";
-  const nowSeconds = 1900000000;
-  const config = buildCallIceConfiguration({
-    callId,
-    stunUrls: "stun:stun.example.invalid:3478,https://not-stun.example",
-    turnUrls: "turn:turn.example.invalid:3478?transport=udp,turns:turn.example.invalid:5349",
-    turnSecret: secret,
-    nowSeconds,
-  });
-  assert.equal(config.relay_configured, true);
-  assert.equal(config.ice_servers.length, 2);
-  const turn = config.ice_servers[1];
-  assert.deepEqual(turn.urls, ["turn:turn.example.invalid:3478?transport=udp", "turns:turn.example.invalid:5349"]);
-  assert.equal(turn.username, `${nowSeconds + 3600}:${callId}`);
-  assert.equal(turn.credential, createHmac("sha1", secret).update(turn.username).digest("base64"));
-  assert.equal(JSON.stringify(config).includes(secret), false);
+test("call media ticket lifetime is bounded by call expiry", () => {
+  assert.equal(callMediaTicketTtl(new Date(1_900_000_120_000).toISOString(), 1_900_000_000_000), 120);
+  assert.equal(callMediaTicketTtl(new Date(1_900_000_000_000).toISOString(), 1_900_000_000_000), 0);
+  assert.equal(callMediaTicketTtl(new Date(1_900_100_000_000).toISOString(), 1_900_000_000_000), 45 * 60);
 });
 
-test("TURN is not advertised until a sufficiently long shared secret is configured", () => {
-  const config = buildCallIceConfiguration({
-    callId,
-    turnUrls: "turn:turn.example.invalid:3478",
-    turnSecret: "too-short",
-    nowSeconds: 1900000000,
-  });
-  assert.equal(config.relay_configured, false);
-  assert.deepEqual(config.ice_servers, []);
+test("caller ticket only publishes caller audio and reads operator audio", () => {
+  const claims = { purpose: "wlms_app_call_media", call_id: callId, role: "caller", sub: callId };
+  assert.equal(authorizeCallMediaRequest({ claims, action: "publish", protocol: "webrtc", path: paths.caller, call }), true);
+  assert.equal(authorizeCallMediaRequest({ claims, action: "read", protocol: "webrtc", path: paths.operator, call }), true);
+  assert.equal(authorizeCallMediaRequest({ claims, action: "publish", protocol: "webrtc", path: paths.operator, call }), false);
+  assert.equal(authorizeCallMediaRequest({ claims, action: "read", protocol: "webrtc", path: paths.caller, call }), false);
+});
+
+test("operator ticket is bound to the assigned operator and opposite call paths", () => {
+  const claims = { purpose: "wlms_app_call_media", call_id: callId, role: "operator", sub: operatorId };
+  assert.equal(authorizeCallMediaRequest({ claims, action: "publish", protocol: "webrtc", path: paths.operator, call }), true);
+  assert.equal(authorizeCallMediaRequest({ claims, action: "read", protocol: "webrtc", path: paths.caller, call }), true);
+  assert.equal(authorizeCallMediaRequest({
+    claims: { ...claims, sub: "8e8ec8fc-74f1-4555-a0b0-230682e5d002" },
+    action: "publish", protocol: "webrtc", path: paths.operator, call,
+  }), false);
+});
+
+test("call media authorization rejects expired, ended, wrong-protocol and wrong-purpose requests", () => {
+  const claims = { purpose: "wlms_app_call_media", call_id: callId, role: "caller", sub: callId };
+  assert.equal(authorizeCallMediaRequest({ claims, action: "publish", protocol: "rtmp", path: paths.caller, call }), false);
+  assert.equal(authorizeCallMediaRequest({ claims: { ...claims, purpose: "camera_stream" }, action: "publish", protocol: "webrtc", path: paths.caller, call }), false);
+  assert.equal(authorizeCallMediaRequest({ claims, action: "publish", protocol: "webrtc", path: paths.caller, call: { ...call, status: "ended" } }), false);
+  assert.equal(authorizeCallMediaRequest({ claims, action: "publish", protocol: "webrtc", path: paths.caller, call: { ...call, expires_at: new Date(0).toISOString() } }), false);
+  assert.equal(authorizeCallMediaRequest({ claims, action: "publish", protocol: "webrtc", path: `${paths.caller}-other`, call }), false);
 });
