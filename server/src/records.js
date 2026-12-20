@@ -10,9 +10,7 @@ const privilegedEntities = new Set([
   "NotificationRule", "ResponseProtocol", "Sensor", "StreamSession", "TeamMember", "TrainingJob", "User", "VerificationSample",
 ]);
 const unscopedPrivilegedReaders = new Map([
-  ["AIModel", new Set(["technician", "technical_operator"])],
-  ["CameraPreset", new Set(["technician", "technical_operator", "user"])],
-  ["DeviceTemplate", new Set(["technician", "technical_operator"])],
+  ["CameraPreset", new Set(["user"])],
   ["VerificationSample", new Set(["reviewer"])],
 ]);
 const siteSensitiveReportEntities = new Set([
@@ -22,7 +20,12 @@ const fieldWriteEntities = new Set([
   "AuditLog", "DatasetRecord", "HwcCase", "Incident", "Patrol",
   "ResponseAction", "WildlifeObservation",
 ]);
-const technicianInventoryEntities = new Set(["Camera", "Device", "EdgeDevice", "Sensor"]);
+const superAdminOnlyWriteEntities = new Set([
+  "AIModel", "AuditLog", "AutomationRule", "Camera", "CameraPreset", "Device",
+  "DeviceTemplate", "DeterrentDevice", "DeterrentRule", "EdgeDevice",
+  "NotificationContact", "NotificationRule", "ResponseProtocol", "Sensor",
+  "StreamSession", "TeamMember", "TrainingJob", "User",
+]);
 const inventoryFields = {
   Camera: new Set(["name", "camera_id", "brand", "model", "serial_number", "site_id", "site_name", "municipality", "district", "ward", "latitude", "longitude", "installation_description", "inventory_status"]),
   Device: new Set(["name", "device_uuid", "device_type", "category", "manufacturer", "model", "serial_number", "site_id", "site_name", "latitude", "longitude", "notes"]),
@@ -220,10 +223,9 @@ function sortRecords(records, sort) {
 export function canWrite(user, entity) {
   if (entity === "User") return user.role === "admin";
   if (entity === "VerificationSample") return ["admin", "researcher", "reviewer"].includes(user.role);
+  if (superAdminOnlyWriteEntities.has(entity)) return user.role === "admin";
   if (["admin", "researcher"].includes(user.role)) return true;
-  if (user.role === "technician" && technicianInventoryEntities.has(entity)) return true;
-  // Standard users may submit their own wildlife and human-wildlife conflict reports.
-  // They cannot write audit, dataset, response-action or device-configuration records.
+  // Standard users may submit and manage only their own wildlife/conflict reports.
   if (user.role === "user") return ["HwcCase", "Incident", "WildlifeObservation"].includes(entity);
   return fieldWriteEntities.has(entity) && ["reviewer", "field_officer", "field_worker", "community_reporter"].includes(user.role);
 }
