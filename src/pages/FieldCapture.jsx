@@ -104,7 +104,7 @@ export default function FieldCapture() {
     <div className="max-w-2xl mx-auto pb-10">
       <PageHeader
         title="Field Capture"
-        description="Use your phone camera to capture and auto-classify wildlife in the field — works offline."
+        description="Capture wildlife observations on your phone and submit them for review, even when offline."
         icon={Camera}
       />
 
@@ -259,8 +259,8 @@ export default function FieldCapture() {
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex gap-2">
             <Info className="w-4 h-4 text-slate-400 flex-shrink-0 mt-0.5" />
             <p className="text-[11px] text-slate-500 leading-relaxed">
-              Captures upload securely when online and are stored as unverified observations for human review. AI-assisted classification will be enabled after the Ward 21 image set is reviewed. View records in{" "}
-              <Link to="/sighting-history" className="text-emerald-600 font-medium underline">Sighting History</Link>.
+              Captures upload securely when online and are stored as unverified observations for human review. Species identification is not enabled in this upload flow. View records in{" "}
+              <Link to="/sightings" className="text-emerald-600 font-medium underline">Wildlife Sightings</Link>.
             </p>
           </div>
         </div>

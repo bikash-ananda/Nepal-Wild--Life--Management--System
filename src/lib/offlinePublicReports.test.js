@@ -5,7 +5,28 @@ import {
   isExpiredSyncedReport,
   minimizeSyncedCaptureRecord,
   isTerminalPhotoReportStatus,
+  hasCurrentPublicCaptureConsent,
+  PUBLIC_CAPTURE_CONSENT_VERSION,
 } from "./offlinePublicReports.js";
+
+test("public photo consent accepted by capture UI is accepted by the upload queue", () => {
+  assert.equal(PUBLIC_CAPTURE_CONSENT_VERSION, "wlms-public-capture-v2");
+  assert.equal(hasCurrentPublicCaptureConsent({
+    consent: true,
+    consent_at: "2026-12-17T10:00:00.000Z",
+    consent_text_version: PUBLIC_CAPTURE_CONSENT_VERSION,
+  }), true);
+  assert.equal(hasCurrentPublicCaptureConsent({
+    consent: true,
+    consent_at: "2026-12-17T10:00:00.000Z",
+    consent_text_version: "wlms-public-capture-v1",
+  }), false);
+  assert.equal(hasCurrentPublicCaptureConsent({
+    consent: false,
+    consent_at: "2026-12-17T10:00:00.000Z",
+    consent_text_version: PUBLIC_CAPTURE_CONSENT_VERSION,
+  }), false);
+});
 
 test("only synced reports expire after the receipt retention window", () => {
   const now = Date.parse("2026-12-17T12:00:00.000Z");
