@@ -204,7 +204,7 @@ export default function Hwc() {
               <CurrentLocationButton onCapture={async ({ latitude, longitude, accuracy }) => {
                 setForm((current) => ({ ...current, latitude: String(latitude), longitude: String(longitude), location_accuracy_m: accuracy }));
                 try {
-                  const suggestion = await api.location.reverseGeocode({ latitude, longitude });
+                  const suggestion = await api.public.reverseGeocode({ latitude, longitude });
                   if (suggestion?.configured) setForm((current) => ({ ...current, ...matchAdministrativeLocation(suggestion) }));
                 } catch { /* GPS coordinates remain available; the user can choose the area manually. */ }
               }} />
