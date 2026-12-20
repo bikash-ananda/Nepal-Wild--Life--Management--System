@@ -459,7 +459,8 @@ export function registerRecordRoutes(app, pool, requireAuth, checkOrigin) {
     if (!entities.has(entity)) return reply.code(404).send({ error: "Unknown entity." });
     if (!canWrite(request.user, entity)) return reply.code(403).send({ error: "You cannot create this record." });
     if (!checkOrigin(request, reply)) return;
-    const payload = asObject(request.body);
+    const payload = { ...asObject(request.body) };
+    delete payload.location_id;
     if (entity === "User") {
       if (request.user.role !== "admin") return reply.code(403).send({ error: "Administrator access required." });
       return reply.code(405).send({ error: "Use the administrator user-management endpoint." });
@@ -489,7 +490,8 @@ export function registerRecordRoutes(app, pool, requireAuth, checkOrigin) {
     if (!current) return reply.code(404).send({ error: "Record not found." });
     if (!canReadSite(request.user, current)) return reply.code(403).send({ error: "You do not have access to this site." });
     if (!canModifyRecord(request.user, current)) return reply.code(403).send({ error: "You can only update reports submitted by your own account." });
-    const patch = asObject(request.body);
+    const patch = { ...asObject(request.body) };
+    delete patch.location_id;
     if (!canChangeRecordSite(request.user, current, patch)) return reply.code(403).send({ error: "You cannot change this record’s site assignment." });
     if (patch.site_id && !canReadSite(request.user, patch)) return reply.code(403).send({ error: "You do not have access to this site." });
     return updateRecord(pool, entity, id, patch, request.user.id);
