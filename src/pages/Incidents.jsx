@@ -9,7 +9,7 @@ import StatusBadge from "@/components/StatusBadge";
 import DemoBadge from "@/components/DemoBadge";
 import PhotoUpload from "@/components/PhotoUpload";
 import CurrentLocationButton from "@/components/CurrentLocationButton";
-import AdministrativeLocationPicker from "@/components/AdministrativeLocationPicker";
+import NepalLocationSelect from "@/components/NepalLocationSelect";
 import { matchAdministrativeLocation } from "@/lib/nepalLocations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +23,7 @@ import { useLanguage } from "@/lib/LanguageContext";
 const TYPES = ["poaching", "wildlife_killing", "injured_wildlife", "dead_wildlife", "illegal_hunting", "illegal_trapping", "illegal_trade", "habitat_destruction", "forest_fire", "encroachment", "wildlife_conflict", "wildlife_rescue", "dangerous_wildlife", "ranger_emergency", "other"];
 
 export default function Incidents() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
