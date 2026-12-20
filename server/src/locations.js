@@ -1,6 +1,6 @@
 import { geometryBounds, pointInGeometry } from "./location-data.js";
 
-const adminRoles = new Set(["admin", "researcher"]);
+const adminRoles = new Set(["admin", "super_admin", "researcher"]);
 
 function fail(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
