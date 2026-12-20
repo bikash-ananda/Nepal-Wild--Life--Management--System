@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Link, useLocation, Outlet } from "react-router-dom";
+import { Link, useLocation, Outlet, Navigate } from "react-router-dom";
 import { Bell, Menu, X, Leaf, Globe2 } from "lucide-react";
 import { api } from "@/api/apiClient";
 import { useAuth } from "@/lib/AuthContext";
@@ -25,6 +25,11 @@ export default function Layout() {
     items: group.items.map((item) => ({ ...item, label: translateWithFallback(lang, `nav.item.${item.label}`, item.label) })),
   }));
   const roleLabel = translateWithFallback(lang, `role.${userRole}`, roleLabels[userRole] || "User");
+
+  const hasRouteAccess = location.pathname === "/" || filteredGroups.some((group) =>
+    group.items.some((item) => location.pathname === item.path || location.pathname.startsWith(`${item.path}/`))
+  );
+  if (!hasRouteAccess) return <Navigate to="/" replace />;
 
   useEffect(() => {
     const loadAlerts = () => api.entities.Alert.list("-triggered_at", 20).then(setAlerts).catch(() => {});
