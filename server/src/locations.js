@@ -77,6 +77,76 @@ export async function resolveLocation(pool, payload, { source = "gps", kind = "f
   return { location_id: inserted.rows[0].id, ...coords, accuracy_m: accuracy, ward_match_status: result.status, ...match };
 }
 
+export async function linkRecordLocation(pool, entity, payload, currentLocationId = null) {
+  if (payload.location_id) {
+    const existing = await pool.query("SELECT id FROM wlms_locations WHERE id=$1", [payload.location_id]);
+    if (!existing.rowCount) throw fail(400, "The selected location_id does not exist.");
+    return existing.rows[0].id;
+  }
+  if (currentLocationId && payload.latitude == null && payload.longitude == null && !payload.site_id) return currentLocationId;
+  if (payload.site_id && entity !== "Site") {
+    const site = await pool.query(
+      "SELECT location_id FROM app_records WHERE entity='Site' AND (id=$1 OR data->>'id'=$1) LIMIT 1",
+      [String(payload.site_id)]
+    );
+    if (site.rows[0]?.location_id) return site.rows[0].location_id;
+  }
+  const hasCoordinates = payload.latitude !== undefined && payload.latitude !== null && payload.latitude !== ""
+    && payload.longitude !== undefined && payload.longitude !== null && payload.longitude !== "";
+  const hasAdminCodes = Boolean(payload.province_code || payload.district_code || payload.municipality_code || payload.ward_code);
+  if (!hasCoordinates && !hasAdminCodes) return currentLocationId || null;
+  let matched = null;
+  let status = hasAdminCodes ? "manual" : "unmatched";
+  if (hasCoordinates) {
+    const coords = validCoordinates(payload.latitude, payload.longitude);
+    const spatial = await findWard(pool, coords.longitude, coords.latitude);
+    if (spatial.match) {
+      matched = spatial.match;
+      status = "matched";
+    } else if (hasAdminCodes) {
+      status = "manual";
+    } else {
+      status = spatial.status;
+    }
+  }
+  const provinceCode = matched?.province_code || (hasAdminCodes ? String(payload.province_code || "") : "");
+  const districtCode = matched?.district_code || (hasAdminCodes ? String(payload.district_code || "") : "");
+  const municipalityCode = matched?.municipality_code || (hasAdminCodes ? String(payload.municipality_code || "") : "");
+  const wardCode = matched?.ward_code || (hasAdminCodes ? String(payload.ward_code || "") : "");
+  const inserted = await pool.query(
+    `INSERT INTO wlms_locations
+      (location_kind,label,latitude,longitude,accuracy_m,source,province_code,district_code,local_level_code,ward_code,ward_match_status)
+     VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),NULLIF($8,''),NULLIF($9,''),NULLIF($10,''),$11)
+     RETURNING id`,
+    [entity === "Site" ? "site" : entity.toLowerCase(), String(payload.location_name || payload.name || payload.site_name || "").slice(0,250),
+      hasCoordinates ? Number(payload.latitude) : null, hasCoordinates ? Number(payload.longitude) : null,
+      payload.location_accuracy_m == null || payload.location_accuracy_m === "" ? null : Number(payload.location_accuracy_m),
+      String(payload.location_source || (hasCoordinates ? "gps" : "manual")), provinceCode, districtCode,
+      municipalityCode, wardCode, status]
+  );
+  return inserted.rows[0].id;
+}
+
+export async function backfillRecordLocationIds(pool) {
+  const result = await pool.query(
+    `SELECT entity,id,data,location_id FROM app_records
+      WHERE location_id IS NULL
+        AND (entity='Site' OR NULLIF(data->>'site_id','') IS NOT NULL
+             OR (NULLIF(data->>'latitude','') IS NOT NULL AND NULLIF(data->>'longitude','') IS NOT NULL)
+             OR NULLIF(data->>'ward_code','') IS NOT NULL)
+      ORDER BY CASE WHEN entity='Site' THEN 0 ELSE 1 END, created_at ASC`
+  );
+  let linked = 0;
+  for (const row of result.rows) {
+    const locationId = await linkRecordLocation(pool, row.entity, row.data || {});
+    if (!locationId) continue;
+    await pool.query("UPDATE app_records SET location_id=$3 WHERE entity=$1 AND id=$2 AND location_id IS NULL",
+      [row.entity, row.id, locationId]);
+    linked += 1;
+  }
+  return linked;
+}
+
 export function registerLocationRoutes(app, pool, requireAuth, checkOrigin) {
   app.get("/api/locations/provinces", async () => {
     const result = await pool.query("SELECT code,name_en,name_ne FROM wlms_provinces ORDER BY code");
