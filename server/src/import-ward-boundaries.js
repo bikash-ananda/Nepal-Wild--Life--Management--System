@@ -18,7 +18,8 @@ const features = collection.features.map((feature) => {
   const code = String(rawCode ?? "").trim().padStart(7, "0");
   const geometry = feature?.geometry;
   const bbox = geometryBounds(geometry);
-  if (!/^\d{7}$/.test(code) || !bbox || !["Polygon", "MultiPolygon"].includes(geometry?.type)) {
+  if (!/^\d{7}$/.test(code) || !bbox || !["Polygon", "MultiPolygon"].includes(geometry?.type)
+    || bbox[0] < 79 || bbox[1] < 25 || bbox[2] > 89 || bbox[3] > 32) {
     throw new Error("Every feature needs a seven-digit ward_code and Polygon or MultiPolygon geometry.");
   }
   return { code, geometry, bbox };
