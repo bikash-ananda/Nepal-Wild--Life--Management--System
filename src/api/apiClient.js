@@ -230,6 +230,7 @@ export const api = {
     }),
     get: (id) => request(`/api/locations/${encodeURIComponent(id)}`),
     geometryStatus: () => request("/api/admin/locations/geometry-status"),
+    validation: () => request("/api/admin/locations/validation"),
     importGeometryBatch: (payload) => request("/api/admin/locations/wards/geometry-batch", {
       method: "POST",
       body: JSON.stringify(payload),
