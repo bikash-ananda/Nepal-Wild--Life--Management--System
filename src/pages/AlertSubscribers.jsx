@@ -26,9 +26,9 @@ export default function AlertSubscribers() {
     }
   };
 
-  useEffect(() => { if (user?.role === "admin") load(); }, [user?.role]);
+  useEffect(() => { if (user?.role === "super_admin") load(); }, [user?.role]);
 
-  if (user?.role !== "admin") {
+  if (user?.role !== "super_admin") {
     return <div className="rounded-2xl border border-rose-200 bg-white p-6"><ShieldAlert className="mb-2 h-6 w-6 text-rose-600" /><h2 className="font-semibold text-slate-900">Administrator access required</h2><p className="mt-1 text-sm text-slate-600">Farmer contact details and exact farm coordinates are restricted.</p></div>;
   }
 
