@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS wlms_locations (
   ward_match_status text NOT NULL DEFAULT 'unmatched'
     CHECK (ward_match_status IN ('matched', 'unmatched', 'boundary_missing', 'outside_boundary', 'ambiguous', 'manual')),
   boundary_source text NOT NULL DEFAULT '',
+  boundary_version text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK ((latitude IS NULL) = (longitude IS NULL)),
@@ -83,3 +84,5 @@ CREATE INDEX IF NOT EXISTS app_records_entity_location_idx ON app_records(entity
 
 ALTER TABLE alert_subscriptions ADD COLUMN IF NOT EXISTS location_id uuid REFERENCES wlms_locations(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS alert_subscriptions_location_idx ON alert_subscriptions(location_id);
+
+ALTER TABLE wlms_locations ADD COLUMN IF NOT EXISTS boundary_version text NOT NULL DEFAULT '';
