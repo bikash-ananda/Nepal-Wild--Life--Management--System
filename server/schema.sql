@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS app_users (
   last_login_at timestamptz
 );
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 0;
+-- New self-registered accounts use the standard User role. Existing role values
+-- are intentionally preserved; auth.js maps legacy roles to the three public account types.
+ALTER TABLE app_users ALTER COLUMN role SET DEFAULT 'user';
 
 CREATE TABLE IF NOT EXISTS app_records (
   entity text NOT NULL,
