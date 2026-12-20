@@ -877,7 +877,7 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
   app.get("/api/cameras/status", { preHandler: requireAuth }, async (request) => ({ cameras: await listCameraStatuses(app, pool, request.user) }));
 
   app.get("/api/cameras/:id/connection", { preHandler: requireAuth }, async (request, reply) => {
-    requireManager(request.user);
+    requireFarmOperator(request.user);
     reply.header("Cache-Control", "no-store");
     await authorizedCamera(pool, request.user, request.params.id);
     const row = await connectionFor(pool, request.params.id);
