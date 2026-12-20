@@ -23,7 +23,8 @@ const ptzDirections = [
 export default function CameraLive() {
   const { id } = useParams();
   const { user } = useAuth();
-  const canControl = ["admin", "technician"].includes(user?.role);
+  const canControl = ["super_admin", "user"].includes(user?.role);
+  const canConfigure = user?.role === "super_admin";
   const [camera, setCamera] = useState(null);
   const [connection, setConnection] = useState(null);
   const [session, setSession] = useState(null);
@@ -228,7 +229,7 @@ export default function CameraLive() {
 
     {canControl && <section aria-label="Manual camera controls" className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="font-semibold text-slate-900">Camera direction</h2><p className="mt-1 text-sm text-slate-500">Manual pan and tilt controls for authorized technicians.</p></div>
+        <div><h2 className="font-semibold text-slate-900">Camera direction</h2><p className="mt-1 text-sm text-slate-500">Manual pan and tilt controls for authorized farm users.</p></div>
         {ptzEnabled && <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800"><Radio className="h-3.5 w-3.5" />Private control route</span>}
       </div>
       {ptzEnabled ? <div className="mt-4 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
@@ -238,9 +239,9 @@ export default function CameraLive() {
         </div>
         <div className="max-w-lg rounded-xl bg-slate-50 p-4 text-sm text-slate-600"><div className="flex items-start gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" /><p>Hold a direction for movement; the server stops it after 0.85 seconds if the release request is lost. Save the preset on the camera first, then set its number here. The lens is fixed-focus, so optical zoom is unavailable.</p></div><label className="mt-3 block max-w-40 text-xs font-medium text-slate-700">Home preset number<Input aria-label="Home preset number" inputMode="numeric" min="1" max="255" value={presetId} onChange={(event) => setPresetId(event.target.value)} className="mt-1 bg-white" /></label>{controlMessage && <p role="status" className="mt-3 text-xs text-slate-700">{controlMessage}</p>}</div>
       </div> : <div className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><p>{connection?.ptz_enabled ? "Manual controls require the server to reach this camera over its private VPN route." : "Manual controls are not enabled for this camera. Enable Dahua pan/tilt in camera setup and use a private VPN route."}</p><Button asChild variant="outline" size="sm"><Link to={`/cameras/${id}`}>Camera setup</Link></Button></div>}
-      {(connection?.siren_control_enabled || connection?.light_control_enabled) && <div className="mt-5 border-t border-slate-200 pt-4"><div className="flex items-start gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" /><div><h3 className="font-medium text-slate-900">Manual deterrence controls</h3><p className="mt-1 text-xs text-slate-500">Only a direct admin/technician click can send these commands. Camera AI events never activate them. Consider the research protocol and people/animals nearby before use.</p></div></div><div className="mt-3 flex flex-wrap gap-2">{connection.siren_control_enabled && <Button type="button" disabled={Boolean(deterrenceBusy)} onClick={() => void setDeterrence("siren", sirenOn ? "off" : "on")} className={sirenOn ? "bg-rose-800 hover:bg-rose-900" : "bg-rose-600 hover:bg-rose-700"}>{deterrenceBusy?.startsWith("siren:") ? "Sending…" : sirenOn ? "Turn siren off" : "Activate siren · 10 sec"}</Button>}{connection.light_control_enabled && <Button type="button" variant="outline" disabled={Boolean(deterrenceBusy)} onClick={() => void setDeterrence("light", lightOn ? "off" : "manual")}><Lightbulb className="mr-2 h-4 w-4" />{deterrenceBusy?.startsWith("light:") ? "Sending…" : lightOn ? "Turn light off" : "Turn light on"}</Button>}</div></div>}
+      {(connection?.siren_control_enabled || connection?.light_control_enabled) && <div className="mt-5 border-t border-slate-200 pt-4"><div className="flex items-start gap-2"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" /><div><h3 className="font-medium text-slate-900">Manual deterrence controls</h3><p className="mt-1 text-xs text-slate-500">Only an authorized farm user or Super Admin can send these commands. Camera AI events never activate them. Consider the research protocol and people/animals nearby before use.</p></div></div><div className="mt-3 flex flex-wrap gap-2">{connection.siren_control_enabled && <Button type="button" disabled={Boolean(deterrenceBusy)} onClick={() => void setDeterrence("siren", sirenOn ? "off" : "on")} className={sirenOn ? "bg-rose-800 hover:bg-rose-900" : "bg-rose-600 hover:bg-rose-700"}>{deterrenceBusy?.startsWith("siren:") ? "Sending…" : sirenOn ? "Turn siren off" : "Activate siren · 10 sec"}</Button>}{connection.light_control_enabled && <Button type="button" variant="outline" disabled={Boolean(deterrenceBusy)} onClick={() => void setDeterrence("light", lightOn ? "off" : "manual")}><Lightbulb className="mr-2 h-4 w-4" />{deterrenceBusy?.startsWith("light:") ? "Sending…" : lightOn ? "Turn light off" : "Turn light on"}</Button>}</div></div>}
     </section>}
-    {canControl && <P2PControlSetup cameraId={id} onChanged={async () => setConnection(await api.cameras.getControlConnection(id).catch(() => null))} />}
+    {canConfigure && <P2PControlSetup cameraId={id} onChanged={async () => setConnection(await api.cameras.getControlConnection(id).catch(() => null))} />}
   </main>;
 }
 
