@@ -21,7 +21,13 @@ export function AuthProvider({ children }) {
       } else {
         try {
           const cachedUser = JSON.parse(localStorage.getItem("wlms-offline-user") || "null");
-          setUser(cachedUser?.id && cachedUser?.role ? cachedUser : null);
+          const cachedRole = cachedUser?.role;
+          const role = cachedRole === "admin" || cachedRole === "super_admin"
+            ? "super_admin"
+            : ["researcher", "reviewer"].includes(cachedRole)
+              ? "researcher"
+              : cachedRole ? "user" : null;
+          setUser(cachedUser?.id && role ? { ...cachedUser, role } : null);
         } catch { setUser(null); }
       }
     } finally {
