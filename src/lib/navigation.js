@@ -17,7 +17,7 @@ export const navGroups = [
     items: [
       { label: "Dashboard", path: "/", icon: LayoutDashboard, roles: DEVICE },
       { label: "Live Map", path: "/map", icon: Map, roles: DEVICE },
-      { label: "Analytics", path: "/analytics", icon: RESEARCH },
+      { label: "Analytics", path: "/analytics", icon: BarChart3, roles: RESEARCH },
       { label: "Detection Trends", path: "/detection-trends", icon: LineChart, roles: RESEARCH },
       { label: "Site Comparison", path: "/site-comparison", icon: Scale, roles: RESEARCH },
       { label: "Leaderboard", path: "/leaderboard", icon: Trophy, roles: DEVICE },
