@@ -7,7 +7,7 @@ import { Camera, Activity, Cpu, Bell, Leaf, MapPin, ArrowRight, RefreshCw } from
 const tiles = [
   { label: "Cameras & Controls", key: "cameras", href: "/cameras", icon: Camera, description: "View cameras and open live controls" },
   { label: "Sensors", key: "sensors", href: "/sensors", icon: Activity, description: "Monitor your farm sensors" },
-  { label: "Devices", key: "devices", href: "/devices", icon: Cpu, description: "View your connected equipment" },
+  { label: "Devices", key: "devices", href: "/device-dashboard", icon: Cpu, description: "View equipment assigned to your farm" },
   { label: "Wildlife Alerts", key: "alerts", href: "/notifications", icon: Bell, description: "See alerts for your farm" },
 ];
 
@@ -83,7 +83,7 @@ export default function UserDashboard() {
       <section>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-900">My farm devices</h2>
-          <Link to="/devices" className="text-sm font-medium text-emerald-700 hover:underline">View devices</Link>
+          <Link to="/device-dashboard" className="text-sm font-medium text-emerald-700 hover:underline">View devices</Link>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {tiles.map((tile) => {
