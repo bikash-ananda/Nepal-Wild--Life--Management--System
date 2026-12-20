@@ -473,6 +473,12 @@ export const api = {
   },
 
   auth: {
+    register: (payload) =>
+      request("/api/auth/register", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+
     me: () =>
       request("/api/auth/me").then((response) => response.user),
 
