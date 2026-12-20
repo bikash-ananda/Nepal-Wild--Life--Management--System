@@ -102,7 +102,7 @@ export function registerAlertSubscriptionRoutes(app, pool, requireAuth, checkOri
          farm_latitude, farm_longitude, location_accuracy_m, location_source, location_consent_at,
          channel_consents, risk_preferences, preferred_language, consent_text_version, status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now(),$17::jsonb,$18::text[],$19,$20,'pending_verification')
-       RETURNING id, status, created_at`,
+       RETURNING id, status, location_id, created_at`,
       [
         name, phone || null, email || null, province, district, municipality, ward, locationId,
         provinceCode, districtCode, municipalityCode, wardCode,
@@ -116,6 +116,7 @@ export function registerAlertSubscriptionRoutes(app, pool, requireAuth, checkOri
     });
     return reply.code(201).send({
       subscription_id: result.rows[0].id,
+      location_id: result.rows[0].location_id,
       status: result.rows[0].status,
       message: "Your preferences have been received. Contact verification and provider setup are required before alerts can be delivered.",
     });
