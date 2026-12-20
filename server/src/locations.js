@@ -1,5 +1,4 @@
-import { addAudit } from "./db.js";
-import { geometryBounds, isPointInBounds, pointInGeometry } from "./location-data.js";
+import { geometryBounds, pointInGeometry } from "./location-data.js";
 
 const adminRoles = new Set(["admin", "researcher"]);
 
@@ -151,11 +150,15 @@ export async function backfillRecordLocationIds(pool) {
   );
   let linked = 0;
   for (const row of result.rows) {
-    const locationId = await linkRecordLocation(pool, row.entity, row.data || {});
-    if (!locationId) continue;
-    await pool.query("UPDATE app_records SET location_id=$3 WHERE entity=$1 AND id=$2 AND location_id IS NULL",
-      [row.entity, row.id, locationId]);
-    linked += 1;
+    try {
+      const locationId = await linkRecordLocation(pool, row.entity, row.data || {});
+      if (!locationId) continue;
+      await pool.query("UPDATE app_records SET location_id=$3 WHERE entity=$1 AND id=$2 AND location_id IS NULL",
+        [row.entity, row.id, locationId]);
+      linked += 1;
+    } catch (error) {
+      console.warn("Legacy location link skipped", row.entity, row.id, error.message);
+    }
   }
   return linked;
 }
@@ -238,9 +241,11 @@ export function registerLocationRoutes(app, pool, requireAuth, checkOrigin) {
     } finally {
       client.release();
     }
-    await addAudit(request.user.id, "location.ward_geometry.import_batch", "WardBoundary", null, {
-      source, version, imported_features: prepared.length,
-    });
+    await pool.query(
+      "INSERT INTO audit_events(actor_id,action,entity,metadata) VALUES($1,$2,$3,$4::jsonb)",
+      [request.user.id, "location.ward_geometry.import_batch", "WardBoundary",
+        JSON.stringify({ source, version, imported_features: prepared.length })]
+    );
     return { imported: prepared.length, source, version };
   });
   app.get("/api/admin/locations/geometry-status", { preHandler: requireAuth }, async (request, reply) => {
