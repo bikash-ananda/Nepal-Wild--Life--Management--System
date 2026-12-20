@@ -258,7 +258,7 @@ export const api = {
   },
 
   calls: {
-    config: () => request("/api/public/calls/config"),
+    config: (id) => request(`/api/public/calls/${encodeURIComponent(id)}/config`),
     start: (language = "ne") => request("/api/public/calls", {
       method: "POST",
       body: JSON.stringify({ language }),
