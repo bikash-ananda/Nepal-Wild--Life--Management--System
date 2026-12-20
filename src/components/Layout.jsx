@@ -29,7 +29,6 @@ export default function Layout() {
   const hasRouteAccess = location.pathname === "/" || filteredGroups.some((group) =>
     group.items.some((item) => location.pathname === item.path || location.pathname.startsWith(`${item.path}/`))
   );
-  if (!hasRouteAccess) return <Navigate to="/" replace />;
 
   useEffect(() => {
     const loadAlerts = () => api.entities.Alert.list("-triggered_at", 20).then(setAlerts).catch(() => {});
@@ -40,6 +39,8 @@ export default function Layout() {
 
   const unackCount = alerts.filter((a) => !a.acknowledged).length;
   const isActive = (path) => (path === "/" ? location.pathname === "/" : location.pathname.startsWith(path));
+
+  if (!hasRouteAccess) return <Navigate to="/" replace />;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-emerald-50/40 to-slate-100 flex">
