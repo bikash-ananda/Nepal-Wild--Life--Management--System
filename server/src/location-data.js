@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import path from "node:path";
 
 const masterPath = fileURLToPath(new URL("../../src/data/nepalAdministrativeLocations.master.json", import.meta.url));
 
@@ -60,6 +59,7 @@ export async function seedAdministrativeMaster(pool) {
   } finally {
     client.release();
   }
+}
 
 function pointOnSegment(point, a, b, epsilon = 1e-10) {
   const cross = (point[1] - a[1]) * (b[0] - a[0]) - (point[0] - a[0]) * (b[1] - a[1]);
