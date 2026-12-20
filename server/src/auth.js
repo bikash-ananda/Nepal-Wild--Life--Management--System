@@ -73,11 +73,14 @@ async function createUser(pool, payload, actorId = null, status = "active") {
   const password = String(payload.password || "");
   const fullName = String(payload.full_name || payload.name || "").trim();
   const requestedRole = String(payload.role || "user");
-  // Public registration can only create a standard user, never a privileged role.
-  const role = status === "pending" ? "user" : legacyRoleFor(requestedRole);
+  // Self-registration may request only User or Researcher. Both remain pending
+  // for review; privileged Super Admin accounts are created by an existing admin.
+  const role = status === "pending"
+    ? (requestedRole === "researcher" ? "researcher" : requestedRole === "user" ? "user" : null)
+    : legacyRoleFor(requestedRole);
   if (!email.includes("@")) throw Object.assign(new Error("Enter a valid email address."), { statusCode: 400 });
   if (password.length < 12) throw Object.assign(new Error("Password must be at least 12 characters."), { statusCode: 400 });
-  if (!role || !allowedRoles.has(requestedRole)) throw Object.assign(new Error("Unsupported user role."), { statusCode: 400 });
+  if (!role || !allowedRoles.has(requestedRole) || (status === "pending" && !["user", "researcher"].includes(requestedRole))) throw Object.assign(new Error("Self-registration is available only for User and Researcher accounts."), { statusCode: 400 });
   const passwordHash = await bcrypt.hash(password, 12);
   const siteIds = await validateSiteIds(pool, payload.site_ids);
   const result = await pool.query(
@@ -151,8 +154,12 @@ export function registerAuthRoutes(app, pool) {
     if (process.env.ALLOW_SELF_REGISTRATION === "false") {
       return reply.code(403).send({ error: "Registration is closed. Ask an administrator to create your account." });
     }
-    const user = await createUser(pool, request.body || {}, null, "pending");
-    return reply.code(202).send({ pending: true, email: user.email });
+    const requestedRole = String(request.body?.role || "user");
+    if (!["user", "researcher"].includes(requestedRole)) {
+      return reply.code(400).send({ error: "Choose User or Researcher. Super Admin accounts can only be created by an existing administrator." });
+    }
+    const user = await createUser(pool, { ...(request.body || {}), role: requestedRole }, null, "pending");
+    return reply.code(202).send({ pending: true, role: user.role, email: user.email });
   });
 
   app.post("/api/auth/request-password-reset", { config: { rateLimit: { max: 5, timeWindow: "1 hour" } } }, async (request, reply) => {
@@ -240,13 +247,18 @@ export function registerAuthRoutes(app, pool) {
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(716301)");
-      const current = await client.query("SELECT id, role, status FROM app_users WHERE id = $1 FOR UPDATE", [request.params.id]);
+      const current = await client.query("SELECT id, email, role, status FROM app_users WHERE id = $1 FOR UPDATE", [request.params.id]);
       if (!current.rowCount) {
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "User not found." });
       }
       const nextRole = requestedRole && storedRole && allowedRoles.has(requestedRole) ? storedRole : current.rows[0].role;
       const nextStatus = body.status && ["active", "pending", "disabled"].includes(String(body.status)) ? String(body.status) : current.rows[0].status;
+      const primaryEmail = String(process.env.PRIMARY_SUPER_ADMIN_EMAIL || "bikashengineering100@gmail.com").trim().toLowerCase();
+      if (String(current.rows[0].email).toLowerCase() === primaryEmail && (nextRole !== "admin" || nextStatus !== "active")) {
+        await client.query("ROLLBACK");
+        return reply.code(409).send({ error: "The primary WLMS Super Admin account cannot be demoted or disabled." });
+      }
       if (current.rows[0].role === "admin" && current.rows[0].status === "active" &&
         (nextRole !== "admin" || nextStatus !== "active")) {
         const admins = await client.query("SELECT count(*)::int AS count FROM app_users WHERE role = 'admin' AND status = 'active' AND id <> $1", [request.params.id]);
