@@ -39,8 +39,8 @@ function normalizeName(value) {
   return String(value || "")
     .normalize("NFC")
     .toLocaleLowerCase()
-    .replace(/\b(province|pradesh|district|metropolitan city|sub-metropolitan city|municipality|rural municipality)\b/g, "")
-    .replace(/(प्रदेश|जिल्ला|महानगरपालिका|उपमहानगरपालिका|नगरपालिका|गाउँपालिका)$/g, "")
+    .replace(/\b(sub-metropolitan city|metropolitan city|rural municipality|municipality|province|pradesh|district)\b/g, "")
+    .replace(/(उपमहानगरपालिका|महानगरपालिका|नगरपालिका|गाउँपालिका|प्रदेश|जिल्ला)$/g, "")
     .replace(/[\s\-_.(),]/g, "");
 }
 
