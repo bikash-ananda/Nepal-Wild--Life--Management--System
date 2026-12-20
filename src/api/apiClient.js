@@ -220,6 +220,7 @@ export const api = {
   },
 
   locations: {
+    metadata: () => request("/api/locations/metadata"),
     provinces: () => request("/api/locations/provinces"),
     districts: (provinceCode = "") => request(`/api/locations/districts?province_code=${encodeURIComponent(provinceCode)}`),
     localLevels: (districtCode = "") => request(`/api/locations/local-levels?district_code=${encodeURIComponent(districtCode)}`),
