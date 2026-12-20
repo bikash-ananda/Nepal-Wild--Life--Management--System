@@ -20,7 +20,7 @@ export default function NepalLocationSelect({ value = {}, onChange, lang = "np",
   const display = (item) => lang === "np" ? item.nameNe : (item.nameEn || item.nameNe);
   const fieldName = (name) => prefix === "report" ? name : `${prefix}_${name}`;
   const update = (patch) => onChange?.({ ...value, ...patch });
-  const names = getLocationNames(value);
+  const names = getLocationNames({ province_code: selectedProvince?.code, district_code: selectedDistrict?.code, municipality_code: selectedMunicipality?.code, ward: selectedWard?.number });
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
