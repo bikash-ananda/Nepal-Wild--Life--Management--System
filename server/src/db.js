@@ -2,6 +2,7 @@ import pg from "pg";
 import { readFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { seedAdministrativeMaster } from "./location-data.js";
+import { backfillRecordLocationIds } from "./locations.js";
 
 const { Pool } = pg;
 
@@ -23,6 +24,7 @@ export async function migrate() {
   await pool.query(sql);
   await pool.query(locationSql);
   await seedAdministrativeMaster(pool);
+  await backfillRecordLocationIds(pool);
   await mkdir(mediaRoot, { recursive: true });
 }
 
