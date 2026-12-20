@@ -93,6 +93,7 @@ export const navGroups = [
       { label: "Reports", path: "/reports", icon: FileBarChart, roles: ["super_admin", "wildlife_admin", "government_officer", "admin", "user"] },
       { label: "Detection Reports", path: "/detection-reports", icon: FileSpreadsheet, roles: ["super_admin", "wildlife_admin", "government_officer", "admin", "user"] },
       { label: "Voice Bot", path: "/voice-bot", icon: Phone, roles: ["super_admin", "wildlife_admin", "admin", "user"] },
+      { label: "WLMS Call Center", path: "/call-center", icon: Phone, roles: ["admin", "field_officer"] },
     ],
   },
 ];
