@@ -259,7 +259,7 @@ export default function FarmCameraOperations({ camera, status }) {
                       <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-slate-900">{eventLabel(event)}</p><span className="rounded-full bg-white px-2 py-1 text-[10px] text-slate-600">{event.status || "pending review"}</span></div>
                       <p className="text-[11px] text-slate-500">{eventSource(event)}</p>
                       <p className="flex items-center gap-1 text-[11px] text-slate-600"><Clock3 className="h-3 w-3" />{formatDate(event.detected_at || event.observed_at || event.created_date)}</p>
-                      {event.confidence != null && <p className="text-[11px] text-slate-500">AI confidence: ${Math.round(Number(event.confidence) * (Number(event.confidence) <= 1 ? 100 : 1))}% · Model: {event.ai_model_version || event.model_version || "not recorded"}</p>}
+                      {event.confidence != null && <p className="text-[11px] text-slate-500">AI confidence: {Math.round(Number(event.confidence) * (Number(event.confidence) <= 1 ? 100 : 1))}% · Model: {event.ai_model_version || event.model_version || "not recorded"}</p>}
                       {image && <a href={image} target="_blank" rel="noreferrer" className="inline-flex text-xs font-medium text-emerald-700 hover:underline">Open event snapshot</a>}
                     </div>
                   </article>
