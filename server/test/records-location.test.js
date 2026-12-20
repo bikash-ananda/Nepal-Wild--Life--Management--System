@@ -50,7 +50,8 @@ test("unscoped privileged records are limited to their authorized roles", () => 
   const fieldUser = { id: "field-user", role: "field_worker", site_ids: ["site-a"] };
   assert.equal(canReadRecord(fieldUser, "NotificationContact", { id: "contact-1" }), false);
   assert.equal(canReadRecord(fieldUser, "NotificationContact", { id: "contact-2", site_id: "site-a" }), true);
-  assert.equal(canReadRecord({ ...fieldUser, role: "technician" }, "AIModel", { id: "model-1" }), true);
+  assert.equal(canReadRecord({ ...fieldUser, role: "user" }, "AIModel", { id: "model-1" }), false);
+  assert.equal(canReadRecord({ ...fieldUser, role: "admin" }, "AIModel", { id: "model-1" }), true);
   assert.equal(canReadRecord({ ...fieldUser, role: "technician" }, "TrainingJob", { id: "job-1" }), false);
   assert.equal(canReadRecord({ ...fieldUser, role: "reviewer" }, "VerificationSample", { id: "sample-1" }), true);
 });
