@@ -296,6 +296,7 @@ export function registerLocationRoutes(app, pool, requireAuth, checkOrigin) {
     return { ...coords, ward_match_status: result.status, match: result.match };
   });
   app.get("/api/locations/:id", { preHandler: requireAuth }, async (request, reply) => {
+    if (!adminRoles.has(request.user?.role)) return reply.code(403).send({ error: "Administrator or researcher access is required for precise location details." });
     const result = await pool.query("SELECT * FROM wlms_locations WHERE id=$1", [request.params.id]);
     return result.rowCount ? result.rows[0] : reply.code(404).send({ error: "Location not found." });
   });
@@ -310,10 +311,11 @@ export function registerLocationRoutes(app, pool, requireAuth, checkOrigin) {
       return reply.code(400).send({ error: "Provide source, version and 1–250 GeoJSON ward features per batch." });
     }
     const prepared = features.map((feature) => {
-      const code = String(feature?.properties?.ward_code || feature?.properties?.WARD_CODE || "").trim();
+      const code = String(feature?.properties?.ward_code || feature?.properties?.WARD_CODE || feature?.properties?.wardCode || "").trim();
       const geometry = feature?.geometry;
       const bbox = geometryBounds(geometry);
-      if (!/^\d{7}$/.test(code) || !bbox || !["Polygon", "MultiPolygon"].includes(geometry?.type)) {
+      if (!/^\d{7}$/.test(code) || !bbox || !["Polygon", "MultiPolygon"].includes(geometry?.type)
+        || bbox[0] < 79 || bbox[1] < 25 || bbox[2] > 89 || bbox[3] > 32) {
         throw fail(400, "Each feature needs a valid seven-digit ward_code and Polygon or MultiPolygon geometry.");
       }
       return { code, geometry, bbox };
