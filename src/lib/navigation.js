@@ -8,7 +8,6 @@ import {
 
 const ADMIN = ["super_admin"];
 const RESEARCH = ["super_admin", "researcher"];
-const FARM = ["super_admin", "user"];
 const DEVICE = ["super_admin", "researcher", "user"];
 
 export const navGroups = [
@@ -112,5 +111,5 @@ export const mobileNavItems = [
   { label: "Capture", path: "/field-capture", icon: Camera },
   { label: "Farms", path: "/sites", icon: Leaf },
   { label: "Alerts", path: "/notifications", icon: Bell },
-  { label: "Devices", path: "/devices", icon: Cpu },
+  { label: "Devices", path: "/device-dashboard", icon: Cpu },
 ];
