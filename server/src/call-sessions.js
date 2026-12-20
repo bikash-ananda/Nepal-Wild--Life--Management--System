@@ -49,7 +49,7 @@ export function buildCallIceConfiguration({ callId, stunUrls = "", turnUrls = ""
   if (stun.length) iceServers.push({ urls: stun });
 
   // Coturn REST credentials are short-lived and derived on the server. The shared
-  // secret is never returned to a browser; clients receive only a 10-minute credential.
+  // secret is never returned to a browser; clients receive only a one-hour credential.
   if (turns.length && String(turnSecret).length >= 32 && UUID_RE.test(String(callId || ""))) {
     const username = `${Math.floor(nowSeconds) + 3600}:${callId}`;
     const credential = createHmac("sha1", String(turnSecret)).update(username).digest("base64");
@@ -175,9 +175,10 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
       finished = true;
       clearTimeout(joinTimer);
       const current = livePeers.get(String(callId));
-      if (current?.[role] === socket) current[role] = null;
+      const isCurrentSocket = current?.[role] === socket;
+      if (isCurrentSocket) current[role] = null;
       if (current && !current.caller && !current.operator) livePeers.delete(String(callId));
-      if (!joined) return;
+      if (!joined || !isCurrentSocket) return;
       try {
         if (role === "caller") {
           await pool.query(
