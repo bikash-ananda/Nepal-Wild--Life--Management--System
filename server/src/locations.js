@@ -18,7 +18,7 @@ function validCoordinates(latitudeValue, longitudeValue) {
 
 async function findWard(pool, longitude, latitude) {
   const candidates = await pool.query(
-    `SELECT w.code,w.local_level_code,w.ward_number,w.geometry_geojson,w.bbox,
+    `SELECT w.code,w.local_level_code,w.ward_number,w.geometry_geojson,w.bbox,w.boundary_source,w.boundary_version,
             l.province_code,l.district_code,p.name_en AS province_en,p.name_ne AS province_ne,
             d.name_en AS district_en,d.name_ne AS district_ne,
             l.name_en AS local_level_en,l.name_ne AS local_level_ne
@@ -46,6 +46,7 @@ async function findWard(pool, longitude, latitude) {
       district_code: row.district_code, district: row.district_ne,
       municipality_code: row.local_level_code, municipality: row.local_level_ne,
       ward_code: row.code, ward: String(row.ward_number),
+      boundary_source: row.boundary_source, boundary_version: row.boundary_version,
       names: {
         province_en: row.province_en, province_ne: row.province_ne,
         district_en: row.district_en, district_ne: row.district_ne,
@@ -190,9 +191,11 @@ export async function linkRecordLocation(pool, entity, payload, currentLocationI
              local_level_code=COALESCE(local_level_code,NULLIF($4,'')),
              ward_code=COALESCE(ward_code,NULLIF($5,'')),
              ward_match_status=CASE WHEN $6='matched' THEN 'matched' ELSE ward_match_status END,
+             boundary_source=CASE WHEN $7<>'' THEN $7 ELSE boundary_source END,
+             boundary_version=CASE WHEN $8<>'' THEN $8 ELSE boundary_version END,
              updated_at=now()
            WHERE id=$1`,
-          [existing.id,provinceCode,districtCode,municipalityCode,wardCode,status]
+          [existing.id,provinceCode,districtCode,municipalityCode,wardCode,status,matched?.boundary_source || '',matched?.boundary_version || '']
         );
         return existing.id;
       }
@@ -201,8 +204,8 @@ export async function linkRecordLocation(pool, entity, payload, currentLocationI
 
   const inserted = await pool.query(
     `INSERT INTO wlms_locations
-      (location_kind,label,latitude,longitude,accuracy_m,source,province_code,district_code,local_level_code,ward_code,ward_match_status)
-     VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),NULLIF($8,''),NULLIF($9,''),NULLIF($10,''),$11)
+      (location_kind,label,latitude,longitude,accuracy_m,source,province_code,district_code,local_level_code,ward_code,ward_match_status,boundary_source,boundary_version)
+     VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),NULLIF($8,''),NULLIF($9,''),NULLIF($10,''),$11,$12,$13)
      RETURNING id`,
     [entity === "Site" ? "site" : entity.toLowerCase(), String(payload.location_name || payload.name || payload.site_name || "").slice(0,250),
       latitude, longitude,
