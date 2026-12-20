@@ -137,6 +137,8 @@ export default function PublicWLMSCall() {
           setSession((current) => current?.id === result.call.id
             ? { ...current, ...result.call, callerToken: current.callerToken }
             : current);
+          if (result.call.status === "connected") setCallState((current) => current === "waiting_staff" ? "connected" : current);
+          if (["ended", "missed", "failed", "expired"].includes(result.call.status)) setCallState("ended");
         }
       } catch (pollError) {
         if (active && pollError.status === 404) {
@@ -158,10 +160,8 @@ export default function PublicWLMSCall() {
     setBusy(true);
     setError("");
     try {
-      const [started, config] = await Promise.all([
-        api.calls.start(language === "np" ? "ne" : "en"),
-        api.calls.config(),
-      ]);
+      const started = await api.calls.start(language === "np" ? "ne" : "en");
+      const config = await api.calls.config(started.call.id);
       setRelayConfigured(Boolean(config?.relay_configured));
       setSession({ ...started.call, callerToken: started.caller_token });
       setCallState("assistant");
