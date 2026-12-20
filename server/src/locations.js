@@ -243,6 +243,20 @@ export async function backfillAlertSubscriptionLocationIds(pool) {
 }
 
 export function registerLocationRoutes(app, pool, requireAuth, checkOrigin) {
+  app.get("/api/locations/metadata", async () => {
+    const result = await pool.query(`SELECT
+      (SELECT count(*)::int FROM wlms_provinces) AS provinces,
+      (SELECT count(*)::int FROM wlms_districts) AS districts,
+      (SELECT count(*)::int FROM wlms_local_levels) AS local_levels,
+      (SELECT count(*)::int FROM wlms_wards) AS wards,
+      (SELECT count(*)::int FROM wlms_wards WHERE geometry_geojson IS NOT NULL) AS wards_with_geometry`);
+    return {
+      country_code: "NP",
+      master_version: "1.0.0",
+      counts: result.rows[0],
+      gps_ward_matching: Number(result.rows[0].wards_with_geometry) > 0,
+    };
+  });
   app.get("/api/locations/provinces", async () => {
     const result = await pool.query("SELECT code,name_en,name_ne FROM wlms_provinces ORDER BY code");
     return { provinces: result.rows };
