@@ -9,6 +9,8 @@ import StatusBadge from "@/components/StatusBadge";
 import DemoBadge from "@/components/DemoBadge";
 import PhotoUpload from "@/components/PhotoUpload";
 import CurrentLocationButton from "@/components/CurrentLocationButton";
+import AdministrativeLocationPicker from "@/components/AdministrativeLocationPicker";
+import { matchAdministrativeLocation } from "@/lib/nepalLocations";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,7 +29,7 @@ export default function Hwc() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ conflict_type: "crop_damage", species: "", description: "", latitude: "", longitude: "", location_name: "", affected_crop: "", affected_livestock: "", livestock_count: 0, estimated_damage: "", human_casualties: "", urgency: "medium", occurred_at: "", site_id: "" });
+  const [form, setForm] = useState({ conflict_type: "crop_damage", species: "", description: "", latitude: "", longitude: "", location_name: "", province: "", province_code: "", district: "", district_code: "", municipality: "", municipality_code: "", ward: "", ward_code: "", affected_crop: "", affected_livestock: "", livestock_count: 0, estimated_damage: "", human_casualties: "", urgency: "medium", occurred_at: "", site_id: "" });
   const [sites, setSites] = useState([]);
   const [photos, setPhotos] = useState([]);
   const [creating, setCreating] = useState(false);
@@ -63,6 +65,14 @@ export default function Hwc() {
         longitude: form.longitude ? Number(form.longitude) : undefined,
         location_accuracy_m: form.location_accuracy_m || undefined,
         location_name: form.location_name,
+        province: form.province,
+        province_code: form.province_code,
+        district: form.district,
+        district_code: form.district_code,
+        municipality: form.municipality,
+        municipality_code: form.municipality_code,
+        ward: form.ward,
+        ward_code: form.ward_code,
         site_id: form.site_id || undefined,
         photos,
         affected_crop: form.affected_crop,
@@ -191,7 +201,13 @@ export default function Hwc() {
             <div className="space-y-1.5">
               <Label>{t("common.longitude")}</Label>
               <Input value={form.longitude} onChange={(e) => setForm({ ...form, longitude: e.target.value })} placeholder="83.9856" />
-              <CurrentLocationButton onCapture={({ latitude, longitude, accuracy }) => setForm((current) => ({ ...current, latitude: String(latitude), longitude: String(longitude), location_accuracy_m: accuracy }))} />
+              <CurrentLocationButton onCapture={async ({ latitude, longitude, accuracy }) => {
+                setForm((current) => ({ ...current, latitude: String(latitude), longitude: String(longitude), location_accuracy_m: accuracy }));
+                try {
+                  const suggestion = await api.location.reverseGeocode({ latitude, longitude });
+                  if (suggestion?.configured) setForm((current) => ({ ...current, ...matchAdministrativeLocation(suggestion) }));
+                } catch { /* GPS coordinates remain available; the user can choose the area manually. */ }
+              }} />
             </div>
             <div className="col-span-2 space-y-1.5">
               <Label>{t("common.locationArea")}</Label>
