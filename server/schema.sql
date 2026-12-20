@@ -235,6 +235,10 @@ CREATE TABLE IF NOT EXISTS alert_subscriptions (
   district text NOT NULL DEFAULT '',
   municipality text NOT NULL DEFAULT '',
   ward text NOT NULL DEFAULT '',
+  province_code text NOT NULL DEFAULT '',
+  district_code text NOT NULL DEFAULT '',
+  municipality_code text NOT NULL DEFAULT '',
+  ward_code text NOT NULL DEFAULT '',
   farm_latitude double precision NOT NULL CHECK (farm_latitude BETWEEN -90 AND 90),
   farm_longitude double precision NOT NULL CHECK (farm_longitude BETWEEN -180 AND 180),
   location_accuracy_m double precision CHECK (location_accuracy_m IS NULL OR location_accuracy_m BETWEEN 0 AND 100000),
@@ -252,6 +256,12 @@ CREATE TABLE IF NOT EXISTS alert_subscriptions (
   updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK (phone IS NOT NULL OR email IS NOT NULL)
 );
+-- Additive migration for databases created before administrative master codes were introduced.
+ALTER TABLE alert_subscriptions ADD COLUMN IF NOT EXISTS province_code text NOT NULL DEFAULT '';
+ALTER TABLE alert_subscriptions ADD COLUMN IF NOT EXISTS district_code text NOT NULL DEFAULT '';
+ALTER TABLE alert_subscriptions ADD COLUMN IF NOT EXISTS municipality_code text NOT NULL DEFAULT '';
+ALTER TABLE alert_subscriptions ADD COLUMN IF NOT EXISTS ward_code text NOT NULL DEFAULT '';
+
 CREATE INDEX IF NOT EXISTS alert_subscriptions_status_created_idx
   ON alert_subscriptions (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS alert_subscriptions_location_idx
