@@ -152,7 +152,7 @@ export default function WLMSCallCenter() {
             <Button type="button" variant="destructive" onClick={endCall}><PhoneCall className="mr-2 h-4 w-4" />End call</Button>
             {audioBlocked && <Button type="button" variant="outline" onClick={() => audioRef.current?.play().then(() => setAudioBlocked(false)).catch(() => {})}>Enable caller audio</Button>}
           </div>
-          <audio ref={audioRef} autoPlay playsInline className="hidden" />
+          <audio ref={audioRef} autoPlay className="hidden" />
         </section>
       ) : (
         <section className="rounded-2xl border border-slate-200 bg-white p-5">
