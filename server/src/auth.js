@@ -3,13 +3,24 @@ import { createHash, randomBytes } from "node:crypto";
 import nodemailer from "nodemailer";
 import { addAudit } from "./db.js";
 
-export const allowedRoles = new Set([
-  "admin", "researcher", "reviewer", "field_officer", "field_worker", "community_reporter", "technician"
-]);
+// Public WLMS accounts expose only three roles. Legacy operational roles remain
+// accepted internally so existing permissions can be preserved during migration.
+export const allowedRoles = new Set(["super_admin", "researcher", "user"]);
+const legacyRoleFor = (role) => {
+  if (role === "super_admin" || role === "admin") return "admin";
+  if (role === "researcher") return "researcher";
+  if (role === "user") return "user";
+  return null;
+};
+const publicRoleFor = (role) => {
+  if (role === "admin" || role === "super_admin") return "super_admin";
+  if (role === "researcher" || role === "reviewer") return "researcher";
+  return "user";
+};
 
 export function publicUser(row) {
   return {
-    id: String(row.id), email: row.email, full_name: row.full_name, role: row.role,
+    id: String(row.id), email: row.email, full_name: row.full_name, role: publicRoleFor(row.role),
     status: row.status, site_ids: row.site_ids || [], created_at: row.created_at,
     updated_at: row.updated_at, last_login_at: row.last_login_at,
   };
@@ -34,7 +45,7 @@ export async function requireAuth(request, reply) {
     reply.clearCookie("nws_session", { path: "/" });
     return reply.code(401).send({ error: "Account is not active" });
   }
-  request.user = publicUser(row);
+  request.user = { ...publicUser(row), role: row.role };
 }
 
 export function checkOrigin(request, reply) {
@@ -61,10 +72,12 @@ async function createUser(pool, payload, actorId = null, status = "active") {
   const email = String(payload.email || "").trim().toLowerCase();
   const password = String(payload.password || "");
   const fullName = String(payload.full_name || payload.name || "").trim();
-  const role = String(payload.role || "field_worker");
+  const requestedRole = String(payload.role || "user");
+  // Public registration can only create a standard user, never a privileged role.
+  const role = status === "pending" ? "user" : legacyRoleFor(requestedRole);
   if (!email.includes("@")) throw Object.assign(new Error("Enter a valid email address."), { statusCode: 400 });
   if (password.length < 12) throw Object.assign(new Error("Password must be at least 12 characters."), { statusCode: 400 });
-  if (!allowedRoles.has(role)) throw Object.assign(new Error("Unsupported user role."), { statusCode: 400 });
+  if (!role || !allowedRoles.has(requestedRole)) throw Object.assign(new Error("Unsupported user role."), { statusCode: 400 });
   const passwordHash = await bcrypt.hash(password, 12);
   const siteIds = await validateSiteIds(pool, payload.site_ids);
   const result = await pool.query(
@@ -124,7 +137,7 @@ export function registerAuthRoutes(app, pool) {
     return { user: publicUser(row) };
   });
 
-  app.get("/api/auth/me", { preHandler: requireAuth }, async (request) => ({ user: request.user }));
+  app.get("/api/auth/me", { preHandler: requireAuth }, async (request) => ({ user: publicUser(request.user) }));
 
   app.post("/api/auth/logout", { preHandler: requireAuth }, async (request, reply) => {
     if (!checkOrigin(request, reply)) return;
@@ -204,13 +217,15 @@ export function registerAuthRoutes(app, pool) {
     if (!checkOrigin(request, reply)) return;
     const body = request.body || {};
     if (String(request.params.id) === String(request.user.id) &&
-      (body.status === "disabled" || (body.role && body.role !== "admin"))) {
+      (body.status === "disabled" || (body.role && !["super_admin", "admin"].includes(body.role)))) {
       return reply.code(400).send({ error: "You cannot disable or demote your own administrator account." });
     }
     const fields = [];
     const values = [];
-    if (body.role && allowedRoles.has(String(body.role))) {
-      values.push(String(body.role)); fields.push("role = $" + values.length);
+    const requestedRole = body.role == null ? null : String(body.role);
+    const storedRole = requestedRole ? legacyRoleFor(requestedRole) : null;
+    if (requestedRole && storedRole && allowedRoles.has(requestedRole)) {
+      values.push(storedRole); fields.push("role = $" + values.length);
     }
     if (body.status && ["active", "pending", "disabled"].includes(String(body.status))) {
       values.push(String(body.status)); fields.push("status = $" + values.length);
@@ -230,7 +245,7 @@ export function registerAuthRoutes(app, pool) {
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "User not found." });
       }
-      const nextRole = body.role && allowedRoles.has(String(body.role)) ? String(body.role) : current.rows[0].role;
+      const nextRole = requestedRole && storedRole && allowedRoles.has(requestedRole) ? storedRole : current.rows[0].role;
       const nextStatus = body.status && ["active", "pending", "disabled"].includes(String(body.status)) ? String(body.status) : current.rows[0].status;
       if (current.rows[0].role === "admin" && current.rows[0].status === "active" &&
         (nextRole !== "admin" || nextStatus !== "active")) {
