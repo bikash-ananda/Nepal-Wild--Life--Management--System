@@ -30,8 +30,8 @@ services:
       PGHOST: db
       PGPORT: 5432
       PGDATABASE: ${POSTGRES_DB:-nepal_wildlife}
-      PGUSER: ${POSTGRES_USER:-wildlife}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGUSER: ${WLMS_APP_DB_USER:-${POSTGRES_USER:-wildlife}}
+      PGPASSWORD: ${WLMS_APP_DB_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
       PGPOOL_MAX: ${PGPOOL_MAX:-10}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       CAMERA_ENCRYPTION_KEY: ${CAMERA_ENCRYPTION_KEY:?Set CAMERA_ENCRYPTION_KEY in .env}
@@ -176,7 +176,7 @@ services:
       PGDATABASE: ${POSTGRES_DB:-nepal_wildlife}
       PGUSER: ${SPECIESNET_DB_USER:-wlms_speciesnet_worker}
       PGPASSWORD: ${SPECIESNET_DB_PASSWORD:-}
-      SPECIESNET_APP_DB_USER: ${POSTGRES_USER:-wildlife}
+      SPECIESNET_APP_DB_USER: ${WLMS_APP_DB_USER:-${POSTGRES_USER:-wildlife}}
       MEDIA_ROOT: /data/media
       KAGGLEHUB_CACHE: /model-cache
       XDG_CACHE_HOME: /model-cache

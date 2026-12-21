@@ -4,7 +4,7 @@
 
 ## Verified production finding
 
-Read-only inspection after deployment run #1027 found:
+Read-only inspection before deployment run #1030 found:
 
 - The healthy API connects as PostgreSQL role `wildlife`.
 - `wildlife` has `SUPERUSER`, `CREATEDB`, `CREATEROLE`, and `BYPASSRLS` enabled.
@@ -12,9 +12,9 @@ Read-only inspection after deployment run #1027 found:
 - `wlms_speciesnet_worker` has none of those four elevated role flags.
 - At the audited production SHA, the API calls `migrate()` during startup. That function executes `schema.sql`, `location-schema.sql`, administrative seed writes, and location backfills.
 - The inspected public schema has no migration-version ledger.
-- The pre-deploy SQL dump for SHA `ddd07bda06df4c40091778e936f33ae288f50a95` passed `gzip -t`. No production restore has been performed.
+- The pre-deploy SQL dump passed `gzip -t`. No production restore has been performed.
 
-The audited production arrangement makes application availability depend on privileged DDL at every API startup. Replacing the API password/user alone is unsafe and could put the API into a restart loop. Candidate source changes now add a one-shot migration command and guarded pre-deploy invocation; those changes are not deployed or verified yet, and still fall back to the current database-owner credential until a separate migrator identity is provisioned.
+The audited production arrangement made application availability depend on privileged DDL at every API startup. PR #58 separated the one-shot migration command from the API startup and deployed main SHA `3c3eedbe25f6e63b88a85af2b717d87af5274f52`; CI and isolated PostgreSQL migration tests passed. The deployment helper now runs the migrator after a validated backup. The API still uses the current `wildlife` credential by default, so runtime least-privilege is not yet active.
 
 ## Target role boundaries
 
@@ -30,11 +30,35 @@ The audited production arrangement makes application availability depend on priv
 
 `wildlife` currently combines application runtime and schema ownership/bootstrap authority. The first rollout should remove those powers from the API process while preserving a controlled migration route. A later owner/migrator separation can reduce the remaining deployment credential's authority after existing object ownership and Postgres dump/restore requirements are understood.
 
+## Runtime table allowlist now prepared in source
+
+`server/sql/app-runtime-role-provisioning.sql` creates a non-login group and grants only the API operations inventoried from `server/src`. `server/sql/app-runtime-role-assertions.sql` checks role attributes, ownership, exact table privileges, sequence access, and denial of the DBA decision function. Compose can select `WLMS_APP_DB_USER` and `WLMS_APP_DB_PASSWORD`; without those values it preserves the existing production configuration.
+
+The current table allowlist is:
+
+| Table(s) | Runtime privileges |
+|---|---|
+| `app_users` | SELECT, INSERT, UPDATE |
+| `app_records`, `camera_connections` | SELECT, INSERT, UPDATE, DELETE |
+| `media_assets`, `push_subscriptions`, `camera_control_tunnels` | SELECT, INSERT, DELETE |
+| `camera_publish_credentials`, `audit_events` | SELECT, INSERT |
+| `agent_task_handoffs`, `wildlife_ai_reviews` | INSERT |
+| `camera_event_webhook_credentials`, `public_notices`, `password_reset_tokens`, `email_verification_tokens`, `notification_deliveries`, `alert_subscriptions`, `engineering_tasks`, `agent_tasks`, `wildlife_ai_jobs`, `app_call_sessions` | Exact SELECT/INSERT/UPDATE operations are enumerated in provisioning SQL |
+| `whatsapp_agent_settings` | SELECT, UPDATE |
+| `agent_task_events` | SELECT, INSERT |
+| `wlms_provinces`, `wlms_districts`, `wlms_local_levels` | SELECT |
+| `wlms_wards` | SELECT, UPDATE |
+| `wlms_locations` | SELECT, INSERT, UPDATE |
+
+Only `USAGE` is granted on `agent_task_events_id_seq` and `agent_task_handoffs_id_seq`. The runtime group receives no privileges on DBA or automation tables, no `TRUNCATE`, no schema `CREATE`, no object ownership, and no DBA approval-function execution. This is a global table/column privilege boundary; it does not provide site-level row security. API authorization still enforces site scope, and database-level RLS has not been proven.
+
+The staging workflow now provisions and asserts this group, exercises an application-role DML transaction and sequence access, and verifies that DDL, `TRUNCATE`, DBA-table reads, and DBA-decision sequence access fail. These checks are pending CI for the current change.
+
 ## Work sequence
 
-### 1. Inventory the application contract
+### 1. Inventory the application contract — source inventory prepared
 
-Build an allowlist from actual API SQL, prepared statements, triggers, and functions. For every public table/sequence/function record read/insert/update/delete usage, tenant/site checks, and whether an API operation legitimately needs deletion. Include SpeciesNet's stored procedure and DBA diagnostics separately. Do not grant all-table DML or `TRUNCATE` for convenience. Check whether database-level RLS exists and how `current_user` changes will affect it.
+The source allowlist above is compiled from API SQL and route handlers. The worker's separate database identity remains separately provisioned. Confirm this inventory against the full API integration suite and an isolated restore before cutover. Do not grant all-table DML or `TRUNCATE` for convenience. Check whether database-level RLS exists and how `current_user` changes will affect it.
 
 ### 2. Remove migrations from normal API startup
 
@@ -73,4 +97,4 @@ Confirm the API's `current_user` is the new runtime role, all elevated flags are
 
 ## Current limitations
 
-This is a design and evidence document, not an approved live change. Exact runtime grants have not yet been compiled from every endpoint/query; observer/control production role state is not fully inventoried; migration/restore behavior is not yet rehearsed; and the production backup has only passed gzip integrity. No claim of least-privilege operation or recovery readiness is made.
+The runtime group and staging assertions are source changes only until their CI run passes. No production runtime login has been created or configured. Observer/control production role state is not fully inventoried; production restore behavior is not rehearsed; and the production backup has only passed gzip integrity. No claim of least-privilege operation or recovery readiness is made.
