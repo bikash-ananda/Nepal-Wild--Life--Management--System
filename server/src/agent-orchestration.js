@@ -227,9 +227,12 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       // Persist it as blocked rather than reporting a successful task completion.
       const unavailableStatuses = new Set([
         "adapter_unavailable",
+        "observer_unconfigured",
+        "dba_control_unconfigured",
         "model_inference_not_configured",
         "mesh_transport_not_integrated",
         "provider_not_connected",
+        "security_agent_unconfigured",
         "security_agent_unavailable",
         "unsupported_capability",
         "inference_pending",
@@ -267,7 +270,15 @@ export function createAgentTaskService(pool, { adapters = {}, audit = async () =
       if (result.requiresHumanReview) return transition(taskId,"waiting_human",{type:"executor",id:null},{result});
       return transition(taskId,"succeeded",{type:"executor",id:null},{result});
     } catch(error) {
-      return transition(taskId,"failed",{type:"executor",id:null},{errorCode:String(error.code || "adapter_failed").slice(0,80)});
+      const unavailableErrorCodes = new Set(["observer_unconfigured", "dba_control_unconfigured"]);
+      const errorCode = String(error.code || "adapter_failed").slice(0, 80);
+      if (unavailableErrorCodes.has(errorCode)) {
+        return transition(taskId, "blocked", { type: "executor", id: null }, {
+          result: { status: errorCode, message: String(error.message || "Required integration is not configured.").slice(0, 300) },
+          errorCode,
+        });
+      }
+      return transition(taskId,"failed",{type:"executor",id:null},{errorCode});
     }
   }
 
