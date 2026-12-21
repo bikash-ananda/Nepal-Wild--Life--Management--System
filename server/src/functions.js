@@ -95,6 +95,41 @@ async function notifyVerifiedMonkey(pool, sample, observation, label, user) {
   return { alert, delivery };
 }
 
+export function normalizeCaptureLocation(body = {}) {
+  const latitude = body.latitude == null || body.latitude === "" ? null : Number(body.latitude);
+  const longitude = body.longitude == null || body.longitude === "" ? null : Number(body.longitude);
+  if ((latitude == null) !== (longitude == null) ||
+      (latitude != null && (!Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) || Math.abs(longitude) > 180))) {
+    throw Object.assign(new Error("Latitude and longitude must be provided together and within valid ranges."), { statusCode: 400 });
+  }
+  const hasLocation = latitude != null && longitude != null;
+  const requestedLocationStatus = String(body.location_status || "").slice(0, 24);
+  const requestedLocationSource = String(body.location_source || "").slice(0, 24);
+  const manual = requestedLocationStatus === "manual" || requestedLocationSource === "manual";
+  const locationStatus = !hasLocation ? "pending"
+    : manual ? "manual"
+      : requestedLocationStatus === "stale" ? "stale" : "fresh";
+  const locationSource = !hasLocation ? "none" : manual ? "manual" : "gps";
+  const locationCapturedAt = hasLocation && body.location_captured_at && Number.isFinite(Date.parse(body.location_captured_at))
+    ? new Date(body.location_captured_at).toISOString() : null;
+  let timezone = "UTC";
+  try {
+    const candidateTimezone = String(body.timezone || "UTC").slice(0, 80);
+    Intl.DateTimeFormat("en-US", { timeZone: candidateTimezone });
+    timezone = candidateTimezone;
+  } catch { /* Persist a safe timezone when a device sends an invalid zone name. */ }
+  const rawAccuracy = Number(body.accuracy);
+  return {
+    latitude,
+    longitude,
+    location_accuracy_m: hasLocation && Number.isFinite(rawAccuracy) && rawAccuracy >= 0 ? rawAccuracy : null,
+    location_captured_at: locationCapturedAt,
+    location_status: locationStatus,
+    location_source: locationSource,
+    timezone,
+  };
+}
+
 async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
   if (isPublic && body.consent !== true) {
     throw Object.assign(new Error("Consent is required before submitting a public wildlife photo."), { statusCode: 400 });
@@ -213,6 +248,7 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
   const visibility = siteId ? "site" : "reviewer_only";
 
   const observedAt = body.captured_at || new Date().toISOString();
+  const location = normalizeCaptureLocation(body);
   let observation;
   try {
     observation = await createRecord(pool, "WildlifeObservation", {
@@ -224,10 +260,7 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
     count: null,
     observation_type: "wildlife_sighting",
     behavior: "",
-    latitude: typeof body.latitude === "number" ? body.latitude : null,
-    longitude: typeof body.longitude === "number" ? body.longitude : null,
-    location_accuracy_m: Number.isFinite(Number(body.accuracy)) ? Number(body.accuracy) : null,
-    location_captured_at: body.location_captured_at && Number.isFinite(Date.parse(body.location_captured_at)) ? new Date(body.location_captured_at).toISOString() : null,
+    ...location,
     location_name: String(body.location_name || ""),
     province: String(body.province || ""),
     district: String(body.district || ""),
@@ -274,6 +307,11 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
     site_name: String(site?.name || ""),
     latitude: observation.latitude,
     longitude: observation.longitude,
+    location_accuracy_m: observation.location_accuracy_m,
+    location_captured_at: observation.location_captured_at,
+    location_status: observation.location_status,
+    location_source: observation.location_source,
+    timezone: observation.timezone,
     visibility,
   }, user?.id || null);
 

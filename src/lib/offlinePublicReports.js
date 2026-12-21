@@ -2,12 +2,16 @@ const DB_NAME = "wams-offline-reports";
 const DB_VERSION = 1;
 const STORE = "reports";
 const SYNC_TAG = "wams-public-report-sync";
-export const PUBLIC_CAPTURE_CONSENT_VERSION = "wlms-public-capture-v2";
+export const PUBLIC_CAPTURE_CONSENT_VERSION = "wlms-public-capture-v3";
+const ACCEPTED_PUBLIC_CAPTURE_CONSENT_VERSIONS = new Set([
+  PUBLIC_CAPTURE_CONSENT_VERSION,
+  "wlms-public-capture-v2",
+]);
 
 export function hasCurrentPublicCaptureConsent(payload) {
   return payload?.consent === true
     && Boolean(payload?.consent_at)
-    && payload?.consent_text_version === PUBLIC_CAPTURE_CONSENT_VERSION;
+    && ACCEPTED_PUBLIC_CAPTURE_CONSENT_VERSIONS.has(payload?.consent_text_version);
 }
 
 export async function requestOfflineStoragePersistence() {

@@ -8,10 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/use-toast";
+import { useGeolocation } from "@/hooks/useGeolocation";
+import { getDeviceTimezone } from "@/services/LocationManager";
 import { PUBLIC_CAPTURE_CONSENT_VERSION, createOfflineReportId, createReportAccessToken, enqueueOfflineReport, saveCaptureDraft, deleteOfflineReport, getOfflineReport, getOfflineReports, updateOfflineReport, syncOfflineReports, requestOfflineReportSync, requestOfflineStoragePersistence, isTerminalPhotoReportStatus } from "@/lib/offlinePublicReports";
 
-const CONSENT_STORAGE_KEY = "wlms-photo-location-consent-v2";
-const CONSENT_AT_STORAGE_KEY = "wlms-photo-location-consent-at-v2";
+const CONSENT_STORAGE_KEY = "wlms-photo-location-consent-v3";
+const CONSENT_AT_STORAGE_KEY = "wlms-photo-location-consent-at-v3";
 
 function readCurrentPhotoLocationConsentAt() {
   try {
@@ -25,13 +27,13 @@ function readCurrentPhotoLocationConsentAt() {
 const labels = {
   en: {
     title: "WLMS — Wildlife Management System", subtitle: "Report wildlife from anywhere in the world — no account needed",
-    gpsLoading: "Acquiring GPS…", gpsLocked: "GPS locked", noGps: "No GPS fix", enableGps: "GPS can use satellite signals without internet. Allow location access; HTTPS is required. A fix may take longer or be unavailable in some places.", refreshGps: "Get / refresh GPS", gettingGps: "Getting location…", manualCoordinates: "Or enter coordinates manually", latitude: "Latitude", longitude: "Longitude", coordinatePair: "Enter both latitude and longitude, or leave both blank.", coordinateInvalid: "Check coordinates: latitude −90 to 90, longitude −180 to 180.",
-    captured: "Captured photo", retake: "Retake", name: "Your name (optional)", namePlaceholder: "e.g. Ram Sharma", country: "Country", countryPlaceholder: "e.g. Nepal", countryRequired: "Enter the country where this photo was taken.", province: "State / Province / Region (optional)", district: "District / County (optional)", location: "Location / Area name", locationPlaceholder: "City, village, farm or landmark", notes: "Notes (optional)", notesPlaceholder: "What was the animal doing?", submit: "Submit report for review", submitting: "Submitting report…", thankYou: "Thank you! Your report was received.", flagship: "Priority species — reviewer attention requested", privacy: "Photos are stored privately. Reports are reviewed before they are treated as confirmed.", consentBeforeCapture: "Before the camera opens, please agree that WLMS will use the photo capture time and the GPS location available on your phone. Location is attached only when you allow GPS and is shared with authorized reviewers for wildlife observation and safety analysis. Your choice is saved on this device and will not be asked again unless the terms change.", backgroundSyncNote: "The report is queued after you submit it. Background upload depends on browser and device support; keep WLMS open until upload is confirmed when possible.", submitted: "Your report was received for human review.", language: "नेपाली", consent: "I agree WLMS may save and upload this photo, its capture time and the GPS location I provide to authorized reviewers for wildlife observation and safety analysis. Exact location is restricted.", locationRequired: "Location is required. Allow GPS or enter both coordinates manually.", gpsPrecision: "GPS is an estimate. Check its displayed accuracy before sending.",
+    gpsLoading: "Acquiring GPS…", gpsLocked: "GPS locked", noGps: "No GPS fix — report can still be sent", enableGps: "GPS is optional. After you accept the notice, WLMS will use location only if your phone provides it. You can submit a photo without GPS or enter coordinates later.", refreshGps: "Get / refresh GPS", gettingGps: "Getting location…", manualCoordinates: "Or enter coordinates manually", latitude: "Latitude", longitude: "Longitude", coordinatePair: "Enter both latitude and longitude, or leave both blank.", coordinateInvalid: "Check coordinates: latitude −90 to 90, longitude −180 to 180.",
+    captured: "Captured photo", retake: "Retake", name: "Your name (optional)", namePlaceholder: "e.g. Ram Sharma", country: "Country", countryPlaceholder: "e.g. Nepal", countryRequired: "Enter the country where this photo was taken.", province: "State / Province / Region (optional)", district: "District / County (optional)", location: "Location / Area name", locationPlaceholder: "City, village, farm or landmark", notes: "Notes (optional)", notesPlaceholder: "What was the animal doing?", submit: "Submit report for review", submitting: "Submitting report…", thankYou: "Thank you! Your report was received.", flagship: "Priority species — reviewer attention requested", privacy: "Photos are stored privately. Reports are reviewed before they are treated as confirmed.", consentBeforeCapture: "Before the camera opens, please agree that WLMS will record the photo capture time. GPS is optional: after you accept, WLMS will attach a location only if your phone provides one. A photo can still be submitted without GPS. Your choice is saved on this device and will not be asked again unless the terms change.", backgroundSyncNote: "The report is queued after you submit it. Background upload depends on browser and device support; keep WLMS open until upload is confirmed when possible.", submitted: "Your report was received for human review.", waitingUpload: "Report saved on this phone", language: "नेपाली", consent: "I agree WLMS may save and upload this photo, its capture time and, if available from my phone, its GPS location to authorized reviewers for wildlife observation and safety analysis. Exact location is restricted. GPS is optional.", gpsPrecision: "GPS is an estimate. Check its displayed accuracy before sending.",
   },
   np: {
     title: "WLMS — मानव–वन्यजन्तु व्यवस्थापन प्रणाली", subtitle: "विश्वको जुनसुकै ठाउँबाट वन्यजन्तुको जानकारी दिनुहोस् — खाता आवश्यक छैन",
-    gpsLoading: "GPS खोज्दै…", gpsLocked: "GPS प्राप्त भयो", noGps: "GPS स्थान प्राप्त भएन", enableGps: "GPS ले इन्टरनेटबिना पनि उपग्रहबाट स्थान लिन सक्छ। स्थान अनुमति दिनुहोस्; HTTPS आवश्यक छ। केही ठाउँमा स्थान पत्ता लगाउन समय लाग्न सक्छ।", refreshGps: "GPS लिनुहोस् / फेरि खोज्नुहोस्", gettingGps: "स्थान खोज्दै…", manualCoordinates: "वा निर्देशाङ्क आफैँ लेख्नुहोस्", latitude: "अक्षांश", longitude: "देशान्तर", coordinatePair: "अक्षांश र देशान्तर दुवै लेख्नुहोस् वा दुवै खाली छोड्नुहोस्।", coordinateInvalid: "निर्देशाङ्क जाँच्नुहोस्: अक्षांश −९० देखि ९० र देशान्तर −१८० देखि १८० सम्म।",
-    captured: "तस्बिर खिचियो", retake: "फेरि खिच्नुहोस्", name: "तपाईंको नाम (वैकल्पिक)", namePlaceholder: "जस्तै: राम शर्मा", country: "देश", countryPlaceholder: "जस्तै: नेपाल", countryRequired: "तस्बिर खिचिएको देश लेख्नुहोस्।", province: "प्रदेश / राज्य / क्षेत्र (वैकल्पिक)", district: "जिल्ला / काउन्टी (वैकल्पिक)", location: "स्थान / क्षेत्र", locationPlaceholder: "सहर, गाउँ, खेत वा चिनारीको स्थान", notes: "टिप्पणी (वैकल्पिक)", notesPlaceholder: "जनावरले के गरिरहेको थियो?", submit: "समीक्षाका लागि पठाउनुहोस्", submitting: "पठाउँदै…", thankYou: "धन्यवाद! तपाईंको विवरण प्राप्त भयो।", flagship: "प्राथमिक प्रजाति — समीक्षकले हेर्नुपर्ने", privacy: "तस्बिर निजी रूपमा सुरक्षित हुन्छ। पुष्टि भएको मान्नुअघि विवरण समीक्षा गरिन्छ।", backgroundSyncNote: "रिपोर्ट पठाएपछि विवरण लाममा राखिन्छ। एप बन्द भएपछि स्वतः पठिने सुविधा ब्राउजर र फोनमा निर्भर हुन्छ; सम्भव भए सर्भरबाट प्राप्त भएको पुष्टि नहुँदासम्म WLMS खुला राख्नुहोस्।", submitted: "तपाईंको विवरण मानव समीक्षाका लागि प्राप्त भयो।", language: "English", consent: "यो तस्बिर, खिचिएको समय र मैले दिएको GPS स्थान WLMS ले सुरक्षित गरी वन्यजन्तु अवलोकन तथा सुरक्षा विश्लेषणका लागि अधिकृत समीक्षकलाई पठाउन सक्छ भन्नेमा म सहमत छु। वास्तविक स्थानमा पहुँच सीमित हुनेछ।", locationRequired: "स्थान आवश्यक छ। GPS अनुमति दिनुहोस् वा दुवै निर्देशाङ्क आफैँ लेख्नुहोस्।", gpsPrecision: "GPS अनुमानित हुन्छ। पठाउनुअघि देखाइएको शुद्धता जाँच्नुहोस्।", consentBeforeCapture: "क्यामेरा खुल्नुअघि WLMS ले तस्बिर खिचिएको समय र फोनबाट उपलब्ध GPS स्थान प्रयोग गर्ने कुरामा सहमति दिनुहोस्। GPS अनुमति दिनुभएको अवस्थामा मात्र स्थान जोडिनेछ। यो विवरण वन्यजन्तु अवलोकन तथा सुरक्षा विश्लेषणका लागि अधिकृत समीक्षकसँग साझा गरिनेछ। तपाईंको सहमति यही फोनमा सुरक्षित हुन्छ र सर्त परिवर्तन नभएसम्म फेरि सोधिने छैन।",
+    gpsLoading: "GPS खोज्दै…", gpsLocked: "GPS प्राप्त भयो", noGps: "GPS छैन — स्थानबिना पनि रिपोर्ट पठाउन सकिन्छ", enableGps: "GPS ऐच्छिक हो। सूचना स्वीकार गरेपछि फोनले स्थान उपलब्ध गराएमा मात्र WLMS ले प्रयोग गर्नेछ। GPS नभए पनि तस्बिर पठाउन सकिन्छ वा पछि निर्देशाङ्क लेख्न सकिन्छ।", refreshGps: "GPS लिनुहोस् / फेरि खोज्नुहोस्", gettingGps: "स्थान खोज्दै…", manualCoordinates: "वा निर्देशाङ्क आफैँ लेख्नुहोस्", latitude: "अक्षांश", longitude: "देशान्तर", coordinatePair: "अक्षांश र देशान्तर दुवै लेख्नुहोस् वा दुवै खाली छोड्नुहोस्।", coordinateInvalid: "निर्देशाङ्क जाँच्नुहोस्: अक्षांश −९० देखि ९० र देशान्तर −१८० देखि १८० सम्म।",
+    captured: "तस्बिर खिचियो", retake: "फेरि खिच्नुहोस्", name: "तपाईंको नाम (वैकल्पिक)", namePlaceholder: "जस्तै: राम शर्मा", country: "देश", countryPlaceholder: "जस्तै: नेपाल", countryRequired: "तस्बिर खिचिएको देश लेख्नुहोस्।", province: "प्रदेश / राज्य / क्षेत्र (वैकल्पिक)", district: "जिल्ला / काउन्टी (वैकल्पिक)", location: "स्थान / क्षेत्र", locationPlaceholder: "सहर, गाउँ, खेत वा चिनारीको स्थान", notes: "टिप्पणी (वैकल्पिक)", notesPlaceholder: "जनावरले के गरिरहेको थियो?", submit: "समीक्षाका लागि पठाउनुहोस्", submitting: "पठाउँदै…", thankYou: "धन्यवाद! तपाईंको विवरण प्राप्त भयो।", flagship: "प्राथमिक प्रजाति — समीक्षकले हेर्नुपर्ने", privacy: "तस्बिर निजी रूपमा सुरक्षित हुन्छ। पुष्टि भएको मान्नुअघि विवरण समीक्षा गरिन्छ।", backgroundSyncNote: "रिपोर्ट पठाएपछि विवरण लाममा राखिन्छ। एप बन्द भएपछि स्वतः पठिने सुविधा ब्राउजर र फोनमा निर्भर हुन्छ; सम्भव भए सर्भरबाट प्राप्त भएको पुष्टि नहुँदासम्म WLMS खुला राख्नुहोस्।", submitted: "तपाईंको विवरण मानव समीक्षाका लागि प्राप्त भयो।", waitingUpload: "रिपोर्ट यो फोनमा सुरक्षित भयो", language: "English", consent: "यो तस्बिर, खिचिएको समय र फोनबाट उपलब्ध भएमा GPS स्थान WLMS ले सुरक्षित गरी वन्यजन्तु अवलोकन तथा सुरक्षा विश्लेषणका लागि अधिकृत समीक्षकलाई पठाउन सक्छ भन्नेमा म सहमत छु। वास्तविक स्थानमा पहुँच सीमित हुनेछ। GPS ऐच्छिक हो।", gpsPrecision: "GPS अनुमानित हुन्छ। पठाउनुअघि देखाइएको शुद्धता जाँच्नुहोस्।", consentBeforeCapture: "क्यामेरा खुल्नुअघि तस्बिर खिचिएको समय सुरक्षित गर्ने कुरामा सहमति दिनुहोस्। GPS ऐच्छिक हो: सहमति दिएपछि फोनले स्थान उपलब्ध गराएमा मात्र WLMS ले स्थान जोड्नेछ। GPS नभए पनि तस्बिर पठाउन सकिन्छ। तपाईंको सहमति यही फोनमा सुरक्षित हुन्छ र सर्त परिवर्तन नभएसम्म फेरि सोधिने छैन।",
   },
 };
 
@@ -39,10 +41,6 @@ export default function PublicCapture() {
   const [searchParams, setSearchParams] = useSearchParams();
   const lang = searchParams.get("lang") === "np" ? "np" : "en";
   const t = labels[lang];
-  const [coords, setCoords] = useState(null);
-  const [gpsError, setGpsError] = useState(null);
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [gpsRefreshing, setGpsRefreshing] = useState(false);
   const [submitterName, setSubmitterName] = useState("");
   const [locationName, setLocationName] = useState("");
   const [country, setCountry] = useState("");
@@ -90,7 +88,7 @@ export default function PublicCapture() {
   const [consentAt, setConsentAt] = useState(readCurrentPhotoLocationConsentAt);
   const [consent, setConsent] = useState(() => Boolean(readCurrentPhotoLocationConsentAt()));
   const [consentPromptOpen, setConsentPromptOpen] = useState(() => !readCurrentPhotoLocationConsentAt());
-  const [captureLocationBusy, setCaptureLocationBusy] = useState(false);
+  const { coords, error: gpsError, loading: gpsLoading, refreshing: gpsRefreshing, refresh: refreshGps } = useGeolocation(consent);
   const acceptPhotoLocationTerms = () => { const acceptedAt = new Date().toISOString(); try { window.localStorage.setItem(CONSENT_STORAGE_KEY, "accepted"); window.localStorage.setItem(CONSENT_AT_STORAGE_KEY, acceptedAt); } catch {} setConsent(true); setConsentAt(acceptedAt); setConsentPromptOpen(false); };
 
   useEffect(() => {
@@ -115,6 +113,9 @@ export default function PublicCapture() {
               longitude: Number(payload.longitude),
               accuracy: payload.accuracy == null ? null : Number(payload.accuracy),
               timestamp: payload.location_captured_at ? Date.parse(payload.location_captured_at) : null,
+              captured_at: payload.location_captured_at || null,
+              location_status: payload.location_status || "stale",
+              timezone: payload.timezone || getDeviceTimezone(),
             }
           : null,
       });
@@ -174,43 +175,6 @@ export default function PublicCapture() {
     return message;
   };
 
-  const refreshGps = () => new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      const error = new Error("Location is not supported by this browser.");
-      setGpsError(error.message);
-      reject(error);
-      return;
-    }
-    setGpsLoading(true);
-    setGpsRefreshing(true);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const point = {
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          accuracy: position.coords.accuracy,
-          timestamp: position.timestamp || Date.now(),
-        };
-        setCoords(point);
-        setGpsError(null);
-        resolve(point);
-      },
-      (cause) => {
-        const message = !window.isSecureContext ? "Location access requires HTTPS."
-          : cause?.code === 1 ? "Location permission is blocked."
-          : cause?.code === 2 ? "The device could not determine its location."
-          : cause?.code === 3 ? "Location took too long."
-          : "Could not read the device location.";
-        setGpsError(message);
-        reject(new Error(message));
-      },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
-    );
-  }).finally(() => {
-    setGpsLoading(false);
-    setGpsRefreshing(false);
-  });
-
   const getManualPoint = () => {
     const hasLatitude = manualLatitude.trim() !== "";
     const hasLongitude = manualLongitude.trim() !== "";
@@ -225,64 +189,44 @@ export default function PublicCapture() {
   };
 
   const handleRefreshGps = async () => {
+    if (!consent) return;
     try {
       await refreshGps();
     } catch { /* The hook exposes a clear, actionable GPS error in the status panel. */ }
   };
 
-  const handleCapture = async (photoDataUrl) => {
+  const handleCapture = async (photoDataUrl, photoCapturedAt) => {
     if (!consent || !consentAt) return false;
-    const capturedAt = new Date().toISOString();
+    const capturedAt = photoCapturedAt && Number.isFinite(Date.parse(photoCapturedAt))
+      ? new Date(photoCapturedAt).toISOString()
+      : new Date().toISOString();
     const captureId = createOfflineReportId();
     let reportAccessToken;
     try { reportAccessToken = createReportAccessToken(); }
     catch (error) { toast({ title: lang === "np" ? "सुरक्षित रिपोर्ट तयार भएन" : "Secure report could not be prepared", description: error.message, variant: "destructive" }); return false; }
     setReportResult(null);
     setPendingPhoto(photoDataUrl);
-    const fixAge = coords?.timestamp ? Date.now() - Number(coords.timestamp) : Infinity;
-    const freshFix = coords && fixAge >= 0 && fixAge <= 30000 ? { ...coords } : null;
+    const captureFix = coords ? { ...coords } : null;
     const basePayload = {
       captured_at: capturedAt,
-      latitude: freshFix?.latitude ?? null,
-      longitude: freshFix?.longitude ?? null,
-      accuracy: freshFix?.accuracy ?? null,
-      location_captured_at: freshFix?.timestamp ? new Date(freshFix.timestamp).toISOString() : null,
+      latitude: captureFix?.latitude ?? null,
+      longitude: captureFix?.longitude ?? null,
+      accuracy: captureFix?.accuracy ?? null,
+      location_captured_at: captureFix?.captured_at || (captureFix?.timestamp ? new Date(captureFix.timestamp).toISOString() : null),
+      location_status: captureFix?.location_status || "pending",
+      location_source: captureFix ? "gps" : "none",
+      timezone: captureFix?.timezone || getDeviceTimezone(),
       consent: true,
       consent_at: consentAt,
       consent_text_version: PUBLIC_CAPTURE_CONSENT_VERSION,
       report_access_token: reportAccessToken,
     };
-    setCaptureMetadata({ capture_id: captureId, captured_at: capturedAt, coords: freshFix });
+    setCaptureMetadata({ capture_id: captureId, captured_at: capturedAt, coords: captureFix });
     try {
       const blob = await (await fetch(photoDataUrl)).blob();
       await saveCaptureDraft({ id: captureId, payload: basePayload, photoBlob: blob, consentAt });
-      if (!freshFix) await updateOfflineReport(captureId, { status: "draft" });
     } catch (error) {
       toast({ title: lang === "np" ? "तस्बिर फोनमा सुरक्षित गर्न सकिएन" : "Could not save photo on this device", description: error.message, variant: "destructive" });
-    }
-    if (freshFix) return true;
-    setCaptureLocationBusy(true);
-    try {
-      const freshCoords = await refreshGps();
-      const locationCapturedAt = freshCoords.timestamp ? new Date(freshCoords.timestamp).toISOString() : null;
-      setCaptureMetadata((metadata) => metadata ? { ...metadata, coords: freshCoords } : metadata);
-      await updateOfflineReport(captureId, {
-        payload: {
-          ...basePayload,
-          latitude: freshCoords.latitude,
-          longitude: freshCoords.longitude,
-          accuracy: freshCoords.accuracy ?? null,
-          location_captured_at: locationCapturedAt,
-          consent: true,
-          consent_at: consentAt,
-          consent_text_version: PUBLIC_CAPTURE_CONSENT_VERSION,
-        },
-        status: "draft",
-      });
-    } catch {
-      // The photo draft remains saved; the reporter can retry GPS or enter coordinates manually.
-    } finally {
-      setCaptureLocationBusy(false);
     }
     return true;
   };
@@ -293,7 +237,6 @@ export default function PublicCapture() {
     try {
       const manualPoint = getManualPoint();
       const point = manualPoint || captureMetadata?.coords;
-      if (!point) throw new Error("LOCATION_REQUIRED");
       const captureId = captureMetadata?.capture_id || createOfflineReportId();
       const existingDraft = await getOfflineReport(captureId);
       const blob = existingDraft?.photo_blob || await (await fetch(pendingPhoto)).blob();
@@ -302,10 +245,13 @@ export default function PublicCapture() {
         consent: true,
         consent_at: consentAt || existingDraft?.payload?.consent_at || new Date().toISOString(),
         consent_text_version: PUBLIC_CAPTURE_CONSENT_VERSION,
-        latitude: point.latitude,
-        longitude: point.longitude,
-        accuracy: manualPoint ? null : point.accuracy ?? null,
-        location_captured_at: manualPoint ? null : (point.timestamp ? new Date(point.timestamp).toISOString() : null),
+        latitude: point?.latitude ?? null,
+        longitude: point?.longitude ?? null,
+        accuracy: manualPoint ? null : point?.accuracy ?? null,
+        location_captured_at: manualPoint ? null : (point?.captured_at || (point?.timestamp ? new Date(point.timestamp).toISOString() : null)),
+        location_status: manualPoint ? "manual" : point?.location_status || "pending",
+        location_source: manualPoint ? "manual" : point ? "gps" : "none",
+        timezone: point?.timezone || getDeviceTimezone(),
         location_name: [country.trim() ? `Country: ${country.trim()}` : "", locationName.trim()].filter(Boolean).join(" · "),
         country,
         province,
@@ -334,21 +280,17 @@ export default function PublicCapture() {
       }
       setPendingPhoto(null);
       setCaptureMetadata(null);
-      setAudioNote(null);
-      setConsent(false);
-      setConsentAt(null);
       setManualLatitude("");
       setManualLongitude("");
       toast({
-        title: t.submitted,
+        title: saved?.status === "synced" ? t.submitted : t.waitingUpload,
         description: saved?.status === "synced"
-          ? (point.accuracy == null ? t.thankYou : `${t.gpsPrecision} (±${Math.round(point.accuracy)} m)`)
-          : (lang === "np" ? "तस्बिर, वैकल्पिक आवाज, समय र स्थान फोनमा सुरक्षित भयो। इन्टरनेट आएपछि स्वतः पठाइनेछ।" : "Photo, optional voice note, time and location are saved on this device. They will upload automatically when internet is available."),
+          ? (point?.accuracy == null ? (lang === "np" ? "तस्बिर सर्भरमा प्राप्त भयो; स्थान उपलब्ध नभए पनि रिपोर्ट सुरक्षित छ।" : "Photo received by the server. The report is saved even when location is unavailable.") : `${t.gpsPrecision} (±${Math.round(point.accuracy)} m)`)
+          : (lang === "np" ? "तस्बिर र रिपोर्ट फोनमा सुरक्षित भयो। इन्टरनेट आएपछि पठाइनेछ; GPS नभए पनि रिपोर्ट पठाउन सकिन्छ।" : "Photo and report are saved on this device. They will upload when internet is available; GPS is optional."),
       });
     } catch (e) {
       const description = e.message === "COORDINATE_PAIR" ? t.coordinatePair
         : e.message === "COORDINATES_INVALID" ? t.coordinateInvalid
-          : e.message === "LOCATION_REQUIRED" ? t.locationRequired
           : e.message || localizeGpsError(e.message);
       toast({ title: lang === "np" ? "रिपोर्ट सुरक्षित गर्न सकिएन" : "Could not save report", description, variant: "destructive" });
     } finally {
@@ -377,14 +319,14 @@ export default function PublicCapture() {
           <div className="flex items-start gap-2.5">
             <Satellite className={`mt-0.5 h-4 w-4 shrink-0 ${coords ? "text-emerald-600" : "text-slate-400"}`} />
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-slate-700">{captureLocationBusy ? t.gettingGps : gpsLoading ? t.gpsLoading : displayedCoords ? t.gpsLocked : t.noGps}</div>
+              <div className="text-sm font-semibold text-slate-700">{gpsLoading ? t.gpsLoading : displayedCoords ? t.gpsLocked : t.noGps}</div>
               <div className="break-words text-[11px] text-slate-500">
-                {displayedCoords ? `${displayedCoords.latitude.toFixed(6)}, ${displayedCoords.longitude.toFixed(6)} (±${Math.round(displayedCoords.accuracy)}m)` : gpsError ? localizeGpsError(gpsError) : t.enableGps}
+              {displayedCoords ? `${displayedCoords.latitude.toFixed(6)}, ${displayedCoords.longitude.toFixed(6)}${displayedCoords.accuracy != null ? ` (±${Math.round(displayedCoords.accuracy)}m)` : ""}${displayedCoords.location_status === "stale" ? (lang === "np" ? " · पुरानो GPS" : " · older GPS") : ""}` : gpsError ? localizeGpsError(gpsError) : t.enableGps}
               </div>
               {displayedCoords && <a className="mt-1 inline-flex text-[11px] font-semibold text-emerald-800 underline" href={`https://www.openstreetmap.org/?mlat=${displayedCoords.latitude}&mlon=${displayedCoords.longitude}#map=18/${displayedCoords.latitude}/${displayedCoords.longitude}`} target="_blank" rel="noreferrer">{lang === "np" ? "नक्सामा स्थान जाँच्नुहोस्" : "Check this point on a map"}</a>}
             </div>
-            <button type="button" onClick={handleRefreshGps} disabled={gpsRefreshing} className="shrink-0 rounded-full border border-emerald-900/15 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 disabled:opacity-60">
-              {gpsRefreshing ? t.gettingGps : t.refreshGps}
+            <button type="button" onClick={handleRefreshGps} disabled={!consent || gpsRefreshing} className="shrink-0 rounded-full border border-emerald-900/15 bg-white px-3 py-2 text-xs font-semibold text-emerald-900 disabled:opacity-60">
+              {!consent ? (lang === "np" ? "सहमति पछि GPS" : "GPS after consent") : gpsRefreshing ? t.gettingGps : t.refreshGps}
             </button>
           </div>
         </div>
@@ -408,8 +350,7 @@ export default function PublicCapture() {
             <div className="relative w-full aspect-[3/4] sm:aspect-video rounded-3xl overflow-hidden bg-slate-900">
               <img src={pendingPhoto} alt={t.captured} className="w-full h-full object-cover" />
               <button
-                disabled={captureLocationBusy}
-                onClick={() => { if (captureMetadata?.capture_id) deleteOfflineReport(captureMetadata.capture_id).catch(() => {}); setPendingPhoto(null); setCaptureMetadata(null); setConsent(false); setConsentAt(null); }}
+                onClick={() => { if (captureMetadata?.capture_id) deleteOfflineReport(captureMetadata.capture_id).catch(() => {}); setPendingPhoto(null); setCaptureMetadata(null); }}
                 className="absolute top-3 right-3 flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full bg-black/55 text-white backdrop-blur"
               >
                 <RefreshCw className="w-3.5 h-3.5" /> {t.retake}
@@ -458,7 +399,7 @@ export default function PublicCapture() {
         {pendingPhoto && (
           <button
             onClick={handleSubmit}
-            disabled={submitting || captureLocationBusy || !consent}
+            disabled={submitting || !consent}
             className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl bg-emerald-600 text-white font-semibold shadow-lg shadow-emerald-600/20 hover:bg-emerald-700 active:scale-[0.99] transition-all disabled:opacity-60 mb-4"
           >
             {submitting ? (
@@ -492,6 +433,8 @@ export default function PublicCapture() {
                         ? (lang === "np" ? "AI को प्रारम्भिक पहिचान" : "AI preliminary identification")
                         : reportResult.status === "expert_verified"
                           ? (lang === "np" ? "विशेषज्ञबाट प्रमाणित" : "Expert verified")
+                          : reportResult.status === "failed"
+                            ? (lang === "np" ? "AI विश्लेषण पूरा भएन" : "AI analysis did not finish")
                           : (lang === "np" ? "विशेषज्ञ समीक्षा आवश्यक" : "Expert review required")}
                 </p>
                 {reportResult.result?.identification && (
@@ -556,6 +499,8 @@ export default function PublicCapture() {
               </>
             ) : reportResult.status === "expert_verified" ? (
               <p className="mt-2 text-sm font-semibold text-emerald-800">{lang === "np" ? "विशेषज्ञबाट प्रमाणित" : "Expert verified"}: {reportResult.result?.identification}</p>
+            ) : reportResult.status === "failed" ? (
+              <p className="mt-2 text-sm font-semibold text-amber-800">{lang === "np" ? "तस्बिर सर्भरमा सुरक्षित छ, तर AI विश्लेषण पूरा भएन। समीक्षकले तस्बिर हेर्न सक्छन्।" : "The photo is saved on the server, but AI analysis did not finish. A reviewer can still inspect the photo."}</p>
             ) : (
               <>
                 <p className="mt-2 text-sm font-semibold text-amber-800">{lang === "np" ? "विशेषज्ञ प्रमाणीकरण आवश्यक" : "Expert verification required"}</p>

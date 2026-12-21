@@ -53,7 +53,7 @@ function captureGeometry(video, zoomFactor, maxDimension) {
 
 // Camera starts only after a user gesture. The camera surface is immersive on
 // phones; a native capture input remains available where getUserMedia is absent.
-export default function CameraViewfinder({ onCapture, disabled, liveAiEnabled = false, online = true, onLiveDetections, lang = "en" }) {
+export default function CameraViewfinder({ onCapture, disabled, liveAiEnabled = false, online = true, onLiveDetections = null, lang = "en" }) {
   const t = copy[lang === "np" ? "np" : "en"];
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -202,13 +202,13 @@ export default function CameraViewfinder({ onCapture, disabled, liveAiEnabled = 
     setZoom(next);
   };
 
-  const captureBlob = async (blob) => {
+  const captureBlob = async (blob, capturedAt) => {
     if (disabled || capturing) return;
     setCapturing(true);
     try {
       const file = new File([blob], "wildlife-capture.jpg", { type: "image/jpeg" });
       const photo = await preparePhotoUpload(file, { maxDimension: 2000, quality: 0.88 });
-      const accepted = await onCapture?.(await readAsDataUrl(photo));
+      const accepted = await onCapture?.(await readAsDataUrl(photo), capturedAt);
       if (accepted !== false) closeCamera();
     } catch (captureError) {
       setError(captureError?.message || "This photo could not be prepared.");
@@ -220,6 +220,7 @@ export default function CameraViewfinder({ onCapture, disabled, liveAiEnabled = 
   const capture = async () => {
     const video = videoRef.current;
     if (!video || !ready || disabled || capturing) return;
+    const capturedAt = new Date().toISOString();
     const geometry = captureGeometry(video, digitalZoom, 2000);
     const canvas = document.createElement("canvas");
     canvas.width = geometry.outputWidth;
@@ -230,7 +231,7 @@ export default function CameraViewfinder({ onCapture, disabled, liveAiEnabled = 
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
     canvas.width = 0;
     canvas.height = 0;
-    if (blob) await captureBlob(blob);
+    if (blob) await captureBlob(blob, capturedAt);
   };
 
   const choosePhoneCamera = () => fileInputRef.current?.click();
@@ -238,11 +239,12 @@ export default function CameraViewfinder({ onCapture, disabled, liveAiEnabled = 
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file || disabled || capturing) return;
+    const capturedAt = new Date().toISOString();
     setCapturing(true);
     setError(null);
     try {
       const prepared = await preparePhotoUpload(file, { maxDimension: 2000, quality: 0.88 });
-      const accepted = await onCapture?.(await readAsDataUrl(prepared));
+      const accepted = await onCapture?.(await readAsDataUrl(prepared), capturedAt);
       if (accepted !== false) closeCamera();
     } catch (photoError) {
       setError(photoError?.message || "The phone photo could not be prepared.");
