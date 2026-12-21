@@ -5,7 +5,14 @@ from __future__ import annotations
 from typing import Any
 
 THRESHOLD = 0.79
-NON_SPECIES_LABELS = {"animal", "mammal", "mammalia", "human", "vehicle", "blank", "unknown"}
+PLACEHOLDER_LABELS = {"blank", "no cv result", "no computer vision result", "none", "null", "n/a", "not available"}
+NON_SPECIES_LABELS = {"animal", "mammal", "mammalia", "human", "vehicle", "unknown", *PLACEHOLDER_LABELS}
+
+
+def _taxonomy_part(value: str) -> str:
+    """Drop model placeholders that must never be rendered as a species name."""
+    value = value.strip()
+    return "" if value.casefold() in PLACEHOLDER_LABELS else value
 
 
 def _score(value: Any) -> float | None:
@@ -22,10 +29,12 @@ def _taxonomy(value: Any) -> tuple[str | None, bool, dict[str, str | None] | Non
     if not isinstance(value, str) or not value.strip():
         return None, False, None
     raw = value.strip()
+    if raw.casefold() in PLACEHOLDER_LABELS:
+        return None, False, None
     parts = [part.strip() for part in raw.split(";")]
     if len(parts) != 7:
         return raw[:160], False, None
-    taxon_id, class_name, order, family, genus, species, common_name = parts
+    taxon_id, class_name, order, family, genus, species, common_name = (_taxonomy_part(part) for part in parts)
     is_species = bool(genus and species)
     label = common_name or (f"{genus} {species}" if is_species else species or genus or family or order or class_name)
     return label[:160] or None, is_species, {

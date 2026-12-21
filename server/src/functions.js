@@ -3,6 +3,7 @@ import { createRecord, getRecord, listRecords, updateRecord, canReadSite } from 
 import { mediaIdFromUri } from "./media.js";
 import { ensureAudioEvidenceEnabled } from "./audio-policy.js";
 import { enqueueSitePush } from "./notifications.js";
+import { sanitizeSpeciesNetResult } from "./speciesnet-policy.js";
 
 const monkeyLabels = new Set(["monkey", "macaque", "rhesus macaque", "rhesus monkey"]);
 
@@ -168,7 +169,7 @@ async function createCapture(pool, body, user, isPublic = false, hooks = {}) {
       photo_report: {
         capture_id: captureId,
         status: job.status,
-        result: job.result,
+        result: sanitizeSpeciesNetResult(job.result),
         model_version: job.model_version,
         updated_at: job.updated_at,
       },
@@ -478,7 +479,7 @@ export function registerFunctionRoutes(app, pool, requireAuth, checkOrigin, hook
     const valid = stored.length === supplied.length && stored.length > 0 && timingSafeEqual(Buffer.from(stored, "hex"), Buffer.from(supplied, "hex"));
     if (!valid) return reply.code(404).send({ error: "Photo report not found." });
     const row = found.rows[0];
-    return { report: { status: row.status, result: row.result, model_version: row.model_version, updated_at: row.updated_at, verified: row.status === "expert_verified" } };
+    return { report: { status: row.status, result: sanitizeSpeciesNetResult(row.result), model_version: row.model_version, updated_at: row.updated_at, verified: row.status === "expert_verified" } };
   });
   app.post("/api/functions/:name", async (request, reply) => {
     const name = String(request.params.name);

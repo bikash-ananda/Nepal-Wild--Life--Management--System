@@ -4,6 +4,7 @@ import { entities } from "./entities.js";
 import { publicUser } from "./auth.js";
 import { routeReportToOfficers } from "./report-routing.js";
 import { linkRecordLocation } from "./locations.js";
+import { sanitizeSpeciesNetIdentification, sanitizeSpeciesNetResult } from "./speciesnet-policy.js";
 
 const privilegedEntities = new Set([
   "AIModel", "AuditLog", "AutomationRule", "Camera", "CameraPreset", "DatasetRecord", "Device", "DeviceTemplate",
@@ -298,13 +299,14 @@ export async function getRecord(pool, entity, id) {
 }
 
 function mergeSpeciesNetJob(record, job) {
-  const result = job.result && typeof job.result === "object" && !Array.isArray(job.result) ? job.result : {};
+  const rawResult = job.result && typeof job.result === "object" && !Array.isArray(job.result) ? job.result : {};
+  const result = sanitizeSpeciesNetResult(rawResult);
   const detections = Array.isArray(result.detections) ? result.detections : [];
   return {
     ...record,
     ai_job_status: job.status,
     ai_result: result,
-    ai_prediction: result.identification ?? record.ai_prediction ?? null,
+    ai_prediction: result.identification ?? sanitizeSpeciesNetIdentification(record.ai_prediction, result.taxonomy),
     ai_confidence: result.confidence !== null && result.confidence !== undefined && Number.isFinite(Number(result.confidence))
       ? Number(result.confidence) : record.ai_confidence ?? null,
     ai_model_version: job.model_version || result.model_version || record.ai_model_version || null,

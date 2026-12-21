@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { evaluateSpeciesNetPrediction } from "../src/speciesnet-policy.js";
+import { evaluateSpeciesNetPrediction, sanitizeSpeciesNetResult } from "../src/speciesnet-policy.js";
 
 test("SpeciesNet taxonomy path at exactly 79 percent becomes an AI-only report", () => {
   const result = evaluateSpeciesNetPrediction({
@@ -40,6 +40,47 @@ test("actual class-level SpeciesNet roll-up requires expert review even at high 
   assert.equal(result.status, "expert_review_required");
   assert.equal(result.reason, "species_rank_not_confirmed");
   assert.equal(result.identification, "mammal");
+});
+
+test("placeholder common name falls back to valid scientific lineage", () => {
+  const result = evaluateSpeciesNetPrediction({
+    processed_classification: {
+      class: "9212982e-8a58-4775-a6ac-e9a43110d8f5;mammalia;carnivora;felidae;panthera;tigris;no cv result",
+      score: 0.967,
+      source: "classifier",
+    },
+  });
+  assert.equal(result.status, "ai_identified_unverified");
+  assert.equal(result.identification, "panthera tigris");
+  assert.equal(result.taxonomy.common_name, null);
+});
+
+test("placeholder without species lineage cannot be presented as an identification", () => {
+  const result = evaluateSpeciesNetPrediction({
+    processed_classification: { class: "no cv result", score: 0.967, source: "classifier" },
+  });
+  assert.equal(result.status, "expert_review_required");
+  assert.equal(result.identification, null);
+  assert.equal(result.reason, "missing_or_invalid_processed_prediction");
+});
+
+test("persisted placeholder results are sanitized at API boundaries", () => {
+  const result = sanitizeSpeciesNetResult({
+    status: "expert_review_required",
+    identification: null,
+    detections: [
+      {
+        identification: "no cv result",
+        confidence: 0.967,
+        taxonomy: { genus: "panthera", species: "tigris", common_name: "no cv result" },
+      },
+      { identification: "blank", confidence: 1, taxonomy: null, requires_expert_review: false },
+    ],
+  });
+  assert.equal(result.detections[0].identification, "panthera tigris");
+  assert.equal(result.detections[1].identification, null);
+  assert.equal(result.detections[1].requires_expert_review, true);
+  assert.equal(result.detections[1].reason, "invalid_placeholder_species_label");
 });
 
 test("roll-up source cannot be auto-reported as a species", () => {
