@@ -92,66 +92,182 @@ export async function saveCameraSnapshot(pool, buffer) {
   return { id, file_uri: `media://${id}`, file_url: `/api/media/${id}`, size_bytes: buffer.length };
 }
 
-export async function deleteCameraSnapshot(pool, id) {
-  const result = await pool.query("SELECT storage_key FROM media_assets WHERE id=$1", [id]);
-  if (!result.rowCount) return;
-  await unlink(path.join(mediaRoot, path.basename(result.rows[0].storage_key))).catch(() => {});
-  await pool.query("DELETE FROM media_assets WHERE id=$1", [id]);
+/**
+ * Conservative reference check. The JSONB text scan intentionally errs on the
+ * side of retaining an asset until legacy JSON references are normalized.
+ */
+async function hasMediaReferences(client, id, excludeCameraEventId = null) {
+  const result = await client.query(
+    `SELECT
+       EXISTS (
+         SELECT 1 FROM app_records r
+         WHERE r.data::text LIKE '%' || $1::text || '%'
+           AND NOT (r.entity = 'CameraEvent' AND r.id = COALESCE($2::text, ''))
+       ) AS record_reference,
+       EXISTS (
+         SELECT 1 FROM wildlife_ai_jobs j WHERE j.media_asset_id = $1::uuid
+       ) AS ai_job_reference`,
+    [id, excludeCameraEventId]
+  );
+  return Boolean(result.rows[0]?.record_reference || result.rows[0]?.ai_job_reference);
 }
 
-export async function pruneCameraSnapshots(pool, retentionDays = 30) {
-  const requestedDays = Number(retentionDays);
-  const days = Number.isFinite(requestedDays) ? Math.max(1, Math.min(365, requestedDays)) : 30;
-  const result = await pool.query(
-    `SELECT r.id AS event_id, m.id AS media_id, m.storage_key,
-       CASE WHEN m.id IS NULL THEN false ELSE EXISTS (
-         SELECT 1 FROM app_records other
-         WHERE (other.entity <> 'CameraEvent' OR other.id <> r.id) AND (
-           other.data->>'image_uri' = 'media://' || m.id::text OR
-           other.data->>'photo_uri' = 'media://' || m.id::text OR
-           other.data->>'image_url' = '/api/media/' || m.id::text OR
-           other.data->>'photo_url' = '/api/media/' || m.id::text OR
-           other.data->>'media_asset_id' = m.id::text OR
-           other.data->'photos' @> jsonb_build_array('media://' || m.id::text) OR
-           other.data->'photos' @> jsonb_build_array('/api/media/' || m.id::text)
-         )
-       ) END AS externally_referenced
-     FROM app_records r LEFT JOIN media_assets m ON m.id::text = r.data->>'snapshot_asset_id'
-     WHERE r.entity='CameraEvent' AND r.created_at < now() - make_interval(days => $1::int)
-     ORDER BY r.created_at ASC`, [days]
+export function normalizeCameraSnapshotRetentionDays(value) {
+  const requestedDays = Number(value);
+  return Number.isFinite(requestedDays) ? Math.max(1, Math.min(365, Math.trunc(requestedDays))) : 30;
+}
+
+/**
+ * Delete an unreferenced camera snapshot safely. Database metadata is removed
+ * and committed before the physical file is unlinked. Any uncertainty retains
+ * the asset; an unlink failure leaves a reconcilable orphan rather than a
+ * database row pointing at bytes that were already removed.
+ */
+export async function deleteCameraSnapshot(pool, id) {
+  const client = await pool.connect();
+  let storageKey = null;
+  try {
+    await client.query("BEGIN");
+    const asset = await client.query(
+      "SELECT storage_key FROM media_assets WHERE id=$1 FOR UPDATE",
+      [id]
+    );
+    if (!asset.rowCount) {
+      await client.query("COMMIT");
+      return false;
+    }
+    if (await hasMediaReferences(client, id)) {
+      await client.query("COMMIT");
+      return false;
+    }
+    const deleted = await client.query(
+      "DELETE FROM media_assets WHERE id=$1 RETURNING storage_key",
+      [id]
+    );
+    storageKey = deleted.rows[0]?.storage_key || null;
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  if (storageKey) {
+    try {
+      await unlink(path.join(mediaRoot, path.basename(storageKey)));
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        console.error("Camera snapshot file cleanup deferred:", error.message);
+      }
+    }
+  }
+  return Boolean(storageKey);
+}
+
+/**
+ * Retire expired CameraEvent rows in bounded batches. Dry-run is read-only.
+ * Referenced media is retained. The caller can safely rerun after interruption.
+ */
+export async function pruneCameraSnapshots(pool, retentionDays = 30, { dryRun = false, limit = 500 } = {}) {
+  const days = normalizeCameraSnapshotRetentionDays(retentionDays);
+  const batchLimit = Math.max(1, Math.min(5000, Math.trunc(Number(limit) || 500)));
+  const candidates = await pool.query(
+    `SELECT id AS event_id
+     FROM app_records
+     WHERE entity='CameraEvent'
+       AND created_at < now() - make_interval(days => $1::int)
+     ORDER BY created_at ASC
+     LIMIT $2`,
+    [days, batchLimit]
   );
-  let deletedEvents = 0;
-  for (const row of result.rows) {
+
+  const report = {
+    dryRun: Boolean(dryRun),
+    retentionDays: days,
+    examinedEvents: candidates.rowCount,
+    eligibleEvents: 0,
+    deletedEvents: 0,
+    retainedReferencedAssets: 0,
+    deletedAssets: 0,
+    deferredFiles: 0,
+  };
+
+  for (const candidate of candidates.rows) {
     const client = await pool.connect();
+    let storageKey = null;
+    let assetDeleted = false;
     try {
       await client.query("BEGIN");
-      const deleted = await client.query(
-        `DELETE FROM app_records
-         WHERE entity='CameraEvent' AND id=$1 AND created_at < now() - make_interval(days => $2::int)
-         RETURNING id`, [row.event_id, days]
+      const event = await client.query(
+        `SELECT r.id, r.data->>'snapshot_asset_id' AS media_id,
+                m.storage_key
+         FROM app_records r
+         LEFT JOIN media_assets m ON m.id::text = r.data->>'snapshot_asset_id'
+         WHERE r.entity='CameraEvent' AND r.id=$1
+           AND r.created_at < now() - make_interval(days => $2::int)
+         FOR UPDATE OF r`,
+        [candidate.event_id, days]
       );
-      if (!deleted.rowCount) {
+      if (!event.rowCount) {
         await client.query("COMMIT");
         continue;
       }
-      if (row.media_id && !row.externally_referenced) {
-        try {
-          await unlink(path.join(mediaRoot, path.basename(row.storage_key)));
-        } catch (error) {
-          if (error.code !== "ENOENT") throw error;
-        }
-        await client.query("DELETE FROM media_assets WHERE id=$1", [row.media_id]);
+
+      const mediaId = event.rows[0].media_id;
+      const referenced = mediaId
+        ? await hasMediaReferences(client, mediaId, candidate.event_id)
+        : false;
+
+      report.eligibleEvents += 1;
+      if (dryRun) {
+        if (mediaId && referenced) report.retainedReferencedAssets += 1;
+        else if (mediaId && event.rows[0].storage_key) report.deletedAssets += 1;
+        await client.query("ROLLBACK");
+        continue;
       }
+
+      await client.query(
+        "DELETE FROM app_records WHERE entity='CameraEvent' AND id=$1",
+        [candidate.event_id]
+      );
+
+      if (mediaId && !referenced && event.rows[0].storage_key) {
+        const deletedAsset = await client.query(
+          "DELETE FROM media_assets WHERE id=$1 RETURNING storage_key",
+          [mediaId]
+        );
+        if (deletedAsset.rowCount) {
+          storageKey = deletedAsset.rows[0].storage_key;
+          assetDeleted = true;
+        }
+      } else if (mediaId && referenced) {
+        report.retainedReferencedAssets += 1;
+      }
+
       await client.query("COMMIT");
-      deletedEvents += 1;
+      report.deletedEvents += 1;
+      if (assetDeleted) report.deletedAssets += 1;
     } catch (error) {
       await client.query("ROLLBACK").catch(() => {});
       throw error;
     } finally {
       client.release();
     }
+
+    if (storageKey) {
+      try {
+        await unlink(path.join(mediaRoot, path.basename(storageKey)));
+      } catch (error) {
+        if (error.code !== "ENOENT") {
+          report.deferredFiles += 1;
+          console.error("Expired camera snapshot file cleanup deferred:", error.message);
+        }
+      }
+    }
   }
-  return deletedEvents;
+
+  return report;
 }
 
 export function registerMediaRoutes(app, pool, requireAuth, checkOrigin) {
