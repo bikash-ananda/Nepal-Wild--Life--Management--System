@@ -11,6 +11,20 @@ const verificationOptions = [
   "False Detection", "Other"
 ];
 
+const aiReviewReasonLabels = {
+  confidence_below_threshold: "The species confidence is below the review threshold.",
+  detector_output_not_species_identification: "An animal detector found a candidate, but did not identify its species.",
+  invalid_placeholder_species_label: "The model returned a placeholder instead of a usable species name.",
+  multiple_species_in_image: "Different species candidates were found in one image.",
+  no_species_level_ensemble_prediction: "The model did not return a species-level identification.",
+  per_animal_species_classification_missing: "At least one detected animal has no species classification.",
+  species_classification_missing: "The detector found an animal, but the species classifier returned no result.",
+  species_rank_not_confirmed: "The model returned a broader animal group instead of a species.",
+  speciesnet_component_failure: "A SpeciesNet component failed, so this result needs review.",
+  taxonomic_rollup_requires_review: "The model returned a broader taxonomic group instead of a species.",
+  one_or_more_animal_detections_require_review: "One or more animal detections need researcher review.",
+};
+
 function initialReviewBoxes(sample) {
   if (Array.isArray(sample?.bounding_boxes) && sample.bounding_boxes.length) return sample.bounding_boxes;
   return (Array.isArray(sample?.model_detections) ? sample.model_detections : [])
@@ -42,6 +56,7 @@ export default function VerificationCard({ sample, onVerify, onSkip }) {
   const hasModelPrediction = Number.isFinite(sample.ai_confidence);
   const conf = hasModelPrediction ? Math.round(sample.ai_confidence * 100) : null;
   const aiSpecies = String(sample.ai_prediction || sample.ai_result?.identification || "").trim();
+  const aiReviewReason = sample.ai_result?.reason;
   const hasSpeciesCandidate = hasModelPrediction && aiSpecies && !["animal", "unknown", "unverified"].includes(aiSpecies.toLowerCase());
   const speciesDetections = Array.isArray(sample.model_detections) ? sample.model_detections : [];
   const hasAiBoxes = speciesDetections.some((detection) => Array.isArray(detection.bbox));
@@ -65,6 +80,10 @@ export default function VerificationCard({ sample, onVerify, onSkip }) {
         <div className="text-lg font-bold text-slate-800">Review this wildlife capture.</div>
         {hasModelPrediction && <div className="mt-1 text-xs text-slate-500">AI scores have not yet been validated for Nepal field conditions. Check the photo before confirming.</div>}
       </div>
+
+      {sample.ai_job_status === "expert_review_required" && <div role="status" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <strong>AI review required.</strong> {aiReviewReasonLabels[aiReviewReason] || "The model could not safely confirm a species from this image."}
+      </div>}
 
       {/* Image / Video */}
       <div className="relative rounded-xl overflow-hidden mb-3 bg-slate-100">

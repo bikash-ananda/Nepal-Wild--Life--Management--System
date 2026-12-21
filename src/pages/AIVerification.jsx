@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Brain, CheckCircle2, Loader2, Image as ImageIcon, UsersRound } from "lucide-react";
 import { api } from "@/api/apiClient";
 import PageHeader from "@/components/PageHeader";
@@ -15,9 +15,12 @@ export default function AIVerification() {
   const [saving, setSaving] = useState(false);
   const [deferredIds, setDeferredIds] = useState(() => new Set());
   const { toast } = useToast();
+  const refreshInFlight = useRef(false);
 
-  const load = async () => {
-    setLoading(true);
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
+    if (!quiet) setLoading(true);
     try {
       const [queue, reviewed] = await Promise.all([
         api.entities.VerificationSample.filter({ status: "pending" }, "created_date", 50),
@@ -26,13 +29,25 @@ export default function AIVerification() {
       setPending(queue);
       setVerified(reviewed);
     } catch (error) {
-      toast({ title: "Could not load review queue", description: error.message, variant: "destructive" });
+      if (!quiet) toast({ title: "Could not load review queue", description: error.message, variant: "destructive" });
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
+      refreshInFlight.current = false;
     }
-  };
+  }, [toast]);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    void load();
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void load({ quiet: true });
+    };
+    const timer = window.setInterval(refreshWhenVisible, 15000);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [load]);
 
   const handleVerify = async (sample, label, boundingBoxes) => {
     if (label !== "False Detection" && !(boundingBoxes || []).length) {
@@ -63,21 +78,24 @@ export default function AIVerification() {
 
   const currentSample = pending.find((sample) => !deferredIds.has(sample.id));
   const deferredCount = pending.filter((sample) => deferredIds.has(sample.id)).length;
+  const aiIdentifiedCount = pending.filter((sample) => sample.ai_job_status === "ai_identified_unverified").length;
+  const aiReviewCount = pending.filter((sample) => sample.ai_job_status === "expert_review_required").length;
   const stats = [
-    { label: "Waiting for review", value: pending.length, icon: ImageIcon, color: "text-amber-600", bg: "bg-amber-50" },
+    { label: "Waiting for researcher review", value: pending.length, icon: ImageIcon, color: "text-amber-600", bg: "bg-amber-50" },
+    { label: "Preliminary AI identifications", value: aiIdentifiedCount, icon: Brain, color: "text-blue-600", bg: "bg-blue-50" },
+    { label: "AI requires expert review", value: aiReviewCount, icon: UsersRound, color: "text-orange-600", bg: "bg-orange-50" },
     { label: "Recently verified", value: verified.length, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
-    { label: "Labels available for curation", value: verified.length, icon: UsersRound, color: "text-blue-600", bg: "bg-blue-50" },
   ];
 
   return (
     <div>
-      <PageHeader title="Human Verification" description="Review field submissions and general animal detector candidates. Confirmed labels are saved for dataset curation." icon={Brain} />
+      <PageHeader title="Human Verification" description="Review field submissions and AI candidates. The queue refreshes automatically while this page is open; AI labels remain unverified until a researcher confirms them." icon={Brain} />
 
       <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
         Detector output is only an animal candidate and may be wrong or miss an animal. Researchers must confirm every label; saved corrections do not automatically train or deploy a model.
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-6">
         {stats.map((stat) => {
           const Icon = stat.icon;
           return <div key={stat.label} className="bg-white rounded-2xl border border-slate-200 p-4">
