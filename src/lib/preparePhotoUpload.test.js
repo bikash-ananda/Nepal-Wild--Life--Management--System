@@ -38,6 +38,6 @@ test("photo preparation scales large images, re-encodes them, and releases the b
 test("photo preparation rejects unsupported formats", async () => {
   await assert.rejects(
     preparePhotoUpload(new File(["svg"], "wildlife.svg", { type: "image/svg+xml" })),
-    /Choose a JPG, PNG, or WebP photo/
+    /Choose a JPG, PNG, WebP, or phone-supported HEIC photo/
   );
 });

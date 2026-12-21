@@ -3,6 +3,7 @@ import { api } from "@/api/apiClient";
 
 const DB_NAME = "nepal-wildlife-field-capture";
 const STORE = "captures";
+const terminalAiStatuses = new Set(["ai_identified_unverified", "expert_review_required", "expert_verified", "failed"]);
 
 function openQueueDb() {
   return new Promise((resolve, reject) => {
@@ -47,7 +48,7 @@ function withPreview(item) {
   return { ...item, photoPreview: URL.createObjectURL(item.photoBlob) };
 }
 
-export function useCaptureQueue(online, onProcessed) {
+export function useCaptureQueue(online, onProcessed, onReportReady) {
   const [queue, setQueue] = useState([]);
   const [syncing, setSyncing] = useState(false);
   const [loadingQueue, setLoadingQueue] = useState(true);
@@ -56,9 +57,19 @@ export function useCaptureQueue(online, onProcessed) {
   const dbRef = useRef(null);
   const flushLock = useRef(false);
   const onProcessedRef = useRef(onProcessed);
+  const onReportReadyRef = useRef(onReportReady);
+  const activeReportPolls = useRef(new Set());
+  const onlineRef = useRef(online);
+  const mountedRef = useRef(true);
 
   useEffect(() => { queueRef.current = queue; }, [queue]);
   useEffect(() => { onProcessedRef.current = onProcessed; }, [onProcessed]);
+  useEffect(() => { onReportReadyRef.current = onReportReady; }, [onReportReady]);
+  onlineRef.current = online;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -94,6 +105,43 @@ export function useCaptureQueue(online, onProcessed) {
       }
     }
   }, []);
+
+  const pollFieldReport = useCallback(async (itemId, captureId) => {
+    if (activeReportPolls.current.has(itemId)) return;
+    activeReportPolls.current.add(itemId);
+    let delay = 2500;
+    try {
+      while (mountedRef.current && onlineRef.current) {
+        try {
+          const response = await api.functions.fieldPhotoReport(captureId);
+          const report = response?.report;
+          if (!report) throw new Error("The server did not return a photo report.");
+          const current = queueRef.current.find((entry) => entry.id === itemId);
+          if (!current) return;
+          const result = { ...(current.result || {}), photo_report: report };
+          const updated = { ...current, result, ai_report: report };
+          commit(queueRef.current.map((entry) => entry.id === itemId ? updated : entry), itemId);
+          if (terminalAiStatuses.has(report.status)) {
+            onReportReadyRef.current?.(itemId, report);
+            return;
+          }
+        } catch (error) {
+          if ([401, 403, 404].includes(error?.status)) {
+            const current = queueRef.current.find((entry) => entry.id === itemId);
+            if (current) {
+              const unavailable = { status: "unavailable", message: "Sign in again or contact an administrator to view this AI report." };
+              commit(queueRef.current.map((entry) => entry.id === itemId ? { ...entry, ai_report: unavailable } : entry), itemId);
+            }
+            return;
+          }
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, delay));
+        delay = Math.min(15000, Math.round(delay * 1.6));
+      }
+    } finally {
+      activeReportPolls.current.delete(itemId);
+    }
+  }, [commit]);
 
   const enqueue = useCallback(async (capture) => {
     if (!dbRef.current) throw new Error(storageError || "Offline capture storage is not ready. Please try again.");
@@ -161,6 +209,18 @@ export function useCaptureQueue(online, onProcessed) {
       setSyncing(false);
     }
   }, [online, loadingQueue, commit]);
+
+  useEffect(() => {
+    if (!online || loadingQueue) return;
+    for (const item of queue) {
+      if (activeReportPolls.current.size >= 3) break;
+      const captureId = item.result?.photo_report?.capture_id || item.capture_id;
+      const status = item.ai_report?.status || item.result?.photo_report?.status;
+      if (item.status === "processed" && captureId && status && !terminalAiStatuses.has(status) && status !== "unavailable") {
+        pollFieldReport(item.id, captureId);
+      }
+    }
+  }, [queue, online, loadingQueue, pollFieldReport]);
 
   useEffect(() => {
     if (online && !loadingQueue) flush();

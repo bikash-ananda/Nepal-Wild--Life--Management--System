@@ -1,4 +1,4 @@
-const acceptedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+const acceptedTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
 
 function loadPhoto(file) {
   if (typeof createImageBitmap === "function") {
@@ -31,7 +31,7 @@ function canvasBlob(canvas, type, quality) {
 
 export async function preparePhotoUpload(file, { maxDimension = 1600, quality = 0.82 } = {}) {
   if (!acceptedTypes.has(file?.type)) {
-    throw new Error("Choose a JPG, PNG, or WebP photo.");
+    throw new Error("Choose a JPG, PNG, WebP, or phone-supported HEIC photo.");
   }
   if (typeof document === "undefined") {
     throw new Error("Photo preparation is only available in a browser.");
