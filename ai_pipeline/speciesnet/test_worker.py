@@ -100,10 +100,10 @@ class SpeciesNetWorkerCacheTests(unittest.TestCase):
             manifest = root / "wlms-model-manifest.json"
             manifest.write_text(json.dumps({
                 "model_id": worker.MODEL,
-                "package_version": "4.0.3",
+                "package_version": "5.0.6",
                 "artifacts": [{"path": artifact.name, "sha256": digest}],
             }), encoding="utf-8")
-            with patch.object(worker, "CACHE_ROOT", root), patch.object(worker, "speciesnet_package_version", return_value="4.0.3"):
+            with patch.object(worker, "CACHE_ROOT", root), patch.object(worker, "speciesnet_package_version", return_value="5.0.6"):
                 result = verify_model_cache(manifest)
         self.assertEqual(result["artifacts_verified"], 1)
         self.assertEqual(result["artifacts"][0]["sha256"], digest)
@@ -116,10 +116,10 @@ class SpeciesNetWorkerCacheTests(unittest.TestCase):
             manifest = root / "wlms-model-manifest.json"
             manifest.write_text(json.dumps({
                 "model_id": worker.MODEL,
-                "package_version": "4.0.3",
+                "package_version": "5.0.6",
                 "artifacts": [{"path": artifact.name, "sha256": "0" * 64}],
             }), encoding="utf-8")
-            with patch.object(worker, "CACHE_ROOT", root), patch.object(worker, "speciesnet_package_version", return_value="4.0.3"):
+            with patch.object(worker, "CACHE_ROOT", root), patch.object(worker, "speciesnet_package_version", return_value="5.0.6"):
                 with self.assertRaisesRegex(RuntimeError, "checksum_mismatch"):
                     verify_model_cache(manifest)
 
@@ -131,11 +131,11 @@ class SpeciesNetWorkerCacheTests(unittest.TestCase):
             manifest = root / "wlms-model-manifest.json"
             manifest.write_text(json.dumps({
                 "model_id": worker.MODEL,
-                "package_version": "4.0.3",
+                "package_version": "5.0.6",
                 "artifacts": [{"path": "../wlms-external-test-artifact.bin", "sha256": hashlib.sha256(b"outside").hexdigest()}],
             }), encoding="utf-8")
             try:
-                with patch.object(worker, "CACHE_ROOT", root), patch.object(worker, "speciesnet_package_version", return_value="4.0.3"):
+                with patch.object(worker, "CACHE_ROOT", root), patch.object(worker, "speciesnet_package_version", return_value="5.0.6"):
                     with self.assertRaisesRegex(RuntimeError, "artifact_missing"):
                         verify_model_cache(manifest)
             finally:

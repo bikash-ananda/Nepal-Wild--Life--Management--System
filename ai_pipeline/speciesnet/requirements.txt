@@ -1,2 +1,2 @@
-speciesnet==4.0.3
+speciesnet==5.0.6
 psycopg[binary]==3.2.6

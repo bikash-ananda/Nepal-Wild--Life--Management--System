@@ -141,10 +141,10 @@ Google SpeciesNet is Apache-2.0 in its official repository and is therefore a su
 ### Google SpeciesNet evaluation scaffold
 
 WLMS now has an isolated evaluation setup at `ai_pipeline/speciesnet/`:
-- `requirements.txt` pins `speciesnet==4.0.3` to the JSON output structure currently handled by `wildlife_ai.speciesnet_adapter`.
+- `requirements.txt` pins `speciesnet==5.0.6`, which loads the official PyTorch `.pt` checkpoint and emits per-detection `processed_classification` values handled by `wildlife_ai.speciesnet_adapter`.
 - `README.md` documents a small-batch smoke test using the official 4.0.3a crop classifier and Nepal ISO country code `NPL`.
 - The upstream end-to-end command also runs MegaDetector. It is for isolated baseline evaluation only; do not run it behind the live WLMS API because SPARROW already performs animal detection.
 - Production design is to pass SPARROW boxes to the documented SpeciesNet classifier-only stage and then apply the ensemble/geofencing stage. The conversion from SPARROW output to SpeciesNet's exact detector JSON schema still needs fixture tests.
-- This is an evaluation scaffold only: no model weights downloaded, no inference executed, no live API or production deployment changed.
+- The first isolated public-sample smoke attempt on the Azure host downloaded the official artifacts but failed before inference: package 4.0.3 treated the `.pt` PyTorch checkpoint as a Keras/HDF5 model. No WLMS farmer photo was processed and no result was saved. The dependency pin is corrected to 5.0.6, which loads PyTorch checkpoints; a successful smoke run and checksum manifest are still required before enabling the worker.
 
-Official upstream usage and component separation: https://github.com/google/cameratrapai ; versioned package instructions: https://pypi.org/project/speciesnet/4.0.3/.
+Official upstream usage and component separation: https://github.com/google/cameratrapai ; pinned package instructions: https://pypi.org/project/speciesnet/5.0.6/.
