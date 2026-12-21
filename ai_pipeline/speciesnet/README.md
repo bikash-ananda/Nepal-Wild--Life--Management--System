@@ -9,6 +9,7 @@ This is a local, CPU-only SpeciesNet worker for the existing WLMS photo queue. I
 - The worker role has no access to `app_records`, user accounts, camera credentials, notification contacts, or human-review rows. The API enriches authorized `VerificationSample` responses with the linked job result.
 - Predictions stay **unverified**. A SpeciesNet score is an AI score, not a Nepal-specific accuracy claim. Human review remains the source of a confirmed observation.
 - The worker fails closed unless its local model manifest matches the pinned model and package and every listed artifact matches its SHA-256.
+- Placeholder labels such as `blank` and `no cv result` are not species names. If a complete genus/species lineage is present, WLMS can display the scientific binomial; otherwise it requires human review.
 
 The worker is not enabled by default. Do not start it until an operator has provisioned an offline cache, a separate PostgreSQL worker credential, and completed the isolated smoke test below. A public upstream sample ran with package 5.0.6 and returned one per-detection classification without component failures; the sample was classified as human, so this confirms runtime/output compatibility only and is not wildlife-accuracy evidence. No WLMS farmer photo has been processed. The worker image also checks at build time that its module imports as the non-root runtime user.
 
@@ -78,5 +79,5 @@ Do not use an unreviewed model output for emergency calls, farmer alerts, or det
 ## Validation and known limits
 
 - Automated tests cover output policy, multiple animal results, bounding-box validation, worker leases/batching, cache integrity, scoped database behavior, and API/agent result states.
-- The code has not been tested with real SpeciesNet weights, the 17 production photos, or production credentials. Real inference, Nepal species metrics, image-to-SpeciesNet schema compatibility with this installed artifact, and production rollout remain unverified until the staged steps above are performed.
+- On 2026-12-21, the verified worker processed 18 production photo jobs from the WLMS queue. One returned a `domestic dog` AI label marked unverified; 17 required human review. The review reasons included missing species-level ensemble output, mixed species, and non-species roll-ups. This confirms production execution only; it does not establish Nepal species accuracy.
 - Measure target-species precision/recall, abstention, night-image behavior, CPU/RAM, and latency against a human-labelled, camera/site-separated Nepal dataset before treating the model as suitable for operational warning.

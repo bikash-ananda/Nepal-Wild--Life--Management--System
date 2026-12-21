@@ -28,6 +28,23 @@ class SpeciesNetPolicyTests(unittest.TestCase):
         self.assertEqual(result["status"], "expert_review_required")
         self.assertEqual(result["identification"], "mammal")
 
+    def test_placeholder_common_name_falls_back_to_valid_scientific_name(self):
+        taxonomy = TIGER.rsplit(";", 1)[0] + ";no cv result"
+        result = evaluate_detection({"processed_classification": {
+            "class": taxonomy, "score": 0.967, "source": "classifier",
+        }})
+        self.assertEqual(result["status"], "ai_identified_unverified")
+        self.assertEqual(result["identification"], "panthera tigris")
+        self.assertIsNone(result["taxonomy"]["common_name"])
+
+    def test_placeholder_without_species_lineage_requires_review(self):
+        result = evaluate_detection({"processed_classification": {
+            "class": "no cv result", "score": 0.967, "source": "classifier",
+        }})
+        self.assertEqual(result["status"], "expert_review_required")
+        self.assertIsNone(result["identification"])
+        self.assertEqual(result["reason"], "missing_or_invalid_processed_prediction")
+
     def test_raw_score_never_replaces_processed_score(self):
         result = evaluate_detection({
             "raw_classifications": {"classes": ["tiger"], "scores": [0.99]},

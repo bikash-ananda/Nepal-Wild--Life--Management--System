@@ -1,4 +1,5 @@
 const THRESHOLD = 0.79;
+const PLACEHOLDER_LABELS = new Set(["blank", "no cv result", "no computer vision result", "none", "null", "n/a", "not available"]);
 
 function finiteScore(value) {
   if (typeof value === "boolean" || value === null || value === undefined || value === "") return null;
@@ -10,6 +11,23 @@ function text(value, max = 160) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
+function usableTaxonomyPart(value) {
+  const part = text(value, 160);
+  return PLACEHOLDER_LABELS.has(part.toLowerCase()) ? "" : part;
+}
+
+function labelFromTaxonomy(value, taxonomy) {
+  const label = text(value, 160);
+  if (!PLACEHOLDER_LABELS.has(label.toLowerCase())) return label || null;
+  const genus = usableTaxonomyPart(taxonomy?.genus);
+  const species = usableTaxonomyPart(taxonomy?.species);
+  return genus && species ? `${genus} ${species}` : null;
+}
+
+export function sanitizeSpeciesNetIdentification(value, taxonomy = null) {
+  return labelFromTaxonomy(value, taxonomy);
+}
+
 /**
  * SpeciesNet v4 processed_classification.class is a semicolon-delimited
  * taxonomy path: UUID;Class;Order;Family;Genus;Species;Common name.
@@ -19,18 +37,57 @@ function text(value, max = 160) {
 function taxonomyFromProcessedClass(value) {
   const raw = text(value, 500);
   if (!raw) return { label: "", rank: "", taxonomy: null };
+  if (PLACEHOLDER_LABELS.has(raw.toLowerCase())) return { label: "", rank: "", taxonomy: null };
   const parts = raw.split(";").map((part) => part.trim());
   if (parts.length !== 7) {
     return { label: raw, rank: "", taxonomy: null };
   }
-  const [taxonId, className, order, family, genus, species, commonName] = parts;
+  const [taxonId, className, order, family, genus, species, commonName] = parts.map(usableTaxonomyPart);
   const hasSpecies = Boolean(genus && species);
-  const label = commonName || (hasSpecies ? genus + " " + species : species || genus || family || order || className);
+  const label = labelFromTaxonomy(commonName, { genus, species })
+    || (hasSpecies ? genus + " " + species : species || genus || family || order || className);
   return {
     label: text(label, 160),
     rank: hasSpecies ? "species" : className ? "higher_taxon" : "",
     taxonomy: { taxon_id: taxonId || null, class: className || null, order: order || null, family: family || null, genus: genus || null, species: species || null, common_name: commonName || null },
   };
+}
+
+/** Sanitize already-persisted results at API boundaries without rewriting source records. */
+export function sanitizeSpeciesNetResult(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const result = { ...value };
+  const originalIdentification = text(result.identification, 160);
+  result.identification = labelFromTaxonomy(originalIdentification, result.taxonomy);
+  if (originalIdentification && !result.identification) {
+    result.requires_expert_review = true;
+    result.final_identification = false;
+    result.verified = false;
+    result.reason = result.reason || "invalid_placeholder_species_label";
+    if (result.status === "ai_identified_unverified") result.status = "expert_review_required";
+  }
+  if (Array.isArray(result.detections)) {
+    result.detections = result.detections.map((entry) => {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
+      const detection = { ...entry };
+      const originalLabel = text(detection.identification, 160);
+      detection.identification = labelFromTaxonomy(originalLabel, detection.taxonomy);
+      if (originalLabel && !detection.identification) {
+        detection.requires_expert_review = true;
+        detection.verified = false;
+        detection.final_identification = false;
+        detection.reason = detection.reason || "invalid_placeholder_species_label";
+      }
+      return detection;
+    });
+  }
+  if (Array.isArray(result.candidates)) {
+    result.candidates = result.candidates.filter((candidate) => {
+      const label = text(candidate?.label, 160);
+      return label && !PLACEHOLDER_LABELS.has(label.toLowerCase());
+    });
+  }
+  return result;
 }
 
 function rawCandidates(raw) {
