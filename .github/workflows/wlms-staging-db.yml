@@ -38,14 +38,22 @@ jobs:
       PGPASSWORD: wlms_test_owner_only
     steps:
       - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install server dependencies
+        run: npm ci --prefix server
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-      - name: Apply complete schema twice (idempotency gate)
+      - name: Apply complete schema twice through the one-shot migration command
         run: |
-          psql -v ON_ERROR_STOP=1 -f server/schema.sql
-          psql -v ON_ERROR_STOP=1 -f server/schema.sql
+          npm run migrate --prefix server
+          npm run migrate --prefix server
       - name: Provision least-privilege DBA groups
         run: psql -v ON_ERROR_STOP=1 -f server/sql/dba-role-provisioning.sql
       - name: Assert privilege grants (must fail closed)

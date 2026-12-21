@@ -35,11 +35,13 @@ Caddy obtains and renews certificates automatically for the configured public ho
 Back up PostgreSQL and the media volume first. Then update the checkout and run:
 
 ```sh
+docker compose up -d db
+docker compose --profile migrations run --rm --build --no-deps migrator
 docker compose up -d --build
 docker compose ps
 ```
 
-The API runs the additive SQL schema migration on startup. Keep an off-VPS backup and test restoring both database and media before treating backups as reliable. Do not run destructive volume cleanup commands against production.
+Schema SQL, administrative seeding and location backfills run through the one-shot migrator before the API starts; API restarts do not run schema DDL. Keep an off-VPS backup and test restoring both database and media before treating backups as reliable. Do not run destructive volume cleanup commands against production.
 
 ## Pilot security and operations
 

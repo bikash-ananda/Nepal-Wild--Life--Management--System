@@ -68,11 +68,12 @@ git_repo merge-base --is-ancestor "$current_sha" "$requested_sha" || fail "origi
 
 compose=(docker compose -p "$compose_project" -f "$compose_base" -f "$compose_override")
 "${compose[@]}" config --quiet || fail "Azure Docker Compose configuration is invalid."
-services="$("${compose[@]}" config --services)" || fail "Could not inspect Compose services."
+services="$("${compose[@]}" --profile migrations config --services)" || fail "Could not inspect Compose services."
 for service in db api web; do
   grep -Fxq "$service" <<<"$services" || fail "Required Compose service '$service' is missing."
   "${compose[@]}" ps --status running --services "$service" | grep -Fxq "$service" || fail "Required service '$service' is not running; deployment stopped."
 done
+grep -Fxq "migrator" <<<"$services" || fail "The one-shot migration service is missing."
 
 command -v curl >/dev/null 2>&1 || fail "curl is required for post-deploy health checks."
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -89,6 +90,8 @@ gzip -t "$backup_file" || fail "PostgreSQL dump validation failed; no applicatio
 
 log "Fast-forwarding the WLMS checkout to $requested_sha as $repo_owner."
 git_repo merge --ff-only "$requested_sha" || fail "Fast-forward failed; database dump preserved at $backup_file."
+log "Running the one-shot database migration before updating the API and web services."
+"${compose[@]}" --profile migrations run --rm --build --no-deps migrator >&2 || fail "Database migration failed; backup preserved at $backup_file. API/web were not updated. Inspect the database and migration logs before retrying; no automatic restore was attempted."
 log "Building and updating only the API and web services (database, MediaMTX, Caddy and camera services are not recreated)."
 "${compose[@]}" up -d --build --no-deps api web >&2 || fail "API/web update failed; database dump preserved at $backup_file. No automatic rollback was attempted."
 

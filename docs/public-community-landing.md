@@ -27,4 +27,4 @@ All manual expiry times must be in the future and no more than 30 days out. Publ
 
 ## Operational notes
 
-The database schema is migrated by the existing API startup migration, which creates the `public_notices` table and an HWC submission idempotency index. No separate FastAPI process, public media bucket, or browser-side provider credential is added. Before a field study, set an approved retention policy for private reports and precise coordinates.
+The one-shot database migrator creates the `public_notices` table and an HWC submission idempotency index before the API starts. No separate FastAPI process, public media bucket, or browser-side provider credential is added. Before a field study, set an approved retention policy for private reports and precise coordinates.
