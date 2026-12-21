@@ -34,7 +34,7 @@ If the live host no longer matches this layout, stop and update this runbook and
 
 - Before changing application code, the helper creates a compressed PostgreSQL dump inside `/var/backups/wlms/deploy`, validates it with `gzip -t`, and keeps the three newest deployment dumps.
 - It does not copy media files or camera footage; those are not modified by this deployment.
-- It rebuilds/recreates only `api` and `web` using `--no-deps`. It does not recreate PostgreSQL, MediaMTX, Caddy, camera monitor, or camera publisher services.
+- After the validated dump and fast-forward, it runs the opt-in one-shot `migrator` service, then rebuilds/recreates only `api` and `web` using `--no-deps`. It does not recreate PostgreSQL, MediaMTX, Caddy, camera monitor, or camera publisher services.
 - It checks the local API, local web frontend, and the public domain through local Caddy routing.
 - It does not automatically roll back after a failed application update. The database dump is retained and the workflow fails, so an operator can inspect the failure and choose a safe recovery. Do not blindly reset Git or restore a database while the cause is unknown.
 
@@ -60,6 +60,8 @@ sudo bash infra/deploy/install-azure-wlms-deploy.sh <deploy-user>
 ```
 
 The installer first repairs ownership of `/opt/wlms/.git` only, assigning it to the non-root owner/group of `/opt/wlms`; it then copies the helper as root:root mode 0700 and creates `/etc/sudoers.d/wlms-deploy` granting that account permission to invoke only this helper. The helper itself accepts exactly one 40-character commit SHA, runs Git as the checkout owner, and validates repository, branch, fast-forward, running services, and health checks. The installer validates the sudoers file with `visudo`. Verify with `sudo -u <deploy-user> sudo -n -l /usr/local/sbin/wlms-deploy`. If the host uses a different checkout or compose layout, do not run it until the runbook and helper are reconciled with a fresh host inspection.
+
+When `infra/deploy/azure-wlms-deploy.sh` changes, the installed `/usr/local/sbin/wlms-deploy` copy must be refreshed from the reviewed checkout by an authorized server administrator before the next deployment that depends on that helper change. Merging the source file alone does not replace the root-owned copy.
 
 ## First-run preflight
 

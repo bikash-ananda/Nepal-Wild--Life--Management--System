@@ -1,13 +1,13 @@
 # WLMS feature completion matrix
 
-**As of production application SHA ddd07bda06df4c40091778e936f33ae288f50a95 (main push run #1027, 2026-12-21). PR #57 is merged and its mobile capture changes are included.**
+**As of production application SHA 3c3eedbe25f6e63b88a85af2b717d87af5274f52 (main deployment run #1030, 2026-12-21). PR #58 is merged; its one-shot migration/deployment change is deployed.**
 “Automated tests pass” is not equivalent to field or production acceptance.
 
 | Capability | Status | Current evidence | Missing acceptance |
 |---|---|---|---|
 | Premium public experience, local fonts, paper/forest palette | Implemented on main | src/pages/PublicLanding.jsx, src/index.css, local font/contour/grain assets; PR #36 merged; build/lint pass | Manual contrast, reduced-motion, screen-reader and slow-network review |
 | Authentication, sessions, roles | Implemented; production workflow passes | server/src/auth.js, server/src/records.js, backend unit suite | Fresh DB, cookie flags, lockout/session invalidation with actual API and DB |
-| Database runtime privilege isolation | Critical production risk confirmed; code mitigation pending verification | Read-only live audit: deployed API connects as `wildlife` with SUPERUSER/CREATEDB/CREATEROLE/BYPASSRLS; all 33 public base tables are owned by that role. Candidate source adds a one-shot migration path but is not yet deployed or CI-verified and still uses the owner credential by default. | Verify one-shot migrations/deployment; then add explicit restricted runtime grants and rehearse cutover/rollback on an isolated restore; approved production change |
+| Database runtime privilege isolation | Critical production risk confirmed; runtime role prepared, production cutover pending | API uses elevated `wildlife`; one-shot migrator is deployed and healthy. Current source adds an explicit runtime grant allowlist/assertions and Compose login settings. | Pass staging checks; rehearse full API against isolated restore; review rollback; separately approve production login cutover |
 | Site/farm isolation | Implemented in API checks | records.js authorization and tests | Two real accounts/sites, media/API denial evidence in production-like DB |
 | Public/field photo reports | Implemented and deployed; acceptance incomplete | PR #57; shared foreground GPS manager, GPS-optional reports, separate photo/GPS timestamps and provenance; 28 frontend and 183 backend tests; deployment run #1027 verified exact SHA and API/DB health. Read-only DB aggregate: 20 pre-deployment mobile reports had photo references; old rows lack `location_status`. | New post-deployment report, real phone GPS/camera permissions, offline/restart/retry, private-media access and reviewer workflow |
 | Image-only audio policy | Implemented and deployed, endpoint acceptance incomplete | server/src/audio-policy.js and upload/capture/camera guards; audio flag false or unset; CI policy tests pass; live camera audio controls removed | Controlled production 415/409 rejection checks; preserve private legacy audio data; keep flag disabled until protocol/consent approval |

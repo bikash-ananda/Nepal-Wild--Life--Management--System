@@ -56,16 +56,51 @@ jobs:
           npm run migrate --prefix server
       - name: Provision least-privilege DBA groups
         run: psql -v ON_ERROR_STOP=1 -f server/sql/dba-role-provisioning.sql
+      - name: Provision least-privilege application runtime group
+        run: psql -v ON_ERROR_STOP=1 -f server/sql/app-runtime-role-provisioning.sql
       - name: Assert privilege grants (must fail closed)
         run: psql -v ON_ERROR_STOP=1 -f server/sql/dba-role-assertions.sql
+      - name: Assert application runtime grants (must fail closed)
+        run: psql -v ON_ERROR_STOP=1 -f server/sql/app-runtime-role-assertions.sql
       - name: Create disposable login identities
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE wlms_app_runtime_test LOGIN PASSWORD 'runtime-ci-only';
+          GRANT wlms_app_runtime_rw TO wlms_app_runtime_test;
           CREATE ROLE wlms_observer_test LOGIN PASSWORD 'observer-ci-only';
           GRANT wlms_dba_observer_ro TO wlms_observer_test;
           CREATE ROLE wlms_control_test LOGIN PASSWORD 'control-ci-only';
           GRANT wlms_dba_control_rw TO wlms_control_test;
           SQL
+      - name: Exercise application runtime DML and required sequence access
+        run: |
+          PGPASSWORD=runtime-ci-only psql -h "$PGHOST" -U wlms_app_runtime_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          INSERT INTO public.app_records(entity,id,data) VALUES ('RuntimeRoleProbe','runtime-role-probe','{}'::jsonb);
+          UPDATE public.app_records SET data='{"updated":true}'::jsonb WHERE entity='RuntimeRoleProbe' AND id='runtime-role-probe';
+          DELETE FROM public.app_records WHERE entity='RuntimeRoleProbe' AND id='runtime-role-probe';
+          SELECT nextval('public.agent_task_events_id_seq');
+          SELECT nextval('public.agent_task_handoffs_id_seq');
+          ROLLBACK;
+          SQL
+      - name: Verify runtime cannot use DDL, truncate, or DBA data
+        run: |
+          if PGPASSWORD=runtime-ci-only psql -h "$PGHOST" -U wlms_app_runtime_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "CREATE TABLE public.wlms_runtime_forbidden(id int)"; then
+            echo "FAIL: runtime unexpectedly executed DDL"
+            exit 1
+          fi
+          if PGPASSWORD=runtime-ci-only psql -h "$PGHOST" -U wlms_app_runtime_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "TRUNCATE public.app_records"; then
+            echo "FAIL: runtime unexpectedly truncated app_records"
+            exit 1
+          fi
+          if PGPASSWORD=runtime-ci-only psql -h "$PGHOST" -U wlms_app_runtime_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "SELECT * FROM public.dba_agent_approvals LIMIT 1"; then
+            echo "FAIL: runtime unexpectedly read DBA approvals"
+            exit 1
+          fi
+          if PGPASSWORD=runtime-ci-only psql -h "$PGHOST" -U wlms_app_runtime_test -d "$PGDATABASE" -v ON_ERROR_STOP=1 -c "SELECT nextval('public.dba_agent_approval_decisions_id_seq')"; then
+            echo "FAIL: runtime unexpectedly used the DBA decision sequence"
+            exit 1
+          fi
       - name: Seed isolated approval test identities
         run: |
           psql -v ON_ERROR_STOP=1 <<'SQL'
