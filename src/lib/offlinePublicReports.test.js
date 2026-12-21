@@ -10,11 +10,16 @@ import {
 } from "./offlinePublicReports.js";
 
 test("public photo consent accepted by capture UI is accepted by the upload queue", () => {
-  assert.equal(PUBLIC_CAPTURE_CONSENT_VERSION, "wlms-public-capture-v2");
+  assert.equal(PUBLIC_CAPTURE_CONSENT_VERSION, "wlms-public-capture-v3");
   assert.equal(hasCurrentPublicCaptureConsent({
     consent: true,
     consent_at: "2026-12-17T10:00:00.000Z",
     consent_text_version: PUBLIC_CAPTURE_CONSENT_VERSION,
+  }), true);
+  assert.equal(hasCurrentPublicCaptureConsent({
+    consent: true,
+    consent_at: "2026-12-17T10:00:00.000Z",
+    consent_text_version: "wlms-public-capture-v2",
   }), true);
   assert.equal(hasCurrentPublicCaptureConsent({
     consent: true,

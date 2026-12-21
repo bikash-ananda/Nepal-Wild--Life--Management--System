@@ -6,6 +6,7 @@ import PageHeader from "@/components/PageHeader";
 import CameraViewfinder from "@/components/field/CameraViewfinder";
 import CaptureResultCard from "@/components/field/CaptureResultCard";
 import { useGeolocation } from "@/hooks/useGeolocation";
+import { getDeviceTimezone } from "@/services/LocationManager";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { useCaptureQueue } from "@/hooks/useCaptureQueue";
 import { Input } from "@/components/ui/input";
@@ -57,16 +58,21 @@ export default function FieldCapture() {
       const species = report.result?.identification;
       const confidence = report.result?.confidence_percent;
       toast({
-        title: report.status === "expert_review_required" ? "AI analysis needs expert review" : report.status === "ai_identified_unverified" ? "AI result is ready" : report.status === "expert_verified" ? "Expert review is complete" : "AI analysis finished",
-        description: species
-          ? `${species}${confidence != null ? ` · ${confidence}%` : ""}.${report.status === "expert_verified" ? " Confirmed by an authorized reviewer." : " AI suggestion; not expert-verified."}`
-          : "The photo was saved, but the AI could not give a reliable species name. The photo is ready for expert review.",
+        title: report.status === "failed" ? "AI analysis unavailable" : report.status === "expert_review_required" ? "AI analysis needs expert review" : report.status === "ai_identified_unverified" ? "AI result is ready" : report.status === "expert_verified" ? "Expert review is complete" : "AI analysis finished",
+        description: report.status === "failed"
+          ? "The photo is saved on the server, but AI analysis did not finish. The photo remains available for review."
+          : species
+            ? `${species}${confidence != null ? ` · ${confidence}%` : ""}.${report.status === "expert_verified" ? " Confirmed by an authorized reviewer." : " AI suggestion; not expert-verified."}`
+            : "The photo was saved, but the AI could not give a reliable species name. The photo is ready for expert review.",
       });
     }
   );
 
-  const handleCapture = async (photoDataUrl) => {
+  const handleCapture = async (photoDataUrl, photoCapturedAt) => {
     let location;
+    let locationStatus = "pending";
+    let locationSource = "none";
+    let locationCapturedAt = null;
     if (useManualLocation) {
       const latitude = Number(manualLat);
       const longitude = Number(manualLng);
@@ -75,32 +81,33 @@ export default function FieldCapture() {
         return false;
       }
       location = { latitude, longitude, accuracy: null };
+      locationStatus = "manual";
+      locationSource = "manual";
     } else {
-      try {
-        // Request a fresh high-accuracy fix at capture time so a photo does not inherit
-        // an old location from when the page was opened.
-        location = await refreshGps();
-      } catch (error) {
-        const recentEnough = coords?.timestamp && Date.now() - coords.timestamp < 90000;
-        if (recentEnough && coords.accuracy <= 200) {
-          location = coords;
-          toast({ title: "Using the latest GPS fix", description: "A fresh location timed out, so this capture uses the recent fix shown on screen." });
-        } else {
-          toast({ title: "Could not get a reliable GPS fix", description: `${error.message} Refresh GPS or enter the farm coordinates manually.`, variant: "destructive" });
-          return false;
-        }
+      if (coords) {
+        location = coords;
+        locationStatus = coords.location_status || "stale";
+        locationSource = "gps";
+        locationCapturedAt = coords.captured_at || (coords.timestamp ? new Date(coords.timestamp).toISOString() : null);
       }
     }
     try {
+      const capturedAt = photoCapturedAt && Number.isFinite(Date.parse(photoCapturedAt))
+        ? new Date(photoCapturedAt).toISOString()
+        : new Date().toISOString();
       await enqueue({
         photoDataUrl,
-        latitude: location.latitude,
-        longitude: location.longitude,
-        accuracy: location.accuracy ?? null,
+        latitude: location?.latitude ?? null,
+        longitude: location?.longitude ?? null,
+        accuracy: location?.accuracy ?? null,
+        location_captured_at: locationCapturedAt,
+        location_status: locationStatus,
+        location_source: locationSource,
+        timezone: location?.timezone || getDeviceTimezone(),
         site_id: siteId,
         location_name: locationName,
         notes,
-        captured_at: new Date().toISOString(),
+        captured_at: capturedAt,
       });
     } catch (error) {
       toast({ title: "Capture could not be saved", description: error.message, variant: "destructive" });
@@ -108,6 +115,11 @@ export default function FieldCapture() {
     }
     setLastCaptureAt(Date.now());
     setNotes("");
+    if (!location) {
+      toast({ title: "Photo saved without GPS", description: "The photo can still be submitted. Add farm coordinates later if needed." });
+    } else if (locationStatus === "stale") {
+      toast({ title: "Photo saved with an older GPS fix", description: "Review the displayed location before using it for field decisions." });
+    }
     if (online) flush();
     return true;
   };
