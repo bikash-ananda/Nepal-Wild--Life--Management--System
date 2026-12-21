@@ -63,6 +63,6 @@ Check import coverage with:
 
 ## Migration and validation
 
-The API startup migration creates the normalized tables and nullable `app_records.location_id` foreign key. It seeds the canonical master and backfills existing Site records first, then links site-associated records to the Site location. Records with their own coordinates or administrative codes receive a location record. Invalid legacy rows are skipped and logged; their original JSONB data is left untouched and can be corrected later.
+The one-shot database migration creates the normalized tables and nullable `app_records.location_id` foreign key before the API starts. It seeds the canonical master and backfills existing Site records first, then links site-associated records to the Site location. Records with their own coordinates or administrative codes receive a location record. Invalid legacy rows are skipped and logged; their original JSONB data is left untouched and can be corrected later.
 
 No destructive conversion or deletion is performed. Before production rollout, verify the migration against a current database dump and confirm row counts, location link counts, foreign-key integrity and geometry coverage. A successful schema migration alone does not mean ward polygons have been imported.

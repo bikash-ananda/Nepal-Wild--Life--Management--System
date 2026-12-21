@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "dev": "node src/migrate.js && node --watch src/server.js",
+    "migrate": "node src/migrate.js",
     "cleanup:camera-events": "node src/cleanup-camera-events.js",
     "test": "node --test",
     "locations:import": "node src/import-ward-boundaries.js"

@@ -94,6 +94,38 @@ services:
       - backend
       - camera_control
 
+  # Schema work runs once during the guarded deployment, never at API startup.
+  # Until a restricted migrator credential is provisioned, this falls back to
+  # the existing database owner credential; the API/runtime split is separate work.
+  migrator:
+    profiles: ["migrations"]
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    command: ["node", "src/migrate.js"]
+    restart: "no"
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    environment:
+      NODE_ENV: production
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-nepal_wildlife}
+      PGUSER: ${WLMS_MIGRATOR_DB_USER:-${POSTGRES_USER:-wildlife}}
+      PGPASSWORD: ${WLMS_MIGRATOR_DB_PASSWORD:-${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}}
+      PGPOOL_MAX: 1
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+
   wildlife-ai:
     image: ${WILDLIFE_AI_IMAGE:-zhongqimiao/sparrow-engine-server:v0.1.30}
     profiles: ["ai"]

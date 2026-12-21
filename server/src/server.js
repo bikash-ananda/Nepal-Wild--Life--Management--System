@@ -7,7 +7,7 @@ import multipart from "@fastify/multipart";
 import rateLimit from "@fastify/rate-limit";
 import websocket from "@fastify/websocket";
 import nodemailer from "nodemailer";
-import { addAudit, migrate, pool } from "./db.js";
+import { addAudit, pool } from "./db.js";
 import { checkOrigin, registerAuthRoutes, requireAuth, seedAdmin } from "./auth.js";
 import { registerFunctionRoutes } from "./functions.js";
 import { registerMediaRoutes } from "./media.js";
@@ -152,7 +152,6 @@ app.post("/api/admin/database/approvals/:id/decision",{preHandler:requireAuth},a
   }catch(error){return reply.code(400).send({error:error.message||"Approval decision is invalid."});}
 });
 
-await migrate();
 await pool.query("UPDATE notification_deliveries SET status = 'queued' WHERE status = 'sending'");
 await seedAdmin(app, pool);
 registerAuthRoutes(app, pool);

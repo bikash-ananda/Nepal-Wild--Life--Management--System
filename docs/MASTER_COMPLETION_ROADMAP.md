@@ -1,21 +1,21 @@
 # WLMS master completion roadmap
 
-**Baseline:** audit of main c390d18493e93ccf82e3437460e4b6ff0e52bb69.  
+**Current release:** main `ddd07bda06df4c40091778e936f33ae288f50a95` (2026-12-21), PR #57 merged. Pull-request CI and isolated PostgreSQL staging gates passed. Main deployment run #1027 reported `Deployment verified` and the exact deployed SHA.
 **Rule:** finish and record each gate before starting unrelated work. Do not merge a scaffold as proof of a capability.
 
 ## P0 — operations, safety and pilot stability
 
-1. **Close audit drift and immediate privacy issues.** PR #40 corrected the failure masking and PR #41 corrected the Azure ownership diagnostic. The image-only API/camera guard, VoiceBot copy, camera UI and Azure guidance are merged. Run #819 deployed 7e750c29f6f476ac3e4d965afa7c34b916c99f87; all CI and staging gates passed, and the root helper validated the backup and API/web/domain health. The server-reported audio flag is false or unset. Controlled production 415/409 endpoint acceptance remains open; keep audio disabled.
-2. **Prove the deployed foundation.** User-provided read-only checks confirm 473 GB available disk, 6.0 GiB available memory, PostgreSQL readiness and API health. Main run #837 deployed exact application SHA 0377b5d46b72a5d1d87eff46c5c35ab4ddc3ec62; the deployment job succeeded. Still run DB schema/record-quality, role/site-boundary and private-media checks using authorized test accounts. Do not inspect or print secrets.
-3. **Database integrity/recovery.** Inspect live schema and migration state; verify least-privilege runtime/observer/migrator identities; run bounded data-quality scans; verify backup integrity and restore to an isolated target. Record RPO/RTO. No production reset or destructive cleanup.
-4. **Complete the pilot workflow.** Test public/field photo + consent + GPS + offline queue + retry/idempotency + private media + human review on real phones, with a second site/role denial test.
+1. **Close audit drift and immediate privacy issues.** PR #40 corrected failure masking and PR #41 corrected Azure ownership diagnostics. PR #57 removed the public capture crash, made GPS optional, and preserved location provenance. Main run #1027 deployed exact SHA `ddd07bda06df4c40091778e936f33ae288f50a95`. The server-reported audio flag is false or unset from prior operator checks. Controlled production 415/409 audio endpoint acceptance remains open; keep audio disabled.
+2. **Prove the deployed foundation.** Read-only server check after run #1027 confirmed deployed SHA `ddd07bda06df4c40091778e936f33ae288f50a95`, API status `ok` with database `ready`, API/web/PostgreSQL healthy, and SpeciesNet worker running with zero restarts. Follow-up role inspection found the deployed API uses superuser `wildlife` (`SUPERUSER`, `CREATEDB`, `CREATEROLE`, `BYPASSRLS`) and owns all 33 public base tables. The deployment dump passed `gzip -t`; recovery remains unverified. No secrets or precise locations were queried. Candidate source now separates migrations from normal API startup, pending CI/deploy verification. Do not change live privileges until migration behavior and an isolated role cutover are rehearsed.
+3. **Database integrity/recovery and privilege isolation.** Prepare the role cutover in `docs/PRODUCTION_DB_ROLE_HARDENING_PLAN.md`: separate one-shot migrations from API startup, derive an explicit DML grant allowlist, verify runtime/observer/migrator boundaries against an isolated restore, and rehearse rollback. Complete bounded data-quality scans and recovery evidence. No production reset, destructive cleanup, or live role change is authorized by this audit.
+4. **Complete the pilot workflow.** The field/public photo code, consent handling, optional GPS, offline queue and AI status display are implemented and deployed. Read-only DB aggregate check found 20 pre-deployment mobile reports with photo references; their old records have no `location_status` field. Latest such report predates the deployment. No production test report was created. Still test photo + consent + GPS + offline queue + retry/idempotency + private media + human review on real phones, with a second site/role denial test.
 5. **Camera reliability.** Test one identified camera/firmware end-to-end; verify RTSP/live view, Dahua event/webhook, snapshot persistence, restart recovery and offline status. Add durable duplicate suppression and a CameraEvent review transition before field use.
 
 **P0 exit:** every P0 item in docs/PILOT_ACCEPTANCE.md has a named observer and evidence; no privacy or integrity blocker remains; production SHA and health are reverified.
 
 ## P1 — verified wildlife evidence and response
 
-1. Connect durable photo analysis to a configured, resource-bounded worker. Preserve original output, model version, uncertainty, and reviewer changes.
+1. Durable SpeciesNet photo analysis is connected to the production worker. Read-only aggregate evidence shows 19 jobs with model version `4.0.3a` (2 `ai_identified_unverified`, 17 `expert_review_required`), plus one older review-required job without a model version. Keep outputs, uncertainty and reviewer changes distinct. Continue to monitor worker health and inference failures.
 2. Measure candidate species models on a documented, licensed Nepal-relevant dataset split by site/camera/date. Publish precision/recall, false positives/negatives, count accuracy, latency and sample size; do not publish an accuracy claim before this.
 3. Join camera events to private snapshot storage, AI queue, human review, observation record, audit and consented alert. Handle AI/Internet/camera outages without losing events.
 4. Complete site-scoped historical research exports with field dictionary, provenance and repeatable query definitions.
@@ -40,7 +40,7 @@ Measure performance and service cost, refine observability and retention, verify
 
 ## Current blockers
 
-- Production application SHA 0377b5d46b72a5d1d87eff46c5c35ab4ddc3ec62 was deployed successfully by run #837. Earlier operator-provided inventory showed host disk/memory, PostgreSQL readiness and API health. Live schema/record-quality, production restore, camera event ingestion, phone, RBAC/site-boundary and private-media acceptance remain outstanding.
+- Production application SHA `ddd07bda06df4c40091778e936f33ae288f50a95` was deployed successfully by run #1027. Read-only verification confirmed API/DB health and the AI worker is running. No post-deployment mobile photo has yet been observed. The API uses a superuser DB role; a least-privilege migration/rehearsal is required before changing production permissions. Production restore, camera event ingestion, phone, RBAC/site-boundary and private-media acceptance remain outstanding.
 - PR #45 agent-operation changes are merged and deployed. Real providers, camera event flow, AI model performance, ESP32 telemetry and Android mesh still require credentials or devices and end-to-end acceptance.
 - Real camera, exact firmware, test phones, ESP32, network path and farm acceptance operator are required.
 - VAPID, email, telephony, Meta/WhatsApp and SMS provider onboarding is not verified.

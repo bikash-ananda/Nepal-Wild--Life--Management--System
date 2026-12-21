@@ -1,5 +1,5 @@
 import pg from "pg";
-import { readFile, mkdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { seedAdministrativeMaster } from "./location-data.js";
 import { backfillRecordLocationIds, backfillAlertSubscriptionLocationIds } from "./locations.js";
@@ -26,7 +26,6 @@ export async function migrate() {
   await seedAdministrativeMaster(pool);
   await backfillRecordLocationIds(pool);
   await backfillAlertSubscriptionLocationIds(pool);
-  await mkdir(mediaRoot, { recursive: true });
 }
 
 export async function addAudit(actorId, action, entity = null, recordId = null, metadata = {}) {
