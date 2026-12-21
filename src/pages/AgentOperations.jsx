@@ -4,6 +4,7 @@ import PageHeader from "@/components/PageHeader";
 import { useAuth } from "@/lib/AuthContext";
 import { useToast } from "@/components/ui/use-toast";
 import { api } from "@/api/apiClient";
+import { buildAgentTaskInput, canManageAgentOperations, getAgentTaskInputConfig, getAgentTaskInputError } from "@/lib/agentTaskInput";
 
 const STATUS_STYLES = {
   queued: "bg-sky-100 text-sky-800",
@@ -39,6 +40,11 @@ export default function AgentOperations() {
   const [message, setMessage] = useState("");
   const [siteId, setSiteId] = useState("");
   const [observationId, setObservationId] = useState("");
+  const [sampleId, setSampleId] = useState("");
+  const [pullRequestNumber, setPullRequestNumber] = useState("");
+  const [operation, setOperation] = useState("");
+  const [approvalTarget, setApprovalTarget] = useState("");
+  const [approvalParameters, setApprovalParameters] = useState("{}");
   const [taskDetails, setTaskDetails] = useState({});
   const [expandedTasks, setExpandedTasks] = useState({});
 
@@ -61,9 +67,11 @@ export default function AgentOperations() {
     }
   }, []);
 
-  useEffect(() => { if (user?.role === "super_admin") load(); }, [user?.role, load]);
+  useEffect(() => { if (canManageAgentOperations(user?.role)) load(); }, [user?.role, load]);
 
   const activeAgent = useMemo(() => agents.find((agent) => agent.id === selectedAgent), [agents, selectedAgent]);
+  const inputConfig = getAgentTaskInputConfig(capability);
+  const inputError = getAgentTaskInputError({ capability, message, sampleId, observationId, pullRequestNumber, operation, target: approvalTarget, parameters: approvalParameters });
   useEffect(() => {
     if (activeAgent?.capabilities?.length && !activeAgent.capabilities.includes(capability)) {
       setCapability(activeAgent.capabilities[0]);
@@ -72,15 +80,16 @@ export default function AgentOperations() {
 
   const createTask = async (event) => {
     event.preventDefault();
-    if (!selectedAgent || !capability || !message.trim()) return;
+    if (!selectedAgent || !capability || inputError) return;
     setBusy("create");
     setError("");
     try {
+      const taskInput = buildAgentTaskInput({ capability, message, sampleId, observationId, pullRequestNumber, operation, target: approvalTarget, parameters: approvalParameters });
       const task = await api.agents.createTask({
         assigned_agent_id: selectedAgent,
         capability,
-        payload: { message: message.trim() },
-        input_refs: observationId.trim() ? [{ type: "observation", id: observationId.trim() }] : [],
+        payload: taskInput.payload,
+        input_refs: taskInput.input_refs,
         site_id: siteId.trim() || null,
         purpose: "admin_agent_console",
         language: "ne",
@@ -90,6 +99,11 @@ export default function AgentOperations() {
       toast({ title: "Agent task created", description: "Task queued. Run it explicitly from the task list." });
       setMessage("");
       setObservationId("");
+      setSampleId("");
+      setPullRequestNumber("");
+      setOperation("");
+      setApprovalTarget("");
+      setApprovalParameters("{}");
       setShowForm(false);
       await load();
       if (task.task?.id) setTasks((current) => current);
@@ -149,7 +163,7 @@ export default function AgentOperations() {
     }
   };
 
-  if (user?.role !== "admin") {
+  if (!canManageAgentOperations(user?.role)) {
     return <div className="rounded-2xl border border-rose-200 bg-white p-6"><ShieldCheck className="mb-2 h-6 w-6 text-rose-600" /><h2 className="font-semibold text-slate-900">Administrator access required</h2><p className="mt-1 text-sm text-slate-600">Agent task creation and execution are restricted to administrators.</p></div>;
   }
 
@@ -177,10 +191,15 @@ export default function AgentOperations() {
           <label className="block text-sm font-medium text-slate-700">Agent<select required value={selectedAgent} onChange={(event) => setSelectedAgent(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3">{agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name} — {agent.status}</option>)}</select></label>
           <label className="block text-sm font-medium text-slate-700">Capability<select required value={capability} onChange={(event) => setCapability(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3">{(activeAgent?.capabilities || []).map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
         </div>
-        <label className="block text-sm font-medium text-slate-700">Task instruction<textarea required minLength={2} maxLength={2000} rows={3} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="नेपाली वा English मा कार्य स्पष्ट लेख्नुहोस्…" className="mt-1.5 w-full rounded-lg border border-slate-300 p-3 text-sm" /></label>
-        {selectedAgent === "field-research" && capability === "observation_assist" && <label className="block text-sm font-medium text-slate-700">Existing Wildlife Observation ID<input required value={observationId} onChange={(event) => setObservationId(event.target.value)} maxLength={180} placeholder="Paste an authorized observation ID" className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /><span className="mt-1 block text-xs font-normal text-slate-500">This check is read-only. It will not create records or confirm a species.</span></label>}
+        {inputConfig.messageRequired && <label className="block text-sm font-medium text-slate-700">Task instruction<textarea required minLength={2} maxLength={2000} rows={3} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="नेपाली वा English मा कार्य स्पष्ट लेख्नुहोस्…" className="mt-1.5 w-full rounded-lg border border-slate-300 p-3 text-sm" /></label>}
+        {inputConfig.searchTermRequired && <label className="block text-sm font-medium text-slate-700">Species name or search term<input required value={message} onChange={(event) => setMessage(event.target.value)} maxLength={200} placeholder="For example: rhesus macaque or रातो बाँदर" className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label>}
+        {inputConfig.verificationSampleRequired && <label className="block text-sm font-medium text-slate-700">Verification Sample ID<input required value={sampleId} onChange={(event) => setSampleId(event.target.value)} maxLength={180} placeholder="Sample ID linked to the uploaded photo" className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /><span className="mt-1 block text-xs font-normal text-slate-500">This reads the existing SpeciesNet job for the photo. Predictions remain unverified until a human reviewer confirms them.</span></label>}
+        {inputConfig.observationRequired && <label className="block text-sm font-medium text-slate-700">Existing Wildlife Observation ID<input required value={observationId} onChange={(event) => setObservationId(event.target.value)} maxLength={180} placeholder="Paste an authorized observation ID" className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /><span className="mt-1 block text-xs font-normal text-slate-500">This check is read-only. It will not create records or confirm a species.</span></label>}
+        {inputConfig.pullRequestRequired && <label className="block text-sm font-medium text-slate-700">WLMS GitHub pull request number<input required type="number" min="1" max="1000000" step="1" value={pullRequestNumber} onChange={(event) => setPullRequestNumber(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /><span className="mt-1 block text-xs font-normal text-slate-500">The reviewer is read-only and cannot merge or deploy.</span></label>}
+        {inputConfig.dbaApprovalRequired && <div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm font-medium text-slate-700">Reviewed operation ID<input required value={operation} onChange={(event) => setOperation(event.target.value)} maxLength={100} placeholder="For example: dba.health.snapshot" className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label><label className="block text-sm font-medium text-slate-700">Target<input required value={approvalTarget} onChange={(event) => setApprovalTarget(event.target.value)} maxLength={200} placeholder="Database or approved target" className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label><label className="block text-sm font-medium text-slate-700 sm:col-span-2">Parameters (JSON object)<textarea value={approvalParameters} onChange={(event) => setApprovalParameters(event.target.value)} rows={2} className="mt-1.5 w-full rounded-lg border border-slate-300 p-3 font-mono text-sm" /></label><p className="text-xs text-slate-600 sm:col-span-2">This creates an approval request only. It does not run a database operation. The operation must be in the server’s fixed review catalogue.</p></div>}
+        {inputError && <p role="alert" className="text-sm text-rose-700">{inputError}</p>}
         <label className="block text-sm font-medium text-slate-700">Site ID (optional)<input value={siteId} onChange={(event) => setSiteId(event.target.value)} maxLength={180} placeholder="Use a site ID to scope the task" className="mt-1.5 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" /></label>
-        <div className="flex flex-wrap gap-2"><button type="submit" disabled={!!busy || !message.trim() || !capability} className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy === "create" ? "Creating…" : "Create queued task"}</button><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700">Cancel</button></div>
+        <div className="flex flex-wrap gap-2"><button type="submit" disabled={!!busy || !selectedAgent || !capability || Boolean(inputError)} className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{busy === "create" ? "Creating…" : "Create queued task"}</button><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700">Cancel</button></div>
       </form>}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         {loading ? <div className="py-10 text-center text-sm text-slate-500">Loading Agent registry and tasks…</div> : agents.length === 0 ? <div className="py-10 text-center text-sm text-slate-500">No registered agents returned.</div> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

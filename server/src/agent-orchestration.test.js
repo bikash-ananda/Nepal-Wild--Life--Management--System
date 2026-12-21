@@ -47,6 +47,7 @@ test("unavailable mesh and communications adapters are blocked, not marked succe
   {agent:"mesh-network",capability:"mesh_status",status:"mesh_transport_not_integrated"},
   {agent:"communications",capability:"delivery_status",status:"provider_not_connected"},
   {agent:"software-engineering",capability:"bug_analysis",status:"provider_not_connected"},
+  {agent:"security-audit",capability:"secure_code_review",status:"security_agent_unconfigured"},
   {agent:"wildlife-recognition",capability:"detection_review",status:"model_inference_not_configured"},
   {agent:"wildlife-recognition",capability:"detection_review",status:"inference_pending"},
   {agent:"wildlife-recognition",capability:"detection_review",status:"inference_job_not_found"},
@@ -59,6 +60,19 @@ test("unavailable mesh and communications adapters are blocked, not marked succe
   assert.equal(result.status,"blocked");
   assert.equal(result.error_code,item.status);
   assert.equal(result.result.status,item.status);
+ }
+});
+test("unconfigured DBA observer and approval credentials are blocked with a clear status",async()=>{
+ for(const item of [
+  {capability:"database_health",code:"observer_unconfigured"},
+  {capability:"dba_approval_request",code:"dba_control_unconfigured"},
+ ]){
+  const service=createAgentTaskService(fakePool(),{adapters:{"database-management":async()=>{throw Object.assign(new Error("Required DBA integration is not configured."),{code:item.code});}}});
+  const task=await service.createTask({assignedAgentId:"database-management",capability:item.capability,deadline:deadline(),idempotencyKey:`dba-unconfigured-${item.capability}`,payload:{}},user);
+  const result=await service.execute(task.id);
+  assert.equal(result.status,"blocked");
+  assert.equal(result.error_code,item.code);
+  assert.equal(result.result.status,item.code);
  }
 });
 test("agent task monitoring validates filters and returns bounded results",async()=>{
