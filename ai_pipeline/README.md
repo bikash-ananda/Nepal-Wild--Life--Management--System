@@ -124,8 +124,9 @@ approval, and resource measurements are documented.
 ## Google SpeciesNet isolated evaluation
 
 A reproducible, non-production SpeciesNet evaluation setup now lives in
-`ai_pipeline/speciesnet/`. It pins the upstream package to 4.0.3 so its output
-matches the existing `wildlife_ai.speciesnet_adapter` contract. Follow that
+`ai_pipeline/speciesnet/`. It pins the upstream package to 5.0.6, which supports
+the official PyTorch `.pt` checkpoint and output consumed by the existing
+`wildlife_ai.speciesnet_adapter` contract. Follow that
 README to run a small, approved Nepal sample with country geofencing (`NPL`).
 
 Important: the upstream end-to-end `run_model` command runs its own
