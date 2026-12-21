@@ -50,7 +50,20 @@ export default function FieldCapture() {
     return () => { active = false; };
   }, [online]);
 
-  const { queue, enqueue, removeItem, flush, syncing, loadingQueue, storageError } = useCaptureQueue(online, () => {});
+  const { queue, enqueue, removeItem, flush, syncing, loadingQueue, storageError } = useCaptureQueue(
+    online,
+    () => toast({ title: "Photo received by the server", description: "AI analysis is starting. This report will remain unverified until an authorized expert reviews it." }),
+    (_id, report) => {
+      const species = report.result?.identification;
+      const confidence = report.result?.confidence_percent;
+      toast({
+        title: report.status === "expert_review_required" ? "AI analysis needs expert review" : report.status === "ai_identified_unverified" ? "AI result is ready" : report.status === "expert_verified" ? "Expert review is complete" : "AI analysis finished",
+        description: species
+          ? `${species}${confidence != null ? ` · ${confidence}%` : ""}.${report.status === "expert_verified" ? " Confirmed by an authorized reviewer." : " AI suggestion; not expert-verified."}`
+          : "The photo was saved, but the AI could not give a reliable species name. The photo is ready for expert review.",
+      });
+    }
+  );
 
   const handleCapture = async (photoDataUrl) => {
     let location;
@@ -59,7 +72,7 @@ export default function FieldCapture() {
       const longitude = Number(manualLng);
       if (!manualLat.trim() || !manualLng.trim() || !Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
         toast({ title: "Enter valid coordinates", description: "Latitude must be between -90 and 90 and longitude between -180 and 180.", variant: "destructive" });
-        return;
+        return false;
       }
       location = { latitude, longitude, accuracy: null };
     } else {
@@ -74,7 +87,7 @@ export default function FieldCapture() {
           toast({ title: "Using the latest GPS fix", description: "A fresh location timed out, so this capture uses the recent fix shown on screen." });
         } else {
           toast({ title: "Could not get a reliable GPS fix", description: `${error.message} Refresh GPS or enter the farm coordinates manually.`, variant: "destructive" });
-          return;
+          return false;
         }
       }
     }
@@ -91,11 +104,12 @@ export default function FieldCapture() {
       });
     } catch (error) {
       toast({ title: "Capture could not be saved", description: error.message, variant: "destructive" });
-      return;
+      return false;
     }
     setLastCaptureAt(Date.now());
     setNotes("");
     if (online) flush();
+    return true;
   };
 
   const pendingCount = queue.filter((q) => q.status === "pending" || q.status === "failed").length;
@@ -121,7 +135,7 @@ export default function FieldCapture() {
               {online ? "Online" : "Offline"}
             </div>
             <div className="text-[11px] text-slate-500 truncate">
-              {online ? "Captures process instantly" : `${pendingCount} queued — syncs when reconnected`}
+              {online ? "Photo uploads and AI results update here" : `${pendingCount} queued — syncs when reconnected`}
             </div>
           </div>
         </div>
@@ -258,8 +272,8 @@ export default function FieldCapture() {
 
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 flex gap-2">
             <Info className="w-4 h-4 text-slate-400 flex-shrink-0 mt-0.5" />
-            <p className="text-[11px] text-slate-500 leading-relaxed">
-              Captures upload securely when online and are stored as unverified observations for human review. Species identification is not enabled in this upload flow. View records in{" "}
+            <p className="text-[11px] text-slate-600 leading-relaxed">
+              Photos upload securely when online. SpeciesNet returns a preliminary identification when it can; uncertain or broad results go to expert review. AI suggestions remain unverified until an authorized reviewer confirms them. View records in{" "}
               <Link to="/sightings" className="text-emerald-600 font-medium underline">Wildlife Sightings</Link>.
             </p>
           </div>

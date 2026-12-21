@@ -7,6 +7,31 @@ import { sanitizeSpeciesNetResult } from "./speciesnet-policy.js";
 
 const monkeyLabels = new Set(["monkey", "macaque", "rhesus macaque", "rhesus monkey"]);
 
+function fieldPhotoReportResult(value) {
+  const safe = sanitizeSpeciesNetResult(value);
+  if (!safe || typeof safe !== "object" || Array.isArray(safe)) return { identification: null, detections: [], candidates: [] };
+  const finite = (input, max = 1) => {
+    const number = Number(input);
+    return input !== null && input !== undefined && input !== "" && Number.isFinite(number) && number >= 0 && number <= max ? number : null;
+  };
+  return {
+    identification: typeof safe.identification === "string" ? safe.identification.slice(0, 160) : null,
+    confidence: finite(safe.confidence),
+    confidence_percent: finite(safe.confidence_percent, 100),
+    reason: typeof safe.reason === "string" && /^[a-z0-9_]{1,100}$/i.test(safe.reason) ? safe.reason : null,
+    detections: Array.isArray(safe.detections) ? safe.detections.slice(0, 20).map((entry) => ({
+      identification: typeof entry?.identification === "string" ? entry.identification.slice(0, 160) : null,
+      confidence: finite(entry?.confidence),
+      confidence_percent: finite(entry?.confidence_percent, 100),
+      requires_expert_review: Boolean(entry?.requires_expert_review),
+    })) : [],
+    candidates: Array.isArray(safe.candidates) ? safe.candidates.slice(0, 10).map((entry) => ({
+      label: typeof entry?.label === "string" ? entry.label.slice(0, 160) : "",
+      score: finite(entry?.score),
+    })).filter((entry) => entry.label) : [],
+  };
+}
+
 function normalizeReviewBoxes(boxes, label) {
   if (String(label).toLowerCase() === "false detection" || !Array.isArray(boxes)) return [];
   return boxes.slice(0, 200).flatMap((box) => {
@@ -436,6 +461,42 @@ async function handleVerification(pool, body, user, hooks = {}) {
 export async function handleFunction(pool, name, body, user, hooks = {}) {
   if (name === "publicCapture") return createCapture(pool, body, null, true, hooks);
   if (!user) throw Object.assign(new Error("Authentication required"), { statusCode: 401 });
+
+  if (name === "fieldPhotoReport") {
+    const captureId = String(body.capture_id || "");
+    if (!captureId || captureId.length > 180) {
+      throw Object.assign(new Error("Photo report not found."), { statusCode: 404 });
+    }
+    const result = await pool.query(
+      `SELECT job.status, job.result, job.model_version, job.updated_at,
+              observation.created_by, observation.data->>'observed_by' AS observed_by,
+              observation.data->>'site_id' AS site_id
+         FROM wildlife_ai_jobs AS job
+         JOIN app_records AS observation
+           ON observation.entity = 'WildlifeObservation'
+          AND observation.id = job.observation_id
+        WHERE job.capture_id = $1`,
+      [captureId]
+    );
+    const row = result.rows[0];
+    if (!row) throw Object.assign(new Error("Photo report not found."), { statusCode: 404 });
+    const privileged = ["admin", "researcher", "reviewer"].includes(user.role);
+    const isOwner = [row.created_by, row.observed_by].some((owner) => owner != null && String(owner) === String(user.id));
+    const hasSiteAccess = row.site_id && (user.site_ids || []).map(String).includes(String(row.site_id));
+    if (!privileged && !isOwner && !hasSiteAccess) {
+      throw Object.assign(new Error("Photo report not found."), { statusCode: 404 });
+    }
+    return {
+      report: {
+        capture_id: captureId,
+        status: row.status,
+        result: fieldPhotoReportResult(row.result),
+        model_version: typeof row.model_version === "string" ? row.model_version.slice(0, 80) : null,
+        updated_at: row.updated_at,
+        verified: row.status === "expert_verified",
+      },
+    };
+  }
 
   if (name === "fieldCapture") {
     if ((body.action || "processCapture") !== "processCapture") {

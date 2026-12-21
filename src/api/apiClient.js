@@ -213,6 +213,10 @@ export const api = {
         ? { ...result, ...result.data, data: result.data }
         : result;
     },
+    fieldPhotoReport: (captureId) => request("/api/functions/fieldPhotoReport", {
+      method: "POST",
+      body: JSON.stringify({ capture_id: captureId }),
+    }),
   },
 
   research: {

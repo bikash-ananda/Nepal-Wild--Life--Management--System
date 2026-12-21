@@ -231,12 +231,12 @@ export default function PublicCapture() {
   };
 
   const handleCapture = async (photoDataUrl) => {
-    if (!consent || !consentAt) return;
+    if (!consent || !consentAt) return false;
     const capturedAt = new Date().toISOString();
     const captureId = createOfflineReportId();
     let reportAccessToken;
     try { reportAccessToken = createReportAccessToken(); }
-    catch (error) { toast({ title: lang === "np" ? "सुरक्षित रिपोर्ट तयार भएन" : "Secure report could not be prepared", description: error.message, variant: "destructive" }); return; }
+    catch (error) { toast({ title: lang === "np" ? "सुरक्षित रिपोर्ट तयार भएन" : "Secure report could not be prepared", description: error.message, variant: "destructive" }); return false; }
     setReportResult(null);
     setPendingPhoto(photoDataUrl);
     const fixAge = coords?.timestamp ? Date.now() - Number(coords.timestamp) : Infinity;
@@ -260,7 +260,7 @@ export default function PublicCapture() {
     } catch (error) {
       toast({ title: lang === "np" ? "तस्बिर फोनमा सुरक्षित गर्न सकिएन" : "Could not save photo on this device", description: error.message, variant: "destructive" });
     }
-    if (freshFix) return;
+    if (freshFix) return true;
     setCaptureLocationBusy(true);
     try {
       const freshCoords = await refreshGps();
@@ -284,6 +284,7 @@ export default function PublicCapture() {
     } finally {
       setCaptureLocationBusy(false);
     }
+    return true;
   };
 
   const handleSubmit = async () => {
@@ -417,7 +418,7 @@ export default function PublicCapture() {
           </div>
         ) : consent ? (
           <div className="mb-4">
-            <CameraViewfinder onCapture={handleCapture} disabled={submitting} />
+            <CameraViewfinder onCapture={handleCapture} disabled={submitting} lang={lang} />
           </div>
         ) : (
           <div className="mb-4 flex min-h-64 flex-col items-center justify-center rounded-3xl border-2 border-dashed border-emerald-200 bg-white p-6 text-center">
