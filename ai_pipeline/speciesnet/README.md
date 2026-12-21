@@ -10,7 +10,7 @@ This is a local, CPU-only SpeciesNet worker for the existing WLMS photo queue. I
 - Predictions stay **unverified**. A SpeciesNet score is an AI score, not a Nepal-specific accuracy claim. Human review remains the source of a confirmed observation.
 - The worker fails closed unless its local model manifest matches the pinned model and package and every listed artifact matches its SHA-256.
 
-The worker is not enabled by default. Do not start it until an operator has provisioned an offline cache, a separate PostgreSQL worker credential, and completed the isolated smoke test below. The first smoke attempt on one public upstream sample downloaded the model but failed before inference because package 4.0.3 tried to load the PyTorch checkpoint as a Keras/HDF5 file. No WLMS farmer photo was processed. The package pin below is being corrected and must pass the smoke test before rollout.
+The worker is not enabled by default. Do not start it until an operator has provisioned an offline cache, a separate PostgreSQL worker credential, and completed the isolated smoke test below. A public upstream sample ran with package 5.0.6 and returned one per-detection classification without component failures; the sample was classified as human, so this confirms runtime/output compatibility only and is not wildlife-accuracy evidence. No WLMS farmer photo has been processed. The worker image also checks at build time that its module imports as the non-root runtime user.
 
 ## Pinned runtime
 
@@ -19,10 +19,9 @@ The worker is not enabled by default. Do not start it until an operator has prov
 - Country hint: `NPL`
 - CPU only, bounded two-photo worker batches, maximum eight job claims per worker invocation.
 
-The pinned Kaggle classifier is a PyTorch `.pt` checkpoint. SpeciesNet package
-4.0.3 attempted to load that checkpoint as a Keras/HDF5 model and failed during
-the isolated smoke test. Version 5.0.6 loads the `.pt` checkpoint with PyTorch;
-keep the package and model cache manifest versions aligned.
+The pinned Kaggle classifier is a PyTorch `.pt` checkpoint. Package 4.0.3
+attempted to load it as a Keras/HDF5 model; package 5.0.6 loads it with PyTorch.
+Keep the package and model cache manifest versions aligned.
 
 Model package license, model-weight terms, MegaDetector terms, upstream attribution, model revision, and downloaded artifact hashes must be reviewed and recorded separately. Do not commit weights, credentials, wildlife media, or manifest files.
 
