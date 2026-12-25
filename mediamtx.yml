@@ -17,20 +17,19 @@ rtmpAddress: :1935
 hls: true
 hlsAddress: :8888
 hlsAllowOrigins:
-  - https://bikasheng.com.np
+  - https://wildlifemanagement.nicnepal.org
 hlsDirectory: ""
 webrtc: true
 webrtcAddress: :8889
 webrtcAllowOrigins:
-  - https://bikasheng.com.np
+  - https://wildlifemanagement.nicnepal.org
 webrtcLocalUDPAddress: :8189
 # Keep the UDP path for normal low-latency playback and expose the same ICE
 # port over TCP as a fallback for networks that block UDP.
 webrtcLocalTCPAddress: :8189
 webrtcAdditionalHosts:
-  - 169.58.25.131
-  - bikasheng.com.np
-  - 2a02:c207:2364:8298::1
+  - 20.200.175.72
+  - wildlifemanagement.nicnepal.org
 
 paths: {}
 pathDefaults:
