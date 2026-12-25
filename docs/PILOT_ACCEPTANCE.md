@@ -4,7 +4,7 @@ Run this against the deployed server with real records (`is_demo: false`). Each 
 observer, a result, and a pointer to evidence (screenshot, audit ID, log line, dump file). A pilot
 week does not start until every P0 item passes.
 
-**Environment:** `https://bikasheng.com.np` · API image version `APP_VERSION` · browser + phone model
+**Environment:** `https://wildlifemanagement.nicnepal.org` · API image version `APP_VERSION` · browser + phone model
 · date/time (Asia/Kathmandu) · operator.
 
 ## P0 — must pass before field use
