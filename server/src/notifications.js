@@ -3,7 +3,7 @@ import { addAudit } from "./db.js";
 
 const publicKey = String(process.env.VAPID_PUBLIC_KEY || "").trim();
 const privateKey = String(process.env.VAPID_PRIVATE_KEY || "").trim();
-const subject = String(process.env.VAPID_SUBJECT || "mailto:admin@bikasheng.com.np").trim();
+const subject = String(process.env.VAPID_SUBJECT || "mailto:admin@wildlifemanagement.nicnepal.org").trim();
 const pushConfigured = Boolean(publicKey && privateKey && subject);
 
 if (pushConfigured) webpush.setVapidDetails(subject, publicKey, privateKey);
