@@ -2,7 +2,7 @@
 
 **Study:** Human–monkey crop-raiding, Pokhara Metropolitan City, Ward 21
 
-**Target server:** Contabo VPS `169.58.25.131`
+**Target server:** Azure VM `20.200.175.72`
 **Camera named in the brief:** Dahua DH-P3I-PV / DH-P31-PV (confirm the product label and firmware)
 
 ## Decision
@@ -12,9 +12,9 @@ A direct camera-to-VPS connection can avoid a farm gateway and a paid cloud serv
 ```mermaid
 flowchart LR
   C[Dahua camera on farm LAN] --> R[Farm router]
-  R -->|VPN route or tightly restricted port mapping| M[MediaMTX on Contabo]
+  R -->|VPN route or tightly restricted port mapping| M[MediaMTX on Azure]
   M -->|Authenticated WebRTC / WHEP over HTTPS| U[Research web app]
-  C -->|Dahua event subscription and snapshot, if verified| A[Camera connector on Contabo]
+  C -->|Dahua event subscription and snapshot, if verified| A[Camera connector on Azure]
   A --> P[Private media API and PostgreSQL]
   P --> H[Human review queue]
   H --> N[Opt-in site alert]
@@ -25,12 +25,12 @@ The application now has an optional per-camera stream connector: administrators/
 ## Network decision tree
 
 1. Ask the farm ISP/router administrator whether the WAN address is public and routable. Compare the router WAN address with the address reported by an external IP check. Private or `100.64.0.0/10` WAN ranges commonly indicate upstream NAT/CGNAT; ask the ISP to confirm.
-2. If the site router can host WireGuard or another maintained VPN, connect the Contabo VPS to that VPN and route only to the camera's reserved LAN IP and required ports. This avoids exposing camera services directly.
-3. If VPN is not available but there is a public routable WAN address, the router can use a DDNS hostname and port mapping. Restrict the inbound source to `169.58.25.131` where the router permits it; forward only the exact tested service ports; use a dedicated read-only camera account and encrypted service where supported. Do not expose the camera's web admin or CGI interface to the whole internet.
+2. If the site router can host WireGuard or another maintained VPN, connect the Azure VM to that VPN and route only to the camera's reserved LAN IP and required ports. This avoids exposing camera services directly.
+3. If VPN is not available but there is a public routable WAN address, the router can use a DDNS hostname and port mapping. Restrict the inbound source to `20.200.175.72` where the router permits it; forward only the exact tested service ports; use a dedicated read-only camera account and encrypted service where supported. Do not expose the camera's web admin or CGI interface to the whole internet.
 4. If the site is behind CGNAT and the router cannot establish an outbound VPN/tunnel, a VPS-initiated connection cannot reach it. DDNS only maps a name to an address; it does not create inbound reachability. Dahua `eventManager.cgi?action=attach` is a persistent HTTP subscription initiated by the server toward the camera, not a camera-originated outbound push, so it does not bypass CGNAT.
 5. If no secure route exists and no additional site hardware is allowed, defer CCTV. Use the camera's microSD/DMSS manually as a temporary evidence path while continuing mobile capture.
 
-The `bikasheng.com.np` A record points to the Contabo VPS. It does not point to the farm router. A camera DDNS name must track the farm's public WAN address; configure that separately and never put a camera password in the DNS record or a browser URL.
+The `wildlifemanagement.nicnepal.org` A record points to the Azure VM. It does not point to the farm router. A camera DDNS name must track the farm's public WAN address; configure that separately and never put a camera password in the DNS record or a browser URL.
 
 ## Video path
 
@@ -66,7 +66,7 @@ The claimed event and CGI calls in the pasted brief (`eventManager.cgi`, `snapsh
 | Network | WAN address type, router VPN support, firewall rules, farm uplink test | Select VPN, restricted forward, or defer |
 | Local stream | VLC/FFmpeg read test, confirmed URL/codec/auth/TLS, audio disabled | Keep sanitized test notes; never commit credentials |
 | Event/snapshot | Captured event samples and JPEG responses from the unit | Implement parser only for observed messages |
-| VPS path | Secure connection from Contabo and MediaMTX WHEP playback from a phone | Record latency and reconnect behavior |
+| VPS path | Secure connection from Azure and MediaMTX WHEP playback from a phone | Record latency and reconnect behavior |
 | Research workflow | Snapshot enters private media, review queue, audit log, and site-scoped alert | Pilot acceptance |
 | Controls | Firmware-tested commands, role policy, timeout behavior, field safety approval | Keep disabled until all gates pass |
 
