@@ -1438,7 +1438,7 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
       [camera.id, `${makePathName(camera.id)}_rtmp`, hashOneTimeSecret(secret), request.user.id]
     );
     const pathName = `${makePathName(camera.id)}_rtmp`;
-    const host = String(process.env.CAMERA_RTMP_PUBLIC_HOST || "bikasheng.com.np").trim();
+    const host = String(process.env.CAMERA_RTMP_PUBLIC_HOST || "wildlifemanagement.nicnepal.org").trim();
     const publishUrl = `rtmp://${host}:1935/${pathName}?user=${encodeURIComponent(camera.id)}&pass=${encodeURIComponent(secret)}`;
     reply.header("Cache-Control", "no-store");
     return reply.code(201).send({
