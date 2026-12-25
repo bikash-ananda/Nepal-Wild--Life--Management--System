@@ -41,7 +41,7 @@ Create or rotate a per-camera webhook credential as an administrator:
 POST /api/cameras/{cameraId}/events/webhook-credentials
 ```
 
-Configure the camera to POST to `https://bikasheng.com.np/api/v1/camera/events` using HTTP Basic authentication. Use the returned camera UUID as the username and the one-time password as the password. Do not put credentials in the URL. The endpoint accepts one JPEG file in multipart form plus event fields, or JSON with `event_type`, `timestamp`, and `snapshot_base64`. HTTP Basic authentication supplies the camera UUID, so the event body does not choose which camera it belongs to. It validates the JPEG, saves it to private media storage, and creates a `CameraEvent` with `pending_review` status. It never classifies the event as a monkey or triggers an actuator.
+Configure the camera to POST to `https://wildlifemanagement.nicnepal.org/api/v1/camera/events` using HTTP Basic authentication. Use the returned camera UUID as the username and the one-time password as the password. Do not put credentials in the URL. The endpoint accepts one JPEG file in multipart form plus event fields, or JSON with `event_type`, `timestamp`, and `snapshot_base64`. HTTP Basic authentication supplies the camera UUID, so the event body does not choose which camera it belongs to. It validates the JPEG, saves it to private media storage, and creates a `CameraEvent` with `pending_review` status. It never classifies the event as a monkey or triggers an actuator.
 
 The camera must be able to reach the public HTTPS endpoint. If its Alarm Center cannot configure HTTP Basic authentication, the existing VPN-routed Dahua event listener remains available; do not expose the camera's control/web ports to the internet.
 
