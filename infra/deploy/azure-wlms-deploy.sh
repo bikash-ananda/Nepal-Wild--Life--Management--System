@@ -99,7 +99,7 @@ healthy=0
 for attempt in $(seq 1 60); do
   if curl -fsS --max-time 5 http://127.0.0.1:13000/api/health | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"' &&
      curl -fsS --max-time 5 http://127.0.0.1:18080/ >/dev/null &&
-     curl -kfsS --max-time 8 --resolve bikasheng.com.np:443:127.0.0.1 https://bikasheng.com.np/api/health | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"'; then
+     curl -kfsS --max-time 8 --resolve wildlifemanagement.nicnepal.org:443:127.0.0.1 https://wildlifemanagement.nicnepal.org/api/health | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"'; then
     healthy=1
     break
   fi
