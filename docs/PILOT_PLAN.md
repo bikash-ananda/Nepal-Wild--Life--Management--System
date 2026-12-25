@@ -1,7 +1,7 @@
 # Pilot plan: from prototype to verified field use
 
 **Pilot focus:** human–monkey crop-raiding, Pokhara Metropolitan City, Ward 21
-**Target server:** Contabo VPS `169.58.25.131`, domain `bikasheng.com.np`
+**Target server:** Azure VM `20.200.175.72`, domain `wildlifemanagement.nicnepal.org`
 **Baseline:** commit `8b64c55`
 
 This plan supersedes nothing in `docs/PHASED_ROADMAP.md`; it sequences the remaining work so the
