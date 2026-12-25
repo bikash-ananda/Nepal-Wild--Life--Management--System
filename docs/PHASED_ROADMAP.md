@@ -2,7 +2,7 @@
 
 **Pilot focus:** Human–monkey agricultural conflict in Pokhara Metropolitan City, Ward 21
 
-**Deployment target:** Contabo VPS at 169.58.25.131
+**Deployment target:** Azure VM at 20.200.175.72
 
 **Product direction:** Mobile-first field reporting and research workflow
 **Camera streaming:** Per-camera route setup and authenticated live-view relay are implemented; event-triggered image ingestion remains a later phase.
@@ -125,7 +125,7 @@ Start with a responsive installable web app (PWA) for personal phones. Capture G
 
 - Implemented camera identity and site setup, per-camera public/DDNS or VPN route profiles, RTSP/RTSPS and HLS source types, VPS-side connection testing, encrypted server-side passwords, MediaMTX path configuration, and authenticated WebRTC live view.
 - Each camera stores an independent router/network name, host, mapped port, stream path, credentials, and transport. One farm's route does not determine another camera's connection.
-- Test farm routing, exact model/firmware, stream path, codec, camera credentials, router access rules, and playback on the live Contabo server before field use. A UI connection profile cannot create a router port forward or VPN on its own.
+- Test farm routing, exact model/firmware, stream path, codec, camera credentials, router access rules, and playback on the live Azure server before field use. A UI connection profile cannot create a router port forward or VPN on its own.
 - When using public port forwarding, restrict inbound source addresses to the VPS, use a dedicated least-privilege camera account, require encrypted transport where supported, and monitor/revoke the rule after the pilot. Never put camera credentials in browser code or logs.
 - If the site is behind CGNAT, either use a router-supported outbound VPN/tunnel or defer camera integration. DDNS and Dahua's server-side event subscription do not create a route through CGNAT by themselves.
 - Measure end-to-end latency on the actual farm uplink instead of promising a fixed sub-500 ms result. UDP 8189 must reach the VPS for WebRTC media; configure TURN only if field networks block direct UDP.
