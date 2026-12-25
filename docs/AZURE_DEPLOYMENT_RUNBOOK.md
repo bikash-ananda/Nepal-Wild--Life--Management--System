@@ -24,7 +24,7 @@ The helper is deliberately tied to the last operator-verified host layout:
 - Compose project: `wlms`; required services: `db`, `api`, and `web`.
 - Host-local API health route: `http://127.0.0.1:13000/api/health`.
 - Host-local web route: `http://127.0.0.1:18080/`.
-- Host Caddy route: `https://bikasheng.com.np/api/health`.
+- Host Caddy route: `https://wildlifemanagement.nicnepal.org/api/health`.
 
 The two Azure override files are expected to remain untracked and are preserved. The helper refuses to deploy if any other tracked or untracked local change is present. It also refuses if the checkout is not on `main`, the origin is not this repository, the requested SHA is not the current `origin/main` head, the update is not a fast-forward, or required services are not already running.
 
@@ -72,7 +72,7 @@ Before enabling the workflow on a host, an authorized operator must confirm:
 - [ ] `docker compose -p wlms -f /opt/wlms/docker-compose.yml -f /opt/wlms/compose.azure.yml config --quiet` succeeds.
 - [ ] The `db`, `api`, and `web` services are already running.
 - [ ] Ports 13000 and 18080 are bound locally as documented.
-- [ ] Host Caddy serves `bikasheng.com.np` and the API health route returns `status: ok`.
+- [ ] Host Caddy serves `wildlifemanagement.nicnepal.org` and the API health route returns `status: ok`.
 - [ ] The SSH host key is independently verified and stored in `WLMS_DEPLOY_KNOWN_HOSTS`.
 - [ ] The deployment user can execute the helper with `sudo -n`.
 - [ ] A manual PostgreSQL restore has been tested separately; a dump file existing is not proof of restore readiness.
@@ -88,7 +88,7 @@ sudo git -c safe.directory=/opt/wlms -C /opt/wlms remote get-url origin
 docker compose -p wlms -f /opt/wlms/docker-compose.yml -f /opt/wlms/compose.azure.yml ps
 curl -fsS http://127.0.0.1:13000/api/health
 curl -fsSI http://127.0.0.1:18080/
-curl -kfsS --resolve bikasheng.com.np:443:127.0.0.1 https://bikasheng.com.np/api/health
+curl -kfsS --resolve wildlifemanagement.nicnepal.org:443:127.0.0.1 https://wildlifemanagement.nicnepal.org/api/health
 ```
 
 Never publish `.env`, private keys, camera credentials, database dumps, farmer contact details, exact farm coordinates, or private media in GitHub issues or logs.
