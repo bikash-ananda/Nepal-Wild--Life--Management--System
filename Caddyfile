@@ -1,4 +1,4 @@
-bikasheng.com.np {
+wildlifemanagement.nicnepal.org {
 	encode zstd gzip
 	handle_path /media/* {
 		reverse_proxy mediamtx:8889 {
