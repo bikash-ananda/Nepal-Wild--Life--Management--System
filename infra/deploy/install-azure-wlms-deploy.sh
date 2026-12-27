@@ -30,9 +30,9 @@ install -o root -g root -m 0700 "$frontend_helper" /usr/local/sbin/wlms-deploy-f
 
 sudoers_tmp="$(mktemp /etc/sudoers.d/wlms-deploy.XXXXXX)"
 trap 'rm -f "$sudoers_tmp"' EXIT
-printf '%s ALL=(root) NOPASSWD: /usr/local/sbin/wlms-deploy *\n' "$deploy_user" > "$sudoers_tmp"
+printf '%s ALL=(root) NOPASSWD: /usr/local/sbin/wlms-deploy *, /usr/local/sbin/wlms-deploy-frontend *\n' "$deploy_user" > "$sudoers_tmp"
 chmod 0440 "$sudoers_tmp"
 visudo -cf "$sudoers_tmp" >/dev/null || fail "sudoers validation failed; existing policy was not replaced."
 install -o root -g root -m 0440 "$sudoers_tmp" /etc/sudoers.d/wlms-deploy
 visudo -cf /etc/sudoers >/dev/null || fail "Global sudoers validation failed."
-printf 'WLMS deploy helper installed for %s. Git metadata is owned by %s:%s. Verify with: sudo -u %s sudo -n -l /usr/local/sbin/wlms-deploy\n' "$deploy_user" "$repo_owner" "$repo_group" "$deploy_user"
+printf 'WLMS full and frontend-only deploy helpers installed for %s. Git metadata is owned by %s:%s. Verify with: sudo -u %s sudo -n -l\n' "$deploy_user" "$repo_owner" "$repo_group" "$deploy_user"
