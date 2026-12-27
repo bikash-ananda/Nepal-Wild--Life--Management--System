@@ -12,10 +12,9 @@ readonly archive="/tmp/wlms-web-$sha.tar"
 readonly repo="/opt/wlms"
 readonly compose_base="$repo/docker-compose.yml"
 readonly compose_azure="$repo/compose.azure.yml"
-readonly media_override="$repo/mediamtx.azure.yml"
 readonly project="wlms"
 [[ -s "$archive" && -f "$archive" ]] || fail "Expected uploaded frontend image archive is missing."
-[[ -f "$compose_base" && -f "$compose_azure" && -f "$media_override" ]] || fail "Production Compose files are missing."
+[[ -f "$compose_base" && -f "$compose_azure" ]] || fail "Production Compose files are missing."
 install -d -o root -g root -m 755 /run/lock
 exec 9>/run/lock/wlms-deploy.lock
 flock -n 9 || fail "Another WLMS deployment is running."
@@ -43,8 +42,8 @@ if ! "${compose_new[@]}" up -d --no-deps --no-build web >&2; then
 fi
 healthy=0
 for attempt in $(seq 1 30); do
-  if curl -fsS --max-time 5 http://127.0.0.1:18080/ >/dev/null &&
-     curl -kfsS --max-time 8 --resolve wildlifemanagement.nicnepal.org:443:127.0.0.1 https://wildlifemanagement.nicnepal.org/ >/dev/null; then
+  if curl -kfsS --max-time 8 --resolve wildlifemanagement.nicnepal.org:443:127.0.0.1 https://wildlifemanagement.nicnepal.org/ >/dev/null &&
+     curl -kfsS --max-time 8 --resolve wildlifemanagement.nicnepal.org:443:127.0.0.1 https://wildlifemanagement.nicnepal.org/api/health >/dev/null; then
     healthy=1
     break
   fi
