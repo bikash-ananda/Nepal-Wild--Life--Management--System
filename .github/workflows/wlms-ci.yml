@@ -158,9 +158,9 @@ jobs:
           test -n "$DEPLOY_KEY"
           test -n "$KNOWN_HOSTS"
           install -m 700 -d ~/.ssh
-          printf '%s\\n' "$DEPLOY_KEY" > ~/.ssh/wlms_deploy
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/wlms_deploy
           chmod 600 ~/.ssh/wlms_deploy
-          printf '%s\\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
       - name: Transfer image and update only the web container
         env:
@@ -172,17 +172,17 @@ jobs:
           test -n "$DEPLOY_HOST"
           test -n "$DEPLOY_USER"
           DEPLOY_HOST_KEY_ALIAS="${DEPLOY_HOST_KEY_ALIAS:-$DEPLOY_HOST}"
-          scp -i ~/.ssh/wlms_deploy -o IdentitiesOnly=yes -o BatchMode=yes \\
-            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts \\
-            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \\
+          scp -i ~/.ssh/wlms_deploy -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts \
+            -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
             /tmp/wlms-web.tar "$DEPLOY_USER@$DEPLOY_HOST:/tmp/wlms-web-${GITHUB_SHA}.tar"
-          DEPLOY_OUTPUT="$(ssh -i ~/.ssh/wlms_deploy -o IdentitiesOnly=yes -o BatchMode=yes \\
-            -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \\
-            -o UserKnownHostsFile=~/.ssh/known_hosts -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \\
-            "$DEPLOY_USER@$DEPLOY_HOST" \\
+          DEPLOY_OUTPUT="$(ssh -i ~/.ssh/wlms_deploy -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o ConnectTimeout=15 -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/known_hosts -o HostKeyAlias="$DEPLOY_HOST_KEY_ALIAS" \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
             "sudo -n /usr/local/sbin/wlms-deploy-frontend '${GITHUB_SHA}'")"
-          printf '%s\\n' "$DEPLOY_OUTPUT"
-          [[ "$(printf '%s\\n' "$DEPLOY_OUTPUT" | tail -n 1)" == "FRONTEND_DEPLOYED_SHA=${GITHUB_SHA}" ]]
+          printf '%s\n' "$DEPLOY_OUTPUT"
+          [[ "$(printf '%s\n' "$DEPLOY_OUTPUT" | tail -n 1)" == "FRONTEND_DEPLOYED_SHA=${GITHUB_SHA}" ]]
 
   deploy:
     name: Deploy WLMS to Azure VM
