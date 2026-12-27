@@ -3,8 +3,8 @@ set -Eeuo pipefail
 umask 077
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
-fail() { printf 'WLMS frontend deploy ERROR: %s\\n' "$1" >&2; exit 1; }
-log() { printf '%s WLMS frontend deploy: %s\\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$1" >&2; }
+fail() { printf 'WLMS frontend deploy ERROR: %s\n' "$1" >&2; exit 1; }
+log() { printf '%s WLMS frontend deploy: %s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$1" >&2; }
 [[ "$(id -u)" -eq 0 ]] || fail "This helper must run as root."
 [[ "$#" -eq 1 && "$1" =~ ^[a-f0-9]{40}$ ]] || fail "Usage: wlms-deploy-frontend <40-character-main-commit-sha>."
 readonly sha="$1"
@@ -33,11 +33,11 @@ rollback_image="wlms-web:rollback-$stamp"
 docker image tag "$previous_id" "$rollback_image"
 override="$(mktemp /run/wlms-web-image.XXXXXX.yml)"
 trap 'rm -f "$override"' EXIT
-printf 'services:\\n  web:\\n    image: %s\\n' "$image" > "$override"
+printf 'services:\n  web:\n    image: %s\n' "$image" > "$override"
 compose_new=(docker compose -p "$project" -f "$compose_base" -f "$compose_azure" -f "$override")
 log "Updating only the web service to $image; API, database, MediaMTX and Caddy are not recreated."
 if ! "${compose_new[@]}" up -d --no-deps --no-build web >&2; then
-  printf 'services:\\n  web:\\n    image: %s\\n' "$rollback_image" > "$override"
+  printf 'services:\n  web:\n    image: %s\n' "$rollback_image" > "$override"
   "${compose[@]}" -f "$override" up -d --no-deps --no-build web >&2 || true
   fail "Frontend update failed; previous web image rollback was attempted."
 fi
@@ -52,9 +52,9 @@ for attempt in $(seq 1 30); do
 done
 if [[ "$healthy" -ne 1 ]]; then
   log "New frontend failed health checks; restoring previous web image."
-  printf 'services:\\n  web:\\n    image: %s\\n' "$rollback_image" > "$override"
+  printf 'services:\n  web:\n    image: %s\n' "$rollback_image" > "$override"
   "${compose[@]}" -f "$override" up -d --no-deps --no-build web >&2 || fail "Health check failed and automatic frontend rollback also failed."
   fail "Frontend health check failed; previous web image was restored."
 fi
 log "Frontend-only deployment verified."
-printf 'FRONTEND_DEPLOYED_SHA=%s\\n' "$sha"
+printf 'FRONTEND_DEPLOYED_SHA=%s\n' "$sha"
