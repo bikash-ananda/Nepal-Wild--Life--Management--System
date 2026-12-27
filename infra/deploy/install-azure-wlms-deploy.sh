@@ -24,6 +24,9 @@ chown -R "$repo_owner:$repo_group" "$repo_dir/.git"
 runuser -u "$repo_owner" -- env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin git -c safe.directory="$repo_dir" -C "$repo_dir" status --short --branch >/dev/null || fail "Git metadata is not usable by checkout owner '$repo_owner'."
 
 install -o root -g root -m 0700 "$helper" /usr/local/sbin/wlms-deploy
+frontend_helper="$repo_dir/infra/deploy/azure-wlms-deploy-frontend.sh"
+[[ -f "$frontend_helper" ]] || fail "Frontend deployment helper is missing."
+install -o root -g root -m 0700 "$frontend_helper" /usr/local/sbin/wlms-deploy-frontend
 
 sudoers_tmp="$(mktemp /etc/sudoers.d/wlms-deploy.XXXXXX)"
 trap 'rm -f "$sudoers_tmp"' EXIT
