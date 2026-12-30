@@ -121,6 +121,9 @@ parts = urlsplit(url)
 host, port = parts.hostname, parts.port or 554
 ws_path = "/rtspoverwebsocket"
 tls = ssl.create_default_context()
+# The DoLynk gateway only accepts TLS 1.2 with AES128-SHA, which Python disables by default.
+tls.set_ciphers("AES128-SHA:@SECLEVEL=1")
+tls.maximum_version = ssl.TLSVersion.TLSv1_2
 key = base64.b64encode(secrets.token_bytes(16)).decode("ascii")
 browser_headers = os.environ.get("DOLYNK_BROWSER_HEADERS") == "1"
 extra_headers = (

@@ -9,7 +9,8 @@ async function request(path, options = {}) {
     credentials: "include",
     ...options,
     headers: {
-      ...(options.body instanceof FormData
+      // Fastify rejects a JSON content type on a request with no body.
+      ...(options.body === undefined || options.body instanceof FormData
         ? {}
         : { "Content-Type": "application/json" }),
       ...options.headers,
