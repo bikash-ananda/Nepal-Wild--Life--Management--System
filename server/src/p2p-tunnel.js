@@ -29,8 +29,8 @@ export function p2pEnabled(env = process.env) {
   return parsePortRange(env.CAMERA_P2P_PORT_RANGE) !== null;
 }
 
-export function deterrenceAllowed(env = process.env) {
-  return String(env.CAMERA_P2P_DETERRENCE_ENABLED || "").toLowerCase() === "true";
+export function deterrenceAllowed() {
+  return false;
 }
 
 export function p2pTarget(port, env = process.env) {
@@ -65,7 +65,7 @@ export function normalizeTunnelProfile(input, env = process.env) {
     light_control_enabled: body.light_control_enabled === true,
   };
   if ((profile.siren_control_enabled || profile.light_control_enabled) && !deterrenceAllowed(env)) {
-    throw httpError(409, "Manual siren/light control is disabled on this server (CAMERA_P2P_DETERRENCE_ENABLED). Update the study protocol and AGENTS.md before enabling it.");
+    throw httpError(409, "Siren and light controls are disabled during the research pilot.");
   }
   return profile;
 }

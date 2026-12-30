@@ -24,9 +24,8 @@ webrtcAddress: :8889
 webrtcAllowOrigins:
   - https://wildlifemanagement.nicnepal.org
 webrtcLocalUDPAddress: :8189
-# Keep the UDP path for normal low-latency playback and expose the same ICE
-# port over TCP as a fallback for networks that block UDP.
-webrtcLocalTCPAddress: :8189
+# Only WebRTC UDP is published; the RTMP listener stays on the private network.
+webrtcLocalTCPAddress: ""
 webrtcAdditionalHosts:
   - 20.200.175.72
   - wildlifemanagement.nicnepal.org

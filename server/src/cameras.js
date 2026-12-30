@@ -1,17 +1,25 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import dns from "node:dns/promises";
 import net from "node:net";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { addAudit } from "./db.js";
 import { canReadRecord, canReadSite, createRecord, getRecord } from "./records.js";
 import { deleteCameraSnapshot, saveCameraSnapshot } from "./media.js";
 import { authorizeCallMediaRequest } from "./call-sessions.js";
 import { audioEvidenceEnabled, cameraAudioAvailable } from "./audio-policy.js";
 import { deterrenceAllowed, normalizeTunnelProfile, p2pEnabled, p2pTarget, parsePortRange, privateControlRoute } from "./p2p-tunnel.js";
+import { createDoLynkClient, dolynkConfigured } from "./dolynk.js";
 
 const managerRoles = new Set(["admin"]);
 const farmOperatorRoles = new Set(["admin", "user", "farmer"]);
 const viewerRoles = new Set(["admin", "researcher", "reviewer", "technician", "user", "farmer"]);
 const mediaApiBase = () => process.env.MEDIAMTX_API_URL || "http://mediamtx:9997";
+const dolynk = createDoLynkClient();
+const dolynkWorkers = new Map();
+const dolynkErrors = new Map();
+const dolynkPublisher = fileURLToPath(new URL("../camera/dolynk/publish_mediamtx.py", import.meta.url));
+export const mediaPathOnline = (path) => path?.ready === true || path?.online === true;
 
 function httpError(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
@@ -167,6 +175,7 @@ function normalizeConnection(value) {
   const eventListenerEnabled = input.event_listener_enabled === true;
   const sirenControlEnabled = input.siren_control_enabled === true;
   const lightControlEnabled = input.light_control_enabled === true;
+  if (sirenControlEnabled || lightControlEnabled) throw httpError(403, "Siren and light controls are disabled during the research pilot.");
   const audioEnabled = input.audio_enabled === true;
   if (audioEnabled && !audioEvidenceEnabled()) throw httpError(409, "Camera audio is disabled for the current image-only pilot.");
   const controlPort = Number(input.control_port || 80);
@@ -261,7 +270,7 @@ async function probeWithMediaMTX(connection) {
       const response = await mediaRequest(`/v3/paths/get/${encodeURIComponent(testName)}`);
       if (response.ok) {
         const status = await response.json().catch(() => ({}));
-        if (status.online === true) {
+        if (mediaPathOnline(status)) {
           return { success: true, message: "The VPS received camera media. This confirms the source route; browser playback is checked after activation.", tracks: status.tracks2?.length || status.tracks?.length || 0 };
         }
       }
@@ -389,7 +398,6 @@ const cameraEventWebSocketSubscribers = new Map();
 const cameraEventState = new Map();
 const eventWorkers = new Map();
 const lastEventCaptureAt = new Map();
-const sirenSafetyTimers = new Map();
 
 function publishCameraEvent(cameraId, event) {
   publishCameraWebSocket(cameraId, "camera-event", event);
@@ -779,10 +787,11 @@ async function listCameraStatuses(app, pool, user) {
   const cameras = await pool.query(
     `SELECT r.id, r.data, COALESCE(p.path_name,c.path_name) AS path_name,
        CASE WHEN p.camera_id IS NOT NULL THEN 'configured' ELSE c.state END AS state,
-       CASE WHEN p.camera_id IS NOT NULL THEN 'RTMP publisher' ELSE c.network_label END AS network_label,
-       c.last_test_status, c.last_test_at, c.last_applied_at, c.last_error
+       CASE WHEN d.camera_id IS NOT NULL THEN 'DoLynk cloud' WHEN p.camera_id IS NOT NULL THEN 'RTMP publisher' ELSE c.network_label END AS network_label,
+       c.last_test_status, c.last_test_at, c.last_applied_at, c.last_error, (d.camera_id IS NOT NULL) AS is_dolynk
      FROM app_records r LEFT JOIN camera_connections c ON c.camera_id = r.id
      LEFT JOIN camera_publish_credentials p ON p.camera_id = r.id
+     LEFT JOIN dolynk_camera_profiles d ON d.camera_id = r.id
      WHERE r.entity='Camera' ORDER BY r.created_at DESC LIMIT 1000`
   );
   const visible = cameras.rows.filter((row) => canReadSite(user, { ...row.data, id: row.id }));
@@ -790,7 +799,7 @@ async function listCameraStatuses(app, pool, user) {
   const pathResponse = await mediaRequest("/v3/paths/list?itemsPerPage=1000").catch(() => null);
   if (pathResponse?.ok) {
     const payload = await pathResponse.json().catch(() => ({}));
-    onlinePaths = new Set((payload.items || []).filter((path) => path.online).map((path) => path.name));
+    onlinePaths = new Set((payload.items || []).filter(mediaPathOnline).map((path) => path.name));
   }
   return visible.map((row) => ({
     camera_id: row.id,
@@ -801,7 +810,7 @@ async function listCameraStatuses(app, pool, user) {
     last_test_status: row.last_test_status || "never",
     last_test_at: row.last_test_at,
     last_applied_at: row.last_applied_at,
-    last_error: row.last_error || "",
+    last_error: row.is_dolynk && !onlinePaths.has(row.path_name) ? (dolynkErrors.get(row.id) || "") : (row.last_error || ""),
     media_service_available: Boolean(pathResponse?.ok),
   }));
 }
@@ -887,7 +896,7 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
     if (!row) return { connection: safeConnection(null), ...control };
     const status = await mediaRequest(`/v3/paths/get/${encodeURIComponent(row.path_name)}`).catch(() => null);
     const pathStatus = status?.ok ? await status.json().catch(() => ({})) : {};
-    return { connection: safeConnection(row, pathStatus.online === true), ...control };
+    return { connection: safeConnection(row, mediaPathOnline(pathStatus)), ...control };
   });
 
   app.get("/api/cameras/:id/events", { preHandler: requireAuth }, async (request, reply) => {
@@ -1008,6 +1017,52 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
     }, 20000);
     response.once("close", cleanup);
     response.once("error", cleanup);
+  });
+
+  app.post("/api/cameras/dolynk", {
+    preHandler: requireAuth,
+    config: { rateLimit: { max: 8, timeWindow: "10 minutes" } },
+  }, async (request, reply) => {
+    requireManager(request.user);
+    if (!checkOrigin(request, reply)) return;
+    if (!dolynkConfigured()) throw httpError(503, "DoLynk Developer credentials are not configured on the server.");
+    const name = String(request.body?.name || "").trim();
+    const siteId = String(request.body?.site_id || "");
+    const deviceId = String(request.body?.device_id || "").trim();
+    if (!name || name.length > 120 || !/^[A-Za-z0-9]{1,120}$/.test(deviceId)) throw httpError(400, "Enter a camera name and an alphanumeric DoLynk device ID.");
+    const site = await getRecord(pool, "Site", siteId);
+    if (!site) throw httpError(400, "Select an existing research site first.");
+    if (!canReadRecord(request.user, "Site", site)) throw httpError(403, "You do not have access to this site's cameras.");
+    const id = randomUUID();
+    const pathName = `${makePathName(id)}_rtmp`;
+    const secret = createOneTimeSecret();
+    const encrypted = encryptPassword(secret);
+    const configured = await mediaRequest(`/v3/config/paths/add/${encodeURIComponent(pathName)}`, {
+      method: "POST", body: JSON.stringify({ source: "publisher" }),
+    });
+    if (!configured.ok) throw httpError(502, "The media relay could not create the camera path.");
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const camera = {
+        id, name, camera_id: `CAM-${id.slice(0, 8).toUpperCase()}`, brand: "Dahua", model: "DoLynk camera",
+        site_id: siteId, site_name: String(site.name || ""), ward: String(site.ward || ""),
+        municipality: "Pokhara", district: "Kaski", inventory_status: "configured", online_status: "unknown",
+        stream_status: "configured", ai_status: "disabled", recording_enabled: false, audio_enabled: false, is_demo: false,
+      };
+      await client.query("INSERT INTO app_records (entity,id,data,created_by,updated_by) VALUES ('Camera',$1,$2::jsonb,$3,$3)", [id, JSON.stringify(camera), request.user.id]);
+      await client.query("INSERT INTO camera_publish_credentials (camera_id,path_name,token_hash,created_by) VALUES ($1,$2,$3,$4)", [id, pathName, hashOneTimeSecret(secret), request.user.id]);
+      await client.query("INSERT INTO dolynk_camera_profiles (camera_id,device_id,password_ciphertext,password_iv,password_tag) VALUES ($1,$2,$3,$4,$5)", [id, deviceId, encrypted.ciphertext, encrypted.iv, encrypted.tag]);
+      await client.query("COMMIT");
+      await addAudit(request.user.id, "camera.dolynk.create", "Camera", id, { site_id: siteId }).catch(() => {});
+      return reply.code(201).send({ camera, message: "Camera added. The cloud publisher will connect shortly; live video is not yet verified." });
+    } catch (error) {
+      if (client) await client.query("ROLLBACK").catch(() => {});
+      await deleteMediaPath(pathName).catch(() => {});
+      if (error.code === "23505") throw httpError(409, "This DoLynk device is already registered.");
+      throw error;
+    } finally { client?.release(); }
   });
 
   app.post("/api/cameras/test-connection", {
@@ -1142,7 +1197,7 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
       const finalConnection = await connectionFor(pool, id);
       const pathStatusResponse = await mediaRequest(`/v3/paths/get/${encodeURIComponent(finalConnection.path_name)}`).catch(() => null);
       const pathStatus = pathStatusResponse?.ok ? await pathStatusResponse.json().catch(() => ({})) : {};
-      return reply.code(201).send({ camera: record, connection: safeConnection(finalConnection, pathStatus.online === true) });
+      return reply.code(201).send({ camera: record, connection: safeConnection(finalConnection, mediaPathOnline(pathStatus)) });
     } catch (error) {
       if (!committed) await client.query("ROLLBACK").catch(() => {});
       if (error.code === "23505") return reply.code(409).send({ error: "This camera ID or connection already exists." });
@@ -1199,6 +1254,31 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
     }
     await addAudit(request.user.id, "camera.connection.apply", "Camera", camera.id);
     return { connection: safeConnection(await connectionFor(pool, camera.id)) };
+  });
+
+  app.get("/api/cameras/:id/dolynk", { preHandler: requireAuth }, async (request, reply) => {
+    if (!viewerRoles.has(request.user.role)) return reply.code(403).send({ error: "Your role cannot view cameras." });
+    await authorizedCamera(pool, request.user, request.params.id);
+    const result = await pool.query("SELECT 1 FROM dolynk_camera_profiles WHERE camera_id=$1", [request.params.id]);
+    reply.header("Cache-Control", "no-store");
+    return { configured: result.rowCount > 0 };
+  });
+
+  app.post("/api/cameras/:id/control/dolynk-ptz", {
+    preHandler: requireAuth,
+    config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+  }, async (request, reply) => {
+    requireFarmOperator(request.user);
+    if (!checkOrigin(request, reply)) return;
+    const camera = await authorizedCamera(pool, request.user, request.params.id);
+    const result = await pool.query("SELECT device_id FROM dolynk_camera_profiles WHERE camera_id=$1", [camera.id]);
+    if (!result.rowCount) throw httpError(409, "This camera has no DoLynk control profile.");
+    const direction = String(request.body?.direction || "");
+    const operation = { Up: "0", Down: "1", Left: "2", Right: "3" }[direction];
+    if (!operation) throw httpError(400, "Choose up, down, left, or right.");
+    await dolynk.move(result.rows[0].device_id, operation, 500);
+    await addAudit(request.user.id, "camera.dolynk.ptz", "Camera", camera.id, { direction, duration_ms: 500 }).catch(() => {});
+    return { success: true, direction, duration_ms: 500 };
   });
 
   app.post("/api/cameras/:id/control/ptz", {
@@ -1268,48 +1348,8 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
   }, async (request, reply) => {
     requireFarmOperator(request.user);
     if (!checkOrigin(request, reply)) return;
-    const camera = await authorizedCamera(pool, request.user, request.params.id);
-    const connection = await controlProfileFor(pool, camera.id);
-    if (!connection || !connection.enabled || connection.state !== "configured") throw httpError(409, "Apply a working camera stream route before using controls.");
-    if (!privateControlRoute(connection)) throw httpError(409, "Camera controls require a private VPN route or the P2P control tunnel. Public camera control ports are not allowed.");
-    requireSupportedDahuaCamera(camera, true, "manual deterrence");
-    if (connection.network_mode === "p2p_tunnel" && !deterrenceAllowed()) throw httpError(409, "Manual siren/light control is disabled on this server.");
-    const body = request.body || {};
-    const device = String(body.device || "");
-    const state = String(body.state || "").toLowerCase();
-    if (device === "siren" && !["on", "off"].includes(state)) return reply.code(400).send({ error: "Choose siren on or off." });
-    if (device === "light" && !["manual", "off"].includes(state)) return reply.code(400).send({ error: "Choose light manual or off." });
-    if (!["siren", "light"].includes(device)) return reply.code(400).send({ error: "Choose siren or light." });
-    if (device === "siren" && connection.siren_control_enabled !== true) throw httpError(409, "Manual siren control is not enabled in this camera's setup.");
-    if (device === "light" && connection.light_control_enabled !== true) throw httpError(409, "Manual light control is not enabled in this camera's setup.");
-
-    const password = connection.password_ciphertext ? decryptPassword(connection) : "";
-    const commandPath = device === "siren"
-      ? `/cgi-bin/coaxialControlIO.cgi?action=control&channel=1&info[0].Type=2&info[0].IO=${state === "on" ? 1 : 2}`
-      : `/cgi-bin/configManager.cgi?action=setConfig&Lighting[0][0].Mode=${state === "manual" ? "Manual" : "Off"}`;
-    const response = await dahuaGet(connection, password, commandPath, 5000);
-    const responseText = await response.text().catch(() => "");
-    if (/(^|\b)(error|failed|failure)(\b|$)/i.test(responseText)) throw httpError(502, "The camera did not accept that manual control command. Verify API support for its firmware.");
-
-    if (device === "siren") {
-      const existing = sirenSafetyTimers.get(camera.id);
-      if (existing) clearTimeout(existing.timer);
-      sirenSafetyTimers.delete(camera.id);
-      if (state === "on") {
-        const safety = { off: async () => {
-          const offResponse = await dahuaGet(connection, password, "/cgi-bin/coaxialControlIO.cgi?action=control&channel=1&info[0].Type=2&info[0].IO=2", 5000);
-          const offText = await offResponse.text().catch(() => "");
-          if (/(^|\b)(error|failed|failure)(\b|$)/i.test(offText)) throw httpError(502, "The camera rejected its automatic siren safety-off command.");
-        } };
-        safety.timer = setTimeout(async () => {
-          sirenSafetyTimers.delete(camera.id);
-          await safety.off().catch((error) => request.log.error({ cameraId: camera.id, message: error.message }, "Automatic siren safety-off failed"));
-        }, 10000);
-        sirenSafetyTimers.set(camera.id, safety);
-      }
-    }
-    await addAudit(request.user.id, `camera.deterrence.${device}.${state}`, "Camera", camera.id, { device, state, manual: true });
-    return { success: true, device, state, auto_off_seconds: device === "siren" && state === "on" ? 10 : 0 };
+    await authorizedCamera(pool, request.user, request.params.id);
+    return reply.code(403).send({ error: "Siren and light controls are disabled during the research pilot." });
   });
 
   app.get("/api/cameras/:id/control-tunnel", { preHandler: requireAuth }, async (request, reply) => {
@@ -1430,6 +1470,8 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
     requireManager(request.user);
     if (!checkOrigin(request, reply)) return;
     const camera = await authorizedCamera(pool, request.user, request.params.id);
+    const cloud = await pool.query("SELECT 1 FROM dolynk_camera_profiles WHERE camera_id=$1", [camera.id]);
+    if (cloud.rowCount) throw httpError(409, "This DoLynk camera uses a managed publisher; its credentials cannot be rotated here.");
     const secret = createOneTimeSecret();
     await pool.query(
       `INSERT INTO camera_publish_credentials (camera_id,path_name,token_hash,created_by,created_at)
@@ -1546,6 +1588,67 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
 
 let reconcilePromise = null;
 export function startCameraEngine(app, pool) {
+  const reconcileDoLynk = async () => {
+    const result = await pool.query(
+      `SELECT d.*,p.path_name FROM dolynk_camera_profiles d
+       JOIN camera_publish_credentials p ON p.camera_id=d.camera_id`
+    );
+    const desired = new Set(result.rows.map((row) => row.camera_id));
+    for (const [id, worker] of dolynkWorkers) {
+      if (!desired.has(id) || !dolynkConfigured()) {
+        worker.kill("SIGTERM");
+        dolynkWorkers.delete(id);
+        dolynkErrors.delete(id);
+        if (!desired.has(id)) await deleteMediaPath(worker.cameraPath).catch(() => {});
+      }
+    }
+    if (!dolynkConfigured()) return;
+    for (const row of result.rows) {
+      try {
+        const path = encodeURIComponent(row.path_name);
+        const current = await mediaRequest(`/v3/config/paths/get/${path}`);
+        if (!current.ok) {
+          const created = await mediaRequest(`/v3/config/paths/add/${path}`, { method: "POST", body: JSON.stringify({ source: "publisher" }) });
+          if (!created.ok) throw new Error("Could not configure publisher path.");
+        }
+        if (dolynkWorkers.has(row.camera_id)) continue;
+        const worker = spawn("python3", [dolynkPublisher], {
+          stdio: ["ignore", "ignore", "pipe"],
+          env: {
+            PATH: process.env.PATH || "", PYTHONUNBUFFERED: "1",
+            DOLYNK_PRODUCT_ID: process.env.DOLYNK_PRODUCT_ID,
+            DOLYNK_ACCESS_KEY: process.env.DOLYNK_ACCESS_KEY,
+            DOLYNK_SECRET_ACCESS_KEY: process.env.DOLYNK_SECRET_ACCESS_KEY,
+            DOLYNK_DEVICE_ID: row.device_id, DOLYNK_MEDIAMTX_PATH: row.path_name,
+            DOLYNK_MEDIAMTX_HOST: process.env.DOLYNK_MEDIAMTX_HOST || "mediamtx",
+            DOLYNK_MEDIAMTX_PORT: process.env.DOLYNK_MEDIAMTX_PORT || "1935",
+            DOLYNK_PUBLISH_USER: row.camera_id, DOLYNK_PUBLISH_PASSWORD: decryptPassword(row),
+          },
+        });
+        worker.cameraPath = row.path_name;
+        dolynkWorkers.set(row.camera_id, worker);
+        worker.stderr.on("data", (chunk) => {
+          if (/Stream stopped|Missing required settings|^DoLynk.*error/im.test(chunk.toString())) {
+            dolynkErrors.set(row.camera_id, "Cloud stream unavailable. Check the DoLynk account, device access, camera and network.");
+          }
+        });
+        worker.once("error", () => {
+          if (dolynkWorkers.get(row.camera_id) === worker) {
+            dolynkWorkers.delete(row.camera_id);
+            dolynkErrors.set(row.camera_id, "The camera publisher could not start. Check server dependencies.");
+          }
+        });
+        worker.once("exit", () => {
+          if (dolynkWorkers.get(row.camera_id) === worker) {
+            dolynkWorkers.delete(row.camera_id);
+            dolynkErrors.set(row.camera_id, "The camera publisher stopped; the server will retry.");
+          }
+        });
+      } catch {
+        app.log.warn({ cameraId: row.camera_id }, "DoLynk publisher could not start; check media relay and server configuration");
+      }
+    }
+  };
   const reconcileEvents = async () => {
     const result = await pool.query(
       `SELECT c.*,r.data FROM camera_connections c JOIN app_records r ON r.id=c.camera_id AND r.entity='Camera'
@@ -1591,6 +1694,7 @@ export function startCameraEngine(app, pool) {
         }
       } finally {
         await reconcileEvents().catch((error) => app.log.warn({ message: error.message }, "Camera event worker reconciliation failed"));
+        await reconcileDoLynk().catch(() => app.log.warn("DoLynk publisher reconciliation failed"));
       }
     })().finally(() => { reconcilePromise = null; });
     return reconcilePromise;
@@ -1600,18 +1704,15 @@ export function startCameraEngine(app, pool) {
   timer.unref();
   return async () => {
     clearInterval(timer);
+    for (const worker of dolynkWorkers.values()) worker.kill("SIGTERM");
+    dolynkWorkers.clear();
+    dolynkErrors.clear();
     for (const worker of eventWorkers.values()) worker.controller.abort();
     eventWorkers.clear();
     for (const subscribers of cameraEventSubscribers.values()) for (const response of subscribers) response.end();
     cameraEventSubscribers.clear();
     for (const subscribers of cameraEventWebSocketSubscribers.values()) for (const socket of subscribers) socket.close(1001, "Camera service is restarting");
     cameraEventWebSocketSubscribers.clear();
-    const sirenOffCommands = [];
-    for (const safety of sirenSafetyTimers.values()) {
-      clearTimeout(safety.timer);
-      sirenOffCommands.push(safety.off().catch(() => {}));
-    }
-    sirenSafetyTimers.clear();
-    await Promise.allSettled(sirenOffCommands);
+
   };
 }

@@ -108,6 +108,16 @@ CREATE TABLE IF NOT EXISTS camera_publish_credentials (
   FOREIGN KEY (camera_entity, camera_id) REFERENCES app_records(entity, id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS dolynk_camera_profiles (
+  camera_id text PRIMARY KEY REFERENCES camera_publish_credentials(camera_id) ON DELETE CASCADE,
+  device_id text NOT NULL,
+  password_ciphertext text NOT NULL,
+  password_iv text NOT NULL,
+  password_tag text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS dolynk_camera_profiles_device_id_idx ON dolynk_camera_profiles(device_id);
+
 CREATE TABLE IF NOT EXISTS camera_event_webhook_credentials (
   camera_entity text NOT NULL DEFAULT 'Camera' CHECK (camera_entity = 'Camera'),
   camera_id text PRIMARY KEY,

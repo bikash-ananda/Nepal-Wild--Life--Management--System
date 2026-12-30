@@ -146,7 +146,7 @@ export async function seedAdmin(app, pool) {
 function verificationMailConfig() {
   const host = String(process.env.SMTP_HOST || "").trim();
   const from = String(process.env.SMTP_FROM || process.env.SMTP_USER || "").trim();
-  const appOrigin = String(process.env.APP_ORIGIN || "").trim();
+  const appOrigin = String(process.env.APP_ORIGIN || "").split(",")[0].trim();
   if (!host || !from || !appOrigin) {
     throw Object.assign(new Error("Email verification is not configured. Ask a WLMS administrator to configure the existing SMTP settings."), { statusCode: 503 });
   }
@@ -365,7 +365,7 @@ export function registerAuthRoutes(app, pool) {
         secure: process.env.SMTP_SECURE === "true",
         auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD || "" } : undefined,
       });
-      const link = (process.env.APP_ORIGIN || "http://localhost:5173") + "/reset-password?token=" + token;
+      const link = (process.env.APP_ORIGIN || "http://localhost:5173").split(",")[0].trim() + "/reset-password?token=" + token;
       await transport.sendMail({
         from: process.env.SMTP_FROM || process.env.SMTP_USER,
         to: email, subject: "Reset your Nepal Wildlife Management System password",

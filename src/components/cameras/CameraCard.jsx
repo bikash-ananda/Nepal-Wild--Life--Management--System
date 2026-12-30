@@ -75,6 +75,7 @@ export default function CameraCard({ cam, sites = [], status }) {
         </div>
       </div>
       {previewError && <p role="status" className="mt-2 text-xs text-amber-800">{previewError}</p>}
+      {!live && status?.last_error && <p role="status" className="mt-2 text-xs text-amber-800">{status.last_error}</p>}
     </div>
   </article>;
 }

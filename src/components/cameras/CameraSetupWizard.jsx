@@ -49,8 +49,8 @@ export default function CameraSetupWizard({ open, onOpenChange, sites = [], onCr
           rtsp_transport: saved.rtsp_transport || "tcp",
           ptz_enabled: saved.ptz_enabled === true, control_port: String(saved.control_port || 80),
           event_listener_enabled: saved.event_listener_enabled === true,
-          siren_control_enabled: saved.siren_control_enabled === true,
-          light_control_enabled: saved.light_control_enabled === true,
+          siren_control_enabled: false,
+          light_control_enabled: false,
         });
         setHasSavedPassword(Boolean(saved.has_password));
         setNoAuth(!saved.has_password);
@@ -318,8 +318,6 @@ export default function CameraSetupWizard({ open, onOpenChange, sites = [], onCr
           <div className="space-y-3">
             <ControlOption checked={connection.ptz_enabled} disabled={connection.network_mode !== "vpn_routed"} onChange={(checked) => { setConnectionField("ptz_enabled", checked); setConnectionField("control_port", "80"); }} title="Manual pan and tilt" description="Authorized technicians can move the camera. Movement stops automatically after a short safety timeout." />
             <ControlOption checked={connection.event_listener_enabled} disabled={connection.network_mode !== "vpn_routed"} onChange={(checked) => setConnectionField("event_listener_enabled", checked)} title="Live camera events and private snapshots" description="Listen for supported Dahua motion/person/vehicle events. Save an event snapshot privately for a human review; this does not identify monkeys." />
-            <ControlOption checked={connection.siren_control_enabled} disabled={connection.network_mode !== "vpn_routed"} onChange={(checked) => setConnectionField("siren_control_enabled", checked)} title="Allow manual siren button" description="Admin/technician click only. It is never triggered by AI or an event rule and has a 10-second server safety timeout." />
-            <ControlOption checked={connection.light_control_enabled} disabled={connection.network_mode !== "vpn_routed"} onChange={(checked) => setConnectionField("light_control_enabled", checked)} title="Allow manual warning light button" description="Admin/technician click only. It is never triggered automatically by a detection." />
           </div>
           {connection.network_mode !== "vpn_routed" ? <p className="mt-2 text-xs text-amber-800">Remote control and camera event listening require a private VPN route. This app will not ask you to expose the camera's web control port to the internet.</p> : <p className="mt-2 text-xs text-slate-500">The server uses camera HTTP port 80 through the VPN. The camera login needs permissions for each feature you enable. Exact CGI support can depend on camera firmware and must be confirmed during the post-deploy connection check.</p>}
         </div> : <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-600">Manual camera controls are not enabled for this manufacturer yet. The stream can still be added; a supported camera-control adapter must be selected for this model.</div>}

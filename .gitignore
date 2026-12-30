@@ -36,3 +36,9 @@ venv/
 .env
 .vite
 secrets/
+
+/rtsp/
+scripts/
+
+# Local Bun development database and media
+/.wlms.local/

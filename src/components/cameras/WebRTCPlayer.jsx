@@ -72,7 +72,7 @@ export default function WebRTCPlayer({ whepEndpoint, token, iceServers = noIceSe
           clearTimeout(disconnectTimer);
           disconnectTimer = setTimeout(() => {
             if (cancelled || pc.connectionState !== "disconnected") return;
-            const message = "The video network path dropped. Check that UDP and TCP port 8189 reach the VPS, then reconnect.";
+            const message = "The video network path dropped. Check that the configured WebRTC UDP port reaches the server, then reconnect.";
             setStatus("error");
             setErrorMsg(message);
             onErrorRef.current?.(message);
@@ -80,7 +80,7 @@ export default function WebRTCPlayer({ whepEndpoint, token, iceServers = noIceSe
         } else if (["failed", "closed"].includes(pc.connectionState)) {
           clearTimeout(connectionTimer);
           clearTimeout(disconnectTimer);
-          const message = "The browser could not establish the WebRTC media path. Check UDP and TCP port 8189 on the VPS firewall and reconnect.";
+          const message = "The browser could not establish the WebRTC media path. Check the configured WebRTC UDP port and reconnect.";
           setStatus("error");
           setErrorMsg(message);
           onErrorRef.current?.(message);
@@ -129,7 +129,7 @@ export default function WebRTCPlayer({ whepEndpoint, token, iceServers = noIceSe
       }
       connectionTimer = setTimeout(() => {
         if (cancelled || ["connected", "closed"].includes(pc.connectionState)) return;
-        const message = "The stream request was accepted, but the browser could not establish the media path. Check UDP and TCP port 8189 on the VPS firewall.";
+        const message = "The stream request was accepted, but the browser could not establish the media path. Check the configured WebRTC UDP port.";
         setStatus("error");
         setErrorMsg(message);
         onErrorRef.current?.(message);

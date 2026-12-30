@@ -1,0 +1,19 @@
+logLevel: warn
+api: true
+apiAddress: 127.0.0.1:49997
+authMethod: http
+authHTTPAddress: http://127.0.0.1:43127/api/cameras/media-auth
+authHTTPExclude: []
+rtsp: false
+rtmp: true
+rtmpAddress: 127.0.0.1:49350
+hls: false
+webrtc: true
+webrtcAddress: 127.0.0.1:48889
+webrtcLocalUDPAddress: 127.0.0.1:48189
+webrtcLocalTCPAddress: ''
+webrtcAdditionalHosts: ['127.0.0.1']
+srt: false
+paths: {}
+pathDefaults:
+  record: false
