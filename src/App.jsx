@@ -161,6 +161,8 @@ const AuthenticatedApp = () => {
   // Render the main app
   return (
     <Routes>
+      {/* Keep legacy Super Admin bookmarks and login returnTo URLs working. */}
+      <Route path="/admin" element={<Navigate to="/" replace />} />
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
         <Route path="/national-wildlife" element={<NationalWildlife />} />
