@@ -161,6 +161,8 @@ const AuthenticatedApp = () => {
   // Render the main app
   return (
     <Routes>
+      {/* Backward-compatible entry for legacy Super Admin bookmarks and login returnTo URLs. */}
+      <Route path="/admin" element={<Navigate to="/" replace />} />
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
         <Route path="/national-wildlife" element={<NationalWildlife />} />
