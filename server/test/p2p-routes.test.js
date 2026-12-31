@@ -100,7 +100,7 @@ test("siren/light cannot be enabled or used while the server gate is off", async
   tunnels.get("cam-1").siren_control_enabled = true; // simulate a stale row
   const before = calls.length;
   const use = await send("POST", "/api/cameras/cam-1/control/deterrence", { device: "siren", state: "on" });
-  assert.equal(use.statusCode, 409);
+  assert.equal(use.statusCode, 403);
   assert.equal(calls.length, before, "no command may reach the camera");
   tunnels.get("cam-1").siren_control_enabled = false;
 });

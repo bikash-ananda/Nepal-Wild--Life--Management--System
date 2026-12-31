@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { Download, Share, Smartphone, X } from "lucide-react";
 import { useLanguage } from "@/lib/LanguageContext";
 
@@ -13,8 +14,12 @@ function isStandalone() {
     && (window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true);
 }
 
-export default function PwaInstallPrompt() {
-  const { lang } = useLanguage();
+export const isMyCameraPath = (pathname) => /^\/my-camera(\/|$)/.test(pathname);
+
+/** Floats over WLMS pages. The camera owner app places it `inline`, clear of the camera controls. */
+export default function PwaInstallPrompt({ inline = false }) {
+  const { lang, t } = useLanguage();
+  const { pathname } = useLocation();
   const [installEvent, setInstallEvent] = useState(() => window.__wamsDeferredInstallPrompt || null);
   const [installed, setInstalled] = useState(isStandalone);
   const [dismissed, setDismissed] = useState(false);
@@ -41,7 +46,7 @@ export default function PwaInstallPrompt() {
     };
   }, []);
 
-  if (installed || dismissed) return null;
+  if (installed || dismissed || inline !== isMyCameraPath(pathname)) return null;
 
   const install = async () => {
     if (!installEvent) {
@@ -66,14 +71,14 @@ export default function PwaInstallPrompt() {
   };
 
   return (
-    <aside className="fixed bottom-20 left-3 right-3 z-[90] mx-auto max-w-lg rounded-2xl border border-emerald-200 bg-white/95 p-3 shadow-xl backdrop-blur sm:bottom-5">
+    <aside className={`mx-auto max-w-lg rounded-2xl border border-emerald-200 bg-white/95 p-3 ${inline ? "mt-8" : "fixed bottom-20 left-3 right-3 z-40 shadow-xl backdrop-blur sm:bottom-5"}`}>
       <div className="flex items-center gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-900 text-white">
           <Smartphone className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-slate-900">{ne ? "WLMS आफ्नो डिभाइसमा राख्नुहोस्" : "Install WLMS on this device"}</p>
-          <p className="text-xs leading-5 text-slate-600">{ne ? "छिटो खोल्नुहोस्, छुट्टै App जस्तै प्रयोग गर्नुहोस्।" : "Quick access and an app-like experience, on or offline."}</p>
+          <p className="text-sm font-semibold text-slate-900">{inline ? t("myCamera.install") : ne ? "WLMS आफ्नो डिभाइसमा राख्नुहोस्" : "Install WLMS on this device"}</p>
+          <p className="text-xs leading-5 text-slate-600">{inline ? t("myCamera.installHelp") : ne ? "छिटो खोल्नुहोस्, छुट्टै App जस्तै प्रयोग गर्नुहोस्।" : "Quick access and an app-like experience, on or offline."}</p>
         </div>
         <button type="button" onClick={install} disabled={busy} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full bg-emerald-800 px-4 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-60">
           <Download className="h-4 w-4" />{busy ? (ne ? "खुल्दैछ…" : "Opening…") : (ne ? "Install" : "Install")}

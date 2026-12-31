@@ -26,7 +26,7 @@ export function AuthProvider({ children }) {
             ? "super_admin"
             : ["researcher", "reviewer"].includes(cachedRole)
               ? "researcher"
-              : cachedRole === "farmer" ? "farmer"
+              : ["farmer", "camera_owner"].includes(cachedRole) ? cachedRole
                 : cachedRole ? "user" : null;
           setUser(cachedUser?.id && role ? { ...cachedUser, role } : null);
         } catch { setUser(null); }

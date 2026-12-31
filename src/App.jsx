@@ -8,7 +8,7 @@ import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { LanguageProvider } from '@/lib/LanguageContext';
 import ScrollToTop from './components/ScrollToTop';
 import PwaUpdateNotice from '@/components/PwaUpdateNotice';
-import PwaInstallPrompt from '@/components/PwaInstallPrompt';
+import PwaInstallPrompt, { isMyCameraPath } from '@/components/PwaInstallPrompt';
 import Layout from '@/components/Layout';
 
 class AppErrorBoundary extends Component {
@@ -51,6 +51,7 @@ const Home = lazy(() => import('@/pages/Home'));
 const Sites = lazy(() => import('@/pages/Sites'));
 const Cameras = lazy(() => import('@/pages/Cameras'));
 const CameraDetail = lazy(() => import('@/pages/CameraDetail'));
+const MyCamera = lazy(() => import('@/pages/MyCamera'));
 const CameraLive = lazy(() => import('@/pages/CameraLive'));
 const Sensors = lazy(() => import('@/pages/Sensors'));
 const Detections = lazy(() => import('@/pages/Detections'));
@@ -117,7 +118,7 @@ const AgentOperations = lazy(() => import('@/pages/AgentOperations'));
 // Add page imports here
 
 const AuthenticatedApp = () => {
-  const { isLoadingAuth, isAuthenticated } = useAuth();
+  const { isLoadingAuth, isAuthenticated, user } = useAuth();
   const location = useLocation();
   const isPublicRoute = location.pathname === "/public-capture";
   const isPublicCall = location.pathname === "/call-wlms";
@@ -127,6 +128,7 @@ const AuthenticatedApp = () => {
   const isPublicHome = ["/welcome", "/public"].includes(location.pathname) || (location.pathname === "/" && !isAuthenticated && !isLoadingAuth);
   const isAuthRoute = ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email"].includes(location.pathname);
 
+  if (isMyCameraPath(location.pathname)) return <MyCamera />;
   if (isPublicRoute) return <PublicCapture />;
   if (isPublicCall) return <PublicWLMSCall />;
   if (isSpeciesLibrary) return <SpeciesLibrary />;
@@ -156,6 +158,12 @@ const AuthenticatedApp = () => {
   if (!isAuthenticated) {
     const returnTo = `${location.pathname}${location.search}${location.hash}`;
     return <Navigate to={`/login?returnTo=${encodeURIComponent(returnTo)}`} replace />;
+  }
+
+  // A full page load, so the browser picks up the camera app's own manifest.
+  if (user.role === "camera_owner") {
+    window.location.replace("/my-camera");
+    return null;
   }
 
   // Render the main app

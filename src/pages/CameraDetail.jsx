@@ -1,43 +1,36 @@
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Camera,
   CircleCheck,
-  Copy,
-  KeyRound,
   MapPin,
   Radio,
-  RefreshCw,
   Settings2,
   ShieldAlert,
-  Terminal,
   WifiOff,
 } from "lucide-react";
 import { api } from "@/api/apiClient";
 import { Button } from "@/components/ui/button";
+import CameraOwners from "@/components/cameras/CameraOwners";
+import CameraSettings from "@/components/cameras/CameraSettings";
 import CameraSetupWizard from "@/components/cameras/CameraSetupWizard";
 import { useAuth } from "@/lib/AuthContext";
 import { useToast } from "@/components/ui/use-toast";
-
-const DEFAULT_RTSP_SOURCE =
-  "rtsp://192.168.100.51:554/cam/realmonitor?channel=1&subtype=1";
 
 export default function CameraDetail() {
   const { id } = useParams();
 
   const [camera, setCamera] = useState(null);
   const [connection, setConnection] = useState(null);
+  const [cloudCamera, setCloudCamera] = useState(false);
+  const [sites, setSites] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [wizardOpen, setWizardOpen] = useState(false);
   const [status, setStatus] = useState(null);
   const [retrying, setRetrying] = useState(false);
-
-  const [rtmpCredentials, setRtmpCredentials] = useState(null);
-  const [generatingRtmp, setGeneratingRtmp] = useState(false);
-  const [rtspSource, setRtspSource] = useState(DEFAULT_RTSP_SOURCE);
 
   const { user } = useAuth();
   const { toast } = useToast();
@@ -48,14 +41,18 @@ export default function CameraDetail() {
     setLoading(true);
     setLoadError("");
 
-    const [cameraResult, connectionResult, statusResult] =
+    const [cameraResult, connectionResult, statusResult, cloudResult, siteResult] =
       await Promise.allSettled([
         api.entities.Camera.get(id),
         canManage ? api.cameras.getConnection(id) : Promise.resolve(null),
         api.cameras.status(),
+        api.cameras.dolynk(id),
+        canManage ? api.entities.Site.list() : Promise.resolve([]),
       ]);
 
     setCamera(cameraResult.status === "fulfilled" ? cameraResult.value : null);
+    setSites(siteResult.status === "fulfilled" ? siteResult.value : []);
+    setCloudCamera(cloudResult.status === "fulfilled" && cloudResult.value.configured === true);
     if (cameraResult.status === "rejected") setLoadError(cameraResult.reason?.message || "The camera record could not be loaded. Check your access and try again.");
 
     setConnection(
@@ -80,12 +77,6 @@ export default function CameraDetail() {
 
   const connectionState = connection?.state || status?.state;
 
-  const ffmpegCommand = useMemo(() => {
-    if (!rtmpCredentials?.publish_url) return "";
-
-    return `ffmpeg -hide_banner -loglevel warning -rtsp_transport tcp -rw_timeout 15000000 -i "${rtspSource.trim()}" -map 0:v:0 -map 0:a? -c:v copy -c:a aac -f flv "${rtmpCredentials.publish_url}"`;
-  }, [rtmpCredentials, rtspSource]);
-
   const retryApply = async () => {
     setRetrying(true);
 
@@ -100,61 +91,6 @@ export default function CameraDetail() {
       });
     } finally {
       setRetrying(false);
-    }
-  };
-
-  const generateRtmpCredentials = async () => {
-    const confirmed = window.confirm(
-      "Generate RTMP publishing credentials for this camera?\n\n" +
-        "If credentials were generated previously, this will replace them and invalidate the old password. " +
-        "The new password is displayed only once."
-    );
-
-    if (!confirmed) return;
-
-    setGeneratingRtmp(true);
-    setRtmpCredentials(null);
-
-    try {
-      const result = await api.cameras.rtmpCredentials(id);
-
-      if (!result?.publish_url || !result?.password) {
-        throw new Error("The server did not return valid RTMP credentials.");
-      }
-
-      setRtmpCredentials(result);
-
-      toast({
-        title: "RTMP credentials generated",
-        description: "Copy and save the publishing details before leaving this page.",
-      });
-
-      await load();
-    } catch (error) {
-      toast({
-        title: "Could not generate RTMP credentials",
-        description: error.message,
-        variant: "destructive",
-      });
-    } finally {
-      setGeneratingRtmp(false);
-    }
-  };
-
-  const copyText = async (value, label) => {
-    try {
-      await navigator.clipboard.writeText(value);
-
-      toast({
-        title: "Copied",
-        description: `${label} copied to clipboard.`,
-      });
-    } catch {
-      toast({
-        title: "Copy failed",
-        description: "Clipboard access is unavailable. Select and copy the text manually.",
-        variant: "destructive",
-      });
     }
   };
 
@@ -225,7 +161,7 @@ export default function CameraDetail() {
             </Button>
           )}
 
-          {canManage && (
+          {canManage && !cloudCamera && (
             <Button
               onClick={() => setWizardOpen(true)}
               className="bg-emerald-600 hover:bg-emerald-700"
@@ -237,7 +173,7 @@ export default function CameraDetail() {
         </div>
       </header>
 
-      <section
+      {!cloudCamera && <section
         className={`mb-5 flex items-start gap-3 rounded-2xl border p-4 text-sm ${
           ready
             ? "border-emerald-200 bg-emerald-50 text-emerald-950"
@@ -270,7 +206,7 @@ export default function CameraDetail() {
                 "Add its stream route to make this camera available through the server."}
           </p>
         </div>
-      </section>
+      </section>}
 
       <section className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
         <Detail
@@ -286,7 +222,9 @@ export default function CameraDetail() {
         <Detail
           label="Connection state"
           value={
-            ready
+            cloudCamera
+              ? status?.online === null ? "Checking…" : status?.online ? "Online" : "Offline"
+              : ready
               ? connection?.online || status?.online
                 ? "Live now"
                 : "Configured · waiting for a viewer"
@@ -351,184 +289,13 @@ export default function CameraDetail() {
         </div>
       </section>
 
-      {canManage && (
-        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <Radio className="h-5 w-5 text-emerald-700" />
-                <h2 className="text-lg font-semibold text-slate-900">
-                  RTMP live publishing
-                </h2>
-              </div>
+      {canManage && <CameraOwners cameraId={camera.id} />}
+      {canManage && cloudCamera && <CameraSettings key={`${camera.id}:${camera.updated_date}`} camera={camera} sites={sites} onSaved={load} />}
 
-              <p className="mt-1 text-sm text-slate-500">
-                Publish this camera's local RTSP stream to the VPS using FFmpeg.
-              </p>
-            </div>
-
-            <Button
-              onClick={generateRtmpCredentials}
-              disabled={generatingRtmp}
-              className="bg-emerald-600 hover:bg-emerald-700"
-            >
-              {generatingRtmp ? (
-                <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <KeyRound className="mr-2 h-4 w-4" />
-              )}
-
-              {generatingRtmp
-                ? "Generating…"
-                : "Generate RTMP credentials"}
-            </Button>
-          </div>
-
-          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            <strong>Important:</strong> The RTMP password is displayed only
-            once. Copy and save the credentials before refreshing or leaving
-            this page. Generating credentials again invalidates the previous
-            password.
-          </div>
-
-          {rtmpCredentials && (
-            <div className="mt-5 space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
-                  RTMP publishing URL
-                </label>
-
-                <div className="flex gap-2">
-                  <input
-                    readOnly
-                    value={rtmpCredentials.publish_url}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-800"
-                  />
-
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() =>
-                      copyText(rtmpCredentials.publish_url, "Publishing URL")
-                    }
-                    aria-label="Copy RTMP publishing URL"
-                  >
-                    <Copy className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Detail
-                  label="Publishing username"
-                  value={rtmpCredentials.username}
-                />
-
-                <Detail
-                  label="Stream path"
-                  value={rtmpCredentials.path}
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">
-                  One-time publishing password
-                </label>
-
-                <div className="flex gap-2">
-                  <input
-                    readOnly
-                    type="text"
-                    value={rtmpCredentials.password}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm"
-                  />
-
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() =>
-                      copyText(rtmpCredentials.password, "Password")
-                    }
-                    aria-label="Copy RTMP password"
-                  >
-                    <Copy className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-
-              <div className="border-t border-slate-200 pt-4">
-                <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800">
-                  <Terminal className="h-4 w-4" />
-                  FFmpeg publishing command
-                </h3>
-
-                <label className="mb-1 block text-xs text-slate-500">
-                  Local camera RTSP source
-                </label>
-
-                <input
-                  value={rtspSource}
-                  onChange={(event) => setRtspSource(event.target.value)}
-                  placeholder="rtsp://camera-ip:554/..."
-                  className="mb-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-
-                <p className="mb-2 text-xs text-slate-500">
-                  Run this command in PowerShell on a Windows PC that can
-                  access the camera's local network.
-                </p>
-
-                <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-xl bg-slate-950 p-4 text-xs leading-6 text-emerald-300">
-                  {ffmpegCommand}
-                </pre>
-
-                <Button
-                  className="mt-3"
-                  variant="outline"
-                  onClick={() =>
-                    copyText(ffmpegCommand, "FFmpeg command")
-                  }
-                  disabled={!rtspSource.trim()}
-                >
-                  <Copy className="mr-2 h-4 w-4" />
-                  Copy FFmpeg command
-                </Button>
-              </div>
-
-              {rtmpCredentials.note && (
-                <p className="text-xs text-slate-500">
-                  {rtmpCredentials.note}
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="mt-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-            <p className="font-medium text-slate-800">
-              How publishing works
-            </p>
-
-            <ol className="mt-2 list-inside list-decimal space-y-1 text-xs leading-5">
-              <li>Generate the camera's RTMP credentials above.</li>
-              <li>Copy the FFmpeg command.</li>
-              <li>Run it on a PC connected to the camera's local network.</li>
-              <li>Keep FFmpeg running to maintain the live stream.</li>
-              <li>Open the camera's live view to check the incoming stream.</li>
-            </ol>
-
-            <p className="mt-3 text-xs text-amber-800">
-              Standard RTMP on port 1935 is not encrypted. Use it only over a
-              trusted network or VPN. Do not share the publishing URL or
-              password publicly.
-            </p>
-          </div>
-        </section>
-      )}
-
-      <p className="mt-4 text-xs text-slate-500">
+      {!cloudCamera && <p className="mt-4 text-xs text-slate-500">
         Camera credentials are not displayed. Use a read-only camera account
         and keep camera administration ports private.
-      </p>
+      </p>}
 
       {canManage && (
         <CameraSetupWizard

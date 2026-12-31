@@ -108,6 +108,33 @@ CREATE TABLE IF NOT EXISTS camera_publish_credentials (
   FOREIGN KEY (camera_entity, camera_id) REFERENCES app_records(entity, id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS dolynk_camera_profiles (
+  camera_id text PRIMARY KEY REFERENCES camera_publish_credentials(camera_id) ON DELETE CASCADE,
+  device_id text NOT NULL,
+  password_ciphertext text NOT NULL,
+  password_iv text NOT NULL,
+  password_tag text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS dolynk_camera_profiles_device_id_idx ON dolynk_camera_profiles(device_id);
+
+-- Devices an administrator removed, so automatic discovery does not add them back.
+CREATE TABLE IF NOT EXISTS dolynk_ignored_devices (
+  device_id text PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS camera_owners (
+  camera_entity text NOT NULL DEFAULT 'Camera' CHECK (camera_entity = 'Camera'),
+  camera_id text NOT NULL,
+  user_id uuid NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+  created_by uuid REFERENCES app_users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (camera_id, user_id),
+  FOREIGN KEY (camera_entity, camera_id) REFERENCES app_records(entity, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS camera_owners_user_id_idx ON camera_owners(user_id);
+
 CREATE TABLE IF NOT EXISTS camera_event_webhook_credentials (
   camera_entity text NOT NULL DEFAULT 'Camera' CHECK (camera_entity = 'Camera'),
   camera_id text PRIMARY KEY,

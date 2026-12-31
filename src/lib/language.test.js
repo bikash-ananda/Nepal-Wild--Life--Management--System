@@ -36,6 +36,12 @@ test("translated navigation labels use Nepali and preserve English for untransla
   assert.equal(translateWithFallback("ne", "nav.item.Device Setup", "Device Setup"), "Device Setup");
 });
 
+test("the camera owner app is fully translated", () => {
+  const keys = (language) => Object.keys(translations[language]).filter((key) => /^(camera|myCamera)\./.test(key)).sort();
+  assert.ok(keys("en").length > 0);
+  assert.deepEqual(keys("ne"), keys("en"));
+});
+
 test("incident and conflict form options are translated in both supported languages", () => {
   const incidentTypes = ["poaching", "wildlife_killing", "injured_wildlife", "dead_wildlife", "illegal_hunting", "illegal_trapping", "illegal_trade", "habitat_destruction", "forest_fire", "encroachment", "wildlife_conflict", "wildlife_rescue", "dangerous_wildlife", "ranger_emergency", "other"];
   const conflictTypes = ["crop_damage", "livestock_attack", "human_injury", "human_death", "property_damage", "wildlife_settlement", "wildlife_agriculture", "other"];

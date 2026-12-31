@@ -258,6 +258,8 @@ function canModifyRecord(user, record) {
 }
 
 export function canReadRecord(user, entity, record) {
+  // Cameras found automatically have no site yet; only administrators may see them.
+  if (["Camera", "CameraEvent"].includes(entity) && !record.site_id && user.role !== "admin") return false;
   if (entity === "Site" && !["admin", "researcher"].includes(user.role)) {
     return (user.site_ids || []).map(String).includes(String(record.id));
   }
@@ -559,6 +561,9 @@ export function registerRecordRoutes(app, pool, requireAuth, checkOrigin) {
     if (entity === "Camera") {
       const connection = await pool.query("SELECT 1 FROM camera_connections WHERE camera_id=$1", [id]);
       if (connection.rowCount) return reply.code(409).send({ error: "Remove this camera's server connection first so its media stream path is cleaned up." });
+    }
+    if (entity === "Camera") {
+      await pool.query("INSERT INTO dolynk_ignored_devices (device_id) SELECT device_id FROM dolynk_camera_profiles WHERE camera_id=$1 ON CONFLICT DO NOTHING", [id]);
     }
     const deleted = await deleteRecord(pool, entity, id, request.user.id);
     return deleted ? { success: true } : reply.code(404).send({ error: "Record not found." });

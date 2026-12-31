@@ -26,6 +26,9 @@ GRANT SELECT, INSERT, DELETE ON TABLE public.media_assets TO wlms_app_runtime_rw
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.camera_connections TO wlms_app_runtime_rw;
 GRANT SELECT, INSERT ON TABLE public.camera_publish_credentials TO wlms_app_runtime_rw;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.camera_event_webhook_credentials TO wlms_app_runtime_rw;
+GRANT SELECT, INSERT ON TABLE public.dolynk_camera_profiles TO wlms_app_runtime_rw;
+GRANT SELECT, INSERT, DELETE ON TABLE public.dolynk_ignored_devices TO wlms_app_runtime_rw;
+GRANT SELECT, INSERT, DELETE ON TABLE public.camera_owners TO wlms_app_runtime_rw;
 GRANT SELECT, INSERT ON TABLE public.audit_events TO wlms_app_runtime_rw;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.public_notices TO wlms_app_runtime_rw;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.password_reset_tokens TO wlms_app_runtime_rw;

@@ -27,10 +27,10 @@ test("profile validation", () => {
   assert.throws(() => normalizeTunnelProfile({ bridge_port: 15080, username: "" }, env), { statusCode: 400 });
 });
 
-test("siren and light stay off unless the server explicitly allows them", () => {
+test("siren and light stay off even if an old server flag is set", () => {
   const body = { bridge_port: 15080, username: "ctl", password: "pw", siren_control_enabled: true };
   assert.throws(() => normalizeTunnelProfile(body, env), { statusCode: 409 });
-  assert.equal(normalizeTunnelProfile(body, { ...env, CAMERA_P2P_DETERRENCE_ENABLED: "true" }).siren_control_enabled, true);
+  assert.throws(() => normalizeTunnelProfile(body, { ...env, CAMERA_P2P_DETERRENCE_ENABLED: "true" }), { statusCode: 409 });
 });
 
 test("private route helper", () => {

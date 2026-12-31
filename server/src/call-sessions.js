@@ -286,7 +286,7 @@ export function registerCallRoutes(app, pool, requireAuth, checkOrigin) {
     void Promise.all([
       pool.query("UPDATE app_call_sessions SET status = 'waiting_staff', operator_user_id = NULL, accepted_at = NULL, operator_heartbeat_at = NULL, updated_at = now() WHERE status = 'connected' AND expires_at > now() AND COALESCE(operator_heartbeat_at, accepted_at, updated_at) < now() - interval '60 seconds'"),
       pool.query("UPDATE app_call_sessions SET status = 'ended', ended_at = now(), updated_at = now(), end_reason = 'caller_disconnected' WHERE status IN ('waiting_staff', 'connected') AND expires_at > now() AND COALESCE(caller_heartbeat_at, updated_at) < now() - interval '90 seconds'"),
-      pool.query("UPDATE app_call_sessions SET status = $expired$, ended_at = COALESCE(ended_at, now()), updated_at = now(), end_reason = $ttl_expired$ WHERE status IN ($assistant$, $waiting_staff$, $connected$) AND expires_at <= now()"),
+      pool.query("UPDATE app_call_sessions SET status = 'expired', ended_at = COALESCE(ended_at, now()), updated_at = now(), end_reason = 'ttl_expired' WHERE status IN ('assistant', 'waiting_staff', 'connected') AND expires_at <= now()"),
     ])
       .catch((error) => app.log.warn({ err: error }, "Could not expire old WLMS call sessions"));
   }, 15 * 1000);

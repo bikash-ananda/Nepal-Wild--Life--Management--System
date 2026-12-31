@@ -17,6 +17,7 @@ const roles = [
   { value: "researcher", label: "Researcher" },
   { value: "farmer", label: "Farmer" },
   { value: "user", label: "User (Farmer / Citizen / Other)" },
+  { value: "camera_owner", label: "Camera owner (My Camera app only)" },
 ];
 
 const emptyAccount = { full_name: "", email: "", password: "", confirm_password: "", role: "farmer", site_ids: [] };
