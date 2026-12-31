@@ -76,6 +76,7 @@ export function createTalkRelay({ start = startTalkProcess } = {}) {
 
   return {
     connect,
+    close(cameraId) { active.get(String(cameraId))?.(1008, "Camera access changed"); },
     closeAll() { for (const finish of [...active.values()]) finish(1001, "Camera service is restarting"); },
   };
 }

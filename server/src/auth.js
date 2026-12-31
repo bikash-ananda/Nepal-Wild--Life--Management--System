@@ -2,21 +2,24 @@ import bcrypt from "bcryptjs";
 import { createHash, randomBytes } from "node:crypto";
 import nodemailer from "nodemailer";
 import { addAudit } from "./db.js";
+import { roleMayCall } from "./camera-access.js";
 
 // Public WLMS accounts expose least-privilege roles. Legacy operational roles remain
 // accepted internally so existing permissions can be preserved during migration.
-export const allowedRoles = new Set(["super_admin", "researcher", "farmer", "user"]);
+export const allowedRoles = new Set(["super_admin", "researcher", "farmer", "user", "camera_owner"]);
 const legacyRoleFor = (role) => {
   if (role === "super_admin" || role === "admin") return "admin";
   if (role === "researcher") return "researcher";
   if (role === "farmer") return "farmer";
   if (role === "user") return "user";
+  if (role === "camera_owner") return "camera_owner";
   return null;
 };
 const publicRoleFor = (role) => {
   if (role === "admin" || role === "super_admin") return "super_admin";
   if (role === "researcher" || role === "reviewer") return "researcher";
   if (role === "farmer") return "farmer";
+  if (role === "camera_owner") return "camera_owner";
   return "user";
 };
 
@@ -52,6 +55,9 @@ export async function requireAuth(request, reply) {
     reply.clearCookie("nws_session", { path: "/" });
     return reply.code(401).send({ error: "Account is not active" });
   }
+  if (!roleMayCall(row.role, request.method, request.routeOptions?.url)) {
+    return reply.code(403).send({ error: "This account can only use the camera app." });
+  }
   request.user = { ...publicUser(row), role: row.role };
 }
 
@@ -66,18 +72,34 @@ export function checkOrigin(request, reply) {
 }
 
 function setSessionCookie(app, reply, user) {
+  // Owners use an installed app and should not have to sign in every day.
+  const owner = user.role === "camera_owner";
   const token = app.jwt.sign({ sub: String(user.id), role: user.role, sv: Number(user.session_version || 0) }, {
-    expiresIn: process.env.SESSION_TTL || "12h",
+    expiresIn: owner ? "30d" : process.env.SESSION_TTL || "12h",
   });
   reply.setCookie("nws_session", token, {
     path: "/", httpOnly: true, secure: process.env.NODE_ENV === "production",
-    sameSite: "strict", maxAge: 12 * 60 * 60,
+    sameSite: "strict", maxAge: owner ? 30 * 24 * 60 * 60 : 12 * 60 * 60,
   });
 }
 
-async function createUser(pool, payload, actorId = null, status = "active") {
+/** Returns a one-time link path. Any earlier unused link for this account stops working. */
+export async function createInvite(pool, userId, actorId) {
+  const token = randomBytes(32).toString("hex");
+  await pool.query("DELETE FROM password_reset_tokens WHERE user_id=$1 AND consumed_at IS NULL", [userId]);
+  await pool.query(
+    "INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '7 days')",
+    [createHash("sha256").update(token).digest("hex"), userId]
+  );
+  await addAudit(actorId, "user.invite", "User", String(userId));
+  // The fragment is never sent to the server, so the token stays out of access logs.
+  return `/my-camera/invite#${token}`;
+}
+
+export async function createUser(pool, payload, actorId = null, status = "active", { invited = false } = {}) {
   const email = String(payload.email || "").trim().toLowerCase();
-  const password = String(payload.password || "");
+  // Invited people choose their own password, so nobody knows this one.
+  const password = invited ? randomBytes(32).toString("hex") : String(payload.password || "");
   const fullName = String(payload.full_name || payload.name || "").trim();
   const requestedRole = String(payload.role || "user");
   // Email-verified self-registration may request only Farmer/User or Researcher.
@@ -391,6 +413,29 @@ export function registerAuthRoutes(app, pool) {
     await pool.query("UPDATE password_reset_tokens SET consumed_at = now() WHERE token_hash = $1", [hash]);
     await addAudit(found.rows[0].user_id, "auth.password_reset");
     return { success: true };
+  });
+
+  app.post("/api/auth/accept-invite", { config: { rateLimit: { max: 10, timeWindow: "1 hour" } } }, async (request, reply) => {
+    if (!checkOrigin(request, reply)) return;
+    const password = String(request.body?.password || "");
+    if (password.length < 12) return reply.code(400).send({ error: "Password must be at least 12 characters." });
+    const hash = createHash("sha256").update(String(request.body?.token || "")).digest("hex");
+    const passwordHash = await bcrypt.hash(password, 12);
+    const result = await pool.query(
+      `WITH used AS (
+         UPDATE password_reset_tokens t SET consumed_at=now() FROM app_users u
+         WHERE t.token_hash=$1 AND t.consumed_at IS NULL AND t.expires_at > now()
+           AND u.id=t.user_id AND u.role='camera_owner' AND u.status='active'
+         RETURNING t.user_id
+       )
+       UPDATE app_users SET password_hash=$2, session_version=session_version+1, last_login_at=now(), updated_at=now()
+       WHERE id=(SELECT user_id FROM used) RETURNING *`,
+      [hash, passwordHash]
+    );
+    if (!result.rowCount) return reply.code(400).send({ error: "This invite link is invalid or expired. Ask for a new one." });
+    setSessionCookie(app, reply, result.rows[0]);
+    await addAudit(result.rows[0].id, "auth.accept_invite");
+    return { user: publicUser(result.rows[0]) };
   });
 
   app.get("/api/admin/users", { preHandler: requireAuth }, async (request, reply) => {

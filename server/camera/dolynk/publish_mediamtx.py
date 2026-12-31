@@ -77,19 +77,27 @@ def publish(config, target):
                             pass
 
 
+def retry_delay(failures):
+    """Wait longer after repeated failures; quick reconnects can make a camera stop sending video."""
+    return min(60, 5 * 2 ** max(0, failures - 3))
+
+
 def main():
     if not shutil.which("ffmpeg"):
         raise RecordingError("ffmpeg with the libx264 encoder is required.")
     config = load_config()
     target = publisher_target()
+    failures = 0
     while True:
+        started = time.monotonic()
         try:
             publish(config, target)
         except (RecordingError, BrokenPipeError, OSError) as exc:
             detail = str(exc) if isinstance(exc, RecordingError) else type(exc).__name__
-            print(f"Stream stopped ({detail}); retrying in 5 seconds.",
+            failures = 1 if time.monotonic() - started > 60 else failures + 1
+            print(f"Stream stopped ({detail}); retrying in {retry_delay(failures)} seconds.",
                   file=sys.stderr, flush=True)
-        time.sleep(5)
+        time.sleep(retry_delay(failures))
 
 
 if __name__ == "__main__":

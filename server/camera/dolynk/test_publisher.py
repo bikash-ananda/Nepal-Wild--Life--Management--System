@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from publish_mediamtx import audio_args, publisher_target
+from publish_mediamtx import audio_args, publisher_target, retry_delay
 from dolynk_client import RecordingError
 from media_tracks import media_tracks
 
@@ -14,6 +14,9 @@ class PublisherTargetTests(unittest.TestCase):
         self.assertEqual(media_tracks(sdp, audio=True), [b"trackID=0", b"trackID=1"])
         self.assertEqual(audio_args(False), ["-an"])
         self.assertEqual(media_tracks(b"m=audio 0 RTP/AVP 97\r\na=control:trackID=1\r\n"), [])
+
+    def test_backs_off_after_repeated_failures(self):
+        self.assertEqual([retry_delay(n) for n in (1, 3, 4, 6, 20)], [5, 5, 10, 40, 60])
 
     def test_builds_private_authenticated_rtmp_target(self):
         with patch.dict(os.environ, {
