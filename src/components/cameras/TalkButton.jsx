@@ -2,18 +2,20 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Mic } from "lucide-react";
 import { api } from "@/api/apiClient";
 import { Button } from "@/components/ui/button";
+import { useLanguage } from "@/lib/LanguageContext";
 
 const tapMs = 300;
 const keepConnectedMs = 15000;
 
-function microphoneError(cause) {
-  if (cause?.name === "NotAllowedError") return "Allow microphone access in your browser to talk.";
-  if (cause?.name === "NotFoundError") return "No microphone was found.";
+function microphoneError(cause, t) {
+  if (cause?.name === "NotAllowedError") return t("camera.allowMicrophone");
+  if (cause?.name === "NotFoundError") return t("camera.noMicrophone");
   return cause?.message || "Could not start talking.";
 }
 
 /** Hold to talk through the camera speaker, or tap to start and tap again to stop. */
-export default function TalkButton({ cameraId, onTalkingChange }) {
+export default function TalkButton({ cameraId, onTalkingChange, className = "" }) {
+  const { t } = useLanguage();
   const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
   const talkRef = useRef(null);
@@ -79,9 +81,9 @@ export default function TalkButton({ cameraId, onTalkingChange }) {
       await talk.context.resume();
       if (talkRef.current === talk) setStatus("talking");
     } catch (cause) {
-      if (talkRef.current === talk) stop(microphoneError(cause));
+      if (talkRef.current === talk) stop(microphoneError(cause, t));
     }
-  }, [connect, stop]);
+  }, [connect, stop, t]);
 
   useEffect(() => { onTalkingChange?.(status === "talking"); }, [status, onTalkingChange]);
 
@@ -120,9 +122,9 @@ export default function TalkButton({ cameraId, onTalkingChange }) {
       onKeyDown={(event) => { if (isKey(event)) { event.preventDefault(); if (!event.repeat) press(); } }}
       onKeyUp={(event) => { if (isKey(event)) { event.preventDefault(); release(); } }}
       onBlur={release} onContextMenu={(event) => event.preventDefault()}
-      className={`min-w-40 touch-none select-none ${status === "talking" ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700"}`}>
+      className={`${className} min-w-40 touch-none select-none ${status === "talking" ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700"}`}>
       {status === "connecting" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mic className="mr-2 h-4 w-4" />}
-      {status === "connecting" ? "Connecting…" : status === "talking" ? "Speak now" : "Hold to talk"}
+      {t(status === "connecting" ? "camera.connecting" : status === "talking" ? "camera.speakNow" : "camera.holdToTalk")}
     </Button>
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
   </div>;

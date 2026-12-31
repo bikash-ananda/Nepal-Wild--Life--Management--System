@@ -1,7 +1,7 @@
 importScripts("/offline-sync.js");
 
-const CACHE_NAME = "nws-shell-v7";
-const SHELL = ["/", "/index.html", "/manifest.json", "/images/species/rhesus_macaque.jpg", "/wams-logo.webp?v=4", "/icons/wams-192.png?v=4", "/icons/wams-512.png?v=4"];
+const CACHE_NAME = "nws-shell-v8";
+const SHELL = ["/", "/index.html", "/manifest.json", "/my-camera-manifest.json", "/icons/my-camera-192.png", "/icons/my-camera-512.png", "/images/species/rhesus_macaque.jpg", "/wams-logo.webp?v=4", "/icons/wams-192.png?v=4", "/icons/wams-512.png?v=4"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -339,7 +339,18 @@ export const api = {
       }),
   },
 
+  cameraOwners: {
+    list: () => request("/api/admin/camera-owners"),
+    create: (payload) => request("/api/admin/camera-owners", { method: "POST", body: JSON.stringify(payload) }),
+    invite: (id) => request(`/api/admin/camera-owners/${encodeURIComponent(id)}/invite`, { method: "POST" }),
+    assign: (cameraId, id) => request(`/api/cameras/${encodeURIComponent(cameraId)}/owners/${encodeURIComponent(id)}`, { method: "PUT" }),
+    remove: (cameraId, id) => request(`/api/cameras/${encodeURIComponent(cameraId)}/owners/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  },
+
   cameras: {
+    mine: () => request("/api/my-cameras"),
+    stream: (id) => request(`/api/cameras/${encodeURIComponent(id)}/stream`),
+    syncDoLynk: () => request("/api/cameras/dolynk/sync", { method: "POST" }),
     dolynkDevices: () => request("/api/cameras/dolynk/devices"),
     addDoLynk: (payload) => request("/api/cameras/dolynk", { method: "POST", body: JSON.stringify(payload) }),
     dolynk: (id) => request(`/api/cameras/${encodeURIComponent(id)}/dolynk`),
@@ -549,6 +560,9 @@ export const api = {
         method: "POST",
         body: JSON.stringify(payload),
       }),
+
+    acceptInvite: (token, password) =>
+      request("/api/auth/accept-invite", { method: "POST", body: JSON.stringify({ token, password }) }),
 
     me: () =>
       request("/api/auth/me").then((response) => response.user),

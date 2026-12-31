@@ -865,6 +865,7 @@ async function listCameraStatuses(app, pool, user) {
     state: row.state || "not_configured",
     // DoLynk video runs only while watched, so these report the camera itself. null means not checked yet.
     online: row.device_id ? discovery?.isOnline(row.device_id) ?? null : row.path_name ? onlinePaths.has(row.path_name) : false,
+    dolynk: Boolean(row.device_id),
     streaming: row.path_name ? onlinePaths.has(row.path_name) : false,
     last_test_status: row.last_test_status || "never",
     last_test_at: row.last_test_at,

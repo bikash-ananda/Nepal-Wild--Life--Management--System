@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { api } from "@/api/apiClient";
 import { Button } from "@/components/ui/button";
+import CameraOwners from "@/components/cameras/CameraOwners";
+import CameraSettings from "@/components/cameras/CameraSettings";
 import CameraSetupWizard from "@/components/cameras/CameraSetupWizard";
 import { useAuth } from "@/lib/AuthContext";
 import { useToast } from "@/components/ui/use-toast";
@@ -23,6 +25,7 @@ export default function CameraDetail() {
   const [camera, setCamera] = useState(null);
   const [connection, setConnection] = useState(null);
   const [cloudCamera, setCloudCamera] = useState(false);
+  const [sites, setSites] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -38,15 +41,17 @@ export default function CameraDetail() {
     setLoading(true);
     setLoadError("");
 
-    const [cameraResult, connectionResult, statusResult, cloudResult] =
+    const [cameraResult, connectionResult, statusResult, cloudResult, siteResult] =
       await Promise.allSettled([
         api.entities.Camera.get(id),
         canManage ? api.cameras.getConnection(id) : Promise.resolve(null),
         api.cameras.status(),
         api.cameras.dolynk(id),
+        canManage ? api.entities.Site.list() : Promise.resolve([]),
       ]);
 
     setCamera(cameraResult.status === "fulfilled" ? cameraResult.value : null);
+    setSites(siteResult.status === "fulfilled" ? siteResult.value : []);
     setCloudCamera(cloudResult.status === "fulfilled" && cloudResult.value.configured === true);
     if (cameraResult.status === "rejected") setLoadError(cameraResult.reason?.message || "The camera record could not be loaded. Check your access and try again.");
 
@@ -168,7 +173,7 @@ export default function CameraDetail() {
         </div>
       </header>
 
-      <section
+      {!cloudCamera && <section
         className={`mb-5 flex items-start gap-3 rounded-2xl border p-4 text-sm ${
           ready
             ? "border-emerald-200 bg-emerald-50 text-emerald-950"
@@ -201,7 +206,7 @@ export default function CameraDetail() {
                 "Add its stream route to make this camera available through the server."}
           </p>
         </div>
-      </section>
+      </section>}
 
       <section className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
         <Detail
@@ -217,10 +222,12 @@ export default function CameraDetail() {
         <Detail
           label="Connection state"
           value={
-            ready
+            cloudCamera
+              ? status?.online === null ? "Checking…" : status?.online ? "Online" : "Offline"
+              : ready
               ? connection?.online || status?.online
                 ? "Live now"
-                : cloudCamera ? "Configured · connecting or offline" : "Configured · waiting for a viewer"
+                : "Configured · waiting for a viewer"
               : "Setup required"
           }
         />
@@ -282,10 +289,13 @@ export default function CameraDetail() {
         </div>
       </section>
 
-      <p className="mt-4 text-xs text-slate-500">
+      {canManage && <CameraOwners cameraId={camera.id} />}
+      {canManage && cloudCamera && <CameraSettings key={`${camera.id}:${camera.updated_date}`} camera={camera} sites={sites} onSaved={load} />}
+
+      {!cloudCamera && <p className="mt-4 text-xs text-slate-500">
         Camera credentials are not displayed. Use a read-only camera account
         and keep camera administration ports private.
-      </p>
+      </p>}
 
       {canManage && (
         <CameraSetupWizard

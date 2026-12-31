@@ -17,6 +17,17 @@
     <meta property="og:description" content="Wildlife observation, community reporting, research and human–wildlife coexistence across Nepal. Current hardware prototype in Pokhara Ward 21." />
     <meta name="twitter:card" content="summary_large_image" />
     <title>Nepal Wildlife Management System (WLMS)</title>
+    <script>
+      // The camera owner app installs separately from WLMS, with its own name, icon and start page.
+      if (/^\/my-camera(\/|$)/.test(location.pathname)) {
+        const set = (selector, attribute, value) => document.querySelector(selector).setAttribute(attribute, value);
+        set('link[rel="manifest"]', "href", "/my-camera-manifest.json");
+        set('link[rel="apple-touch-icon"]', "href", "/icons/my-camera-192.png");
+        set('meta[name="apple-mobile-web-app-title"]', "content", "My Camera");
+        set('meta[name="apple-mobile-web-app-status-bar-style"]', "content", "black");
+        document.title = "My Camera";
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
