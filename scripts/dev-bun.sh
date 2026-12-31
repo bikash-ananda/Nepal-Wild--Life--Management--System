@@ -49,6 +49,10 @@ if ! psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'nepal_wil
   createdb "$PGDATABASE"
 fi
 
+if ! command -v node >/dev/null; then
+  echo "Node is missing. Leave this shell and run 'nix develop' again." >&2
+  exit 1
+fi
 if [ ! -d node_modules ] || [ ! -d server/node_modules ]; then
   echo "Install dependencies first: bun install && (cd server && bun install)" >&2
   exit 1
@@ -75,4 +79,5 @@ if [ "$ready" != true ]; then
   exit 1
 fi
 echo "Local login: admin@localhost.test / local-test-password"
-VITE_API_BASE= WLMS_DEV_API_PROXY=http://127.0.0.1:43127 WLMS_DEV_MEDIA_PROXY=http://127.0.0.1:48889 bun --bun run dev --host 127.0.0.1 --port 5174 --strictPort
+# Vite runs on Node because its WebSocket proxy never opens connections under Bun.
+VITE_API_BASE= WLMS_DEV_API_PROXY=http://127.0.0.1:43127 WLMS_DEV_MEDIA_PROXY=http://127.0.0.1:48889 node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5174 --strictPort

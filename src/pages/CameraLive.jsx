@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Camera, Loader2, Radio, RefreshCw, ShieldAlert, Home } from "lucide-react";
 import { api } from "@/api/apiClient";
 import WebRTCPlayer from "@/components/cameras/WebRTCPlayer";
+import TalkButton from "@/components/cameras/TalkButton";
 import P2PControlSetup from "@/components/cameras/P2PControlSetup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +29,8 @@ export default function CameraLive() {
   const [camera, setCamera] = useState(null);
   const [connection, setConnection] = useState(null);
   const [cloudCamera, setCloudCamera] = useState(false);
+  const [talkAvailable, setTalkAvailable] = useState(false);
+  const [talking, setTalking] = useState(false);
   const [session, setSession] = useState(null);
   const [streamReady, setStreamReady] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -95,7 +98,6 @@ export default function CameraLive() {
     setControlMessage("");
     try {
       await api.cameras.dolynkPtz(id, direction);
-      setControlMessage("The movement request was accepted by DoLynk.");
     } catch (cause) {
       setControlMessage(cause.message || "The movement request failed.");
     } finally {
@@ -112,6 +114,7 @@ export default function CameraLive() {
       setCamera(cameraRecord);
       const cloud = await api.cameras.dolynk(id).catch(() => ({ configured: false }));
       setCloudCamera(cloud.configured === true);
+      setTalkAvailable(cloud.talk === true);
       setSession({ ...viewSession, whep_url: new URL(viewSession.whep_url, window.location.origin).toString() });
       if (!cloud.configured) {
         api.cameras.events(id, 30).then(setEvents).catch(() => setEvents([]));
@@ -207,12 +210,12 @@ export default function CameraLive() {
 
   return <main className="mx-auto max-w-6xl">
     <Link to={`/cameras/${id}`} className="mb-5 inline-flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900"><ArrowLeft className="h-4 w-4" /> Camera details</Link>
-    <header className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-semibold text-slate-900">{camera?.name || "Live camera"}</h1><p className="mt-1 text-sm text-slate-500">{camera?.site_name || "Research site"} · Access is limited to authorized site users</p></div><div className="flex items-center gap-2">{session && <><span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${streamReady ? "bg-emerald-100 text-emerald-800" : "bg-sky-100 text-sky-800"}`}><Radio className="h-3.5 w-3.5" />{streamReady ? "Live video" : "Connecting to video"}</span><Button variant="outline" onClick={connect} disabled={loading}><RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />{loading ? "Connecting…" : "Reconnect"}</Button></>}</div></header>
+    <header className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-xl font-semibold text-slate-900">{camera?.name || "Live camera"}</h1><p className="mt-1 text-sm text-slate-500">{camera?.site_name || "Research site"}</p></div><div className="flex items-center gap-2">{session && <><span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${streamReady ? "bg-emerald-100 text-emerald-800" : "bg-sky-100 text-sky-800"}`}><Radio className="h-3.5 w-3.5" />{streamReady ? "Live video" : "Connecting to video"}</span><Button variant="outline" onClick={connect} disabled={loading}><RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />{loading ? "Connecting…" : "Reconnect"}</Button></>}</div></header>
     {error && session && <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"><span>{error}</span><Button variant="outline" size="sm" onClick={connect} disabled={loading}>Reconnect stream</Button></div>}
     <div className="aspect-video overflow-hidden rounded-2xl bg-slate-950 shadow-lg">
-      {session ? <WebRTCPlayer key={session.token} whepEndpoint={session.whep_url} token={session.token} audioAvailable={session?.audio_enabled === true} onReady={() => { setStreamReady(true); setError(""); }} onError={(message) => { setStreamReady(false); setError(message); }} /> : <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-slate-300"><Camera className="h-9 w-9 text-slate-500" /><p className="max-w-lg text-sm">{error || "This camera does not have an active stream route yet."}</p><Button variant="outline" onClick={connect} disabled={loading} className="border-slate-600 bg-transparent text-white hover:bg-slate-800"><RefreshCw className="mr-2 h-4 w-4" />Try connection again</Button></div>}
+      {session ? <WebRTCPlayer key={session.token} whepEndpoint={session.whep_url} token={session.token} audioAvailable={session?.audio_enabled === true} silenced={talking} onReady={() => { setStreamReady(true); setError(""); }} onError={(message) => { setStreamReady(false); setError(message); }} /> : <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-slate-300"><Camera className="h-9 w-9 text-slate-500" /><p className="max-w-lg text-sm">{error || "This camera does not have an active stream route yet."}</p><Button variant="outline" onClick={connect} disabled={loading} className="border-slate-600 bg-transparent text-white hover:bg-slate-800"><RefreshCw className="mr-2 h-4 w-4" />Try connection again</Button></div>}
     </div>
-    <p className="mt-3 text-xs text-slate-500">{cloudCamera ? "Live video only. Audio is disabled, and DoLynk event snapshots are not collected." : "Live camera audio is disabled for this image-only pilot. Video is not recorded here; event snapshots are private and removed automatically after the configured retention period."}</p>
+    {!cloudCamera && <p className="mt-3 text-xs text-slate-500">Video is not recorded here; event snapshots are private and removed automatically after the configured retention period.</p>}
 
     {!cloudCamera && <section aria-label="Camera events and snapshots" className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -226,12 +229,14 @@ export default function CameraLive() {
       </article>)}</div> : <div className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center"><p className="text-sm font-medium text-slate-700">No camera events yet</p><p className="mt-1 text-xs text-slate-500">Enable the event listener in camera setup and connect through the configured private VPN route.</p>{canControl && <Button asChild variant="outline" size="sm" className="mt-3"><Link to={`/cameras/${id}`}>Camera setup</Link></Button>}</div>}
     </section>}
 
+    {canControl && talkAvailable && <div className="mt-4"><TalkButton cameraId={id} onTalkingChange={setTalking} /></div>}
+
     {canControl && <section aria-label="Manual camera controls" className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="font-semibold text-slate-900">Camera direction</h2><p className="mt-1 text-sm text-slate-500">Manual pan and tilt controls for authorized farm users.</p></div>
+        <h2 className="font-semibold text-slate-900">Camera direction</h2>
         {ptzEnabled && <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800"><Radio className="h-3.5 w-3.5" />Private control route</span>}
       </div>
-      {cloudCamera ? <div className="mt-4"><p className="mb-3 text-sm text-slate-600">Select a direction for a brief 0.5-second movement. Camera firmware support must be verified.</p><div className="flex flex-wrap gap-2">{ptzDirections.filter(({ direction }) => ["Up", "Down", "Left", "Right"].includes(direction)).map(({ direction, Icon, label }) => <Button key={direction} type="button" variant="outline" disabled={controlBusy} aria-label={label} onClick={() => void moveCloudCamera(direction)}><Icon className="mr-2 h-4 w-4" />{direction}</Button>)}</div>{controlMessage && <p role="status" className="mt-3 text-xs text-slate-700">{controlMessage}</p>}</div> : ptzEnabled ? <div className="mt-4 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+      {cloudCamera ? <div className="mt-4"><div className="flex flex-wrap gap-2">{ptzDirections.filter(({ direction }) => ["Up", "Down", "Left", "Right"].includes(direction)).map(({ direction, Icon, label }) => <Button key={direction} type="button" variant="outline" disabled={controlBusy} aria-label={label} onClick={() => void moveCloudCamera(direction)}><Icon className="mr-2 h-4 w-4" />{direction}</Button>)}</div>{controlMessage && <p role="alert" className="mt-3 text-sm text-red-700">{controlMessage}</p>}</div> : ptzEnabled ? <div className="mt-4 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
         <div className="grid h-36 w-36 grid-cols-3 grid-rows-3 gap-2" onPointerLeave={() => { if (activeDirection.current) void stopPtz(); }}>
           {ptzDirections.map(({ direction, Icon, label, position }) => <Button key={direction} type="button" aria-label={label} aria-pressed={moving === direction} title={`${label} · hold briefly`} disabled={controlBusy && moving !== direction} onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture?.(event.pointerId); void startPtz(direction); }} onPointerUp={() => { if (activeDirection.current === direction) void stopPtz(direction); }} onPointerCancel={() => { if (activeDirection.current === direction) void stopPtz(direction); }} onLostPointerCapture={() => { if (activeDirection.current === direction) void stopPtz(direction); }} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && !event.repeat) { event.preventDefault(); void startPtz(direction); } }} onKeyUp={(event) => { if (event.key === "Enter" || event.key === " ") void stopPtz(direction); }} onBlur={() => { if (activeDirection.current === direction) void stopPtz(direction); }} className={`h-full w-full touch-none select-none ${position} ${moving === direction ? "bg-emerald-700" : "bg-emerald-600 hover:bg-emerald-700"}`}><Icon className="h-5 w-5" /></Button>)}
           <Button type="button" aria-label={`Recall saved camera preset ${presetId}`} title={`Go to saved preset ${presetId}`} disabled={controlBusy} onClick={() => void goToPreset()} className="col-start-2 row-start-2 h-full w-full bg-slate-800 hover:bg-slate-700"><Home className="h-4 w-4" /></Button>

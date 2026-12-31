@@ -78,14 +78,16 @@ def post_api(config, path, body=None, token=""):
     return result.get("data")
 
 
-def obtain_stream_url(config):
+def obtain_stream_url(config, business_type="real"):
     data = post_api(config, "/open-api/api-base/auth/getAppAccessToken")
     token = data.get("appAccessToken") if isinstance(data, dict) else None
     if not isinstance(token, str) or not token:
         raise RecordingError("getAppAccessToken returned no access token.")
     print("Developer API authentication succeeded.", file=sys.stderr, flush=True)
     body = {"deviceId": config["DOLYNK_DEVICE_ID"], "channelId": "0",
-            "businessType": "real", "encryptMode": 0, "streamType": 0, "protoType": "rtsp"}
+            "businessType": business_type, "encryptMode": 0, "streamType": 0, "protoType": "rtsp"}
+    if business_type == "talk":
+        body["deviceType"] = "device"
     data = post_api(config, "/open-api/api-iot/device/createDeviceStreamUrl", body, token)
     url = data.get("url") if isinstance(data, dict) else None
     if not isinstance(url, str):
@@ -123,10 +125,11 @@ def report_probe_diagnostics(pipe, state):
                   file=sys.stderr, flush=True)
 
 
-def start_probe(url, capture_seconds=30):
+def start_probe(url, capture_seconds=30, audio=False):
     env = {key: value for key, value in os.environ.items() if not key.startswith("DOLYNK_")}
     env.update(DOLYNK_STREAM_URL=url, DOLYNK_PLAY="1", DOLYNK_CAPTURE_SECONDS=str(capture_seconds),
-               DOLYNK_CAPTURE_PATH="-", PYTHONUNBUFFERED="1")
+               DOLYNK_CAPTURE_PATH="-", PYTHONUNBUFFERED="1",
+               DOLYNK_AUDIO_ENABLED="true" if audio else "false")
     return subprocess.Popen([sys.executable, str(ROOT / "dolynk_ws_rtsp_probe.py")],
                             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 

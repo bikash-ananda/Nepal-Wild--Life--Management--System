@@ -340,8 +340,10 @@ export const api = {
   },
 
   cameras: {
+    dolynkDevices: () => request("/api/cameras/dolynk/devices"),
     addDoLynk: (payload) => request("/api/cameras/dolynk", { method: "POST", body: JSON.stringify(payload) }),
     dolynk: (id) => request(`/api/cameras/${encodeURIComponent(id)}/dolynk`),
+    talkUrl: (id) => `/api/cameras/${encodeURIComponent(id)}/talk`,
     dolynkPtz: (id, direction) => request(`/api/cameras/${encodeURIComponent(id)}/control/dolynk-ptz`, {
       method: "POST", body: JSON.stringify({ direction }),
     }),

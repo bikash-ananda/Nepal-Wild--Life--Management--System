@@ -11,7 +11,7 @@
     {
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
-          packages = with pkgs; [ bun postgresql_16 mediamtx ffmpeg python3 ];
+          packages = with pkgs; [ bun nodejs_24 postgresql_16 mediamtx ffmpeg python3 ];
         };
       });
     };

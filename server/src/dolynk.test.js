@@ -35,3 +35,21 @@ test("a rejected movement is not retried", async () => {
   await assert.rejects(client.move("Camera123", "0"), /rejected/);
   assert.equal(calls, 2);
 });
+
+test("the device list covers every page and drops provider-only fields", async () => {
+  const bodies = [];
+  const client = createDoLynkClient(env, async (_url, options) => {
+    if (!options.body) return { ok: true, json: async () => ({ success: true, code: "200", data: { appAccessToken: "token" } }) };
+    const body = JSON.parse(options.body);
+    bodies.push(body);
+    const device = body.pageNum === "1"
+      ? { deviceId: "CAM1", deviceName: "Gate", deviceModel: "DH-1", deviceStatus: "online", playInfo: "private" }
+      : { deviceId: "CAM2", deviceModel: "DH-2", deviceStatus: "offline" };
+    return { ok: true, json: async () => ({ success: true, code: "200", data: { totalPage: 2, pageData: [{ count: 1, deviceList: [device] }] } }) };
+  });
+  assert.deepEqual(await client.listDevices(), [
+    { device_id: "CAM1", name: "Gate", model: "DH-1", online: true },
+    { device_id: "CAM2", name: "DH-2", model: "DH-2", online: false },
+  ]);
+  assert.deepEqual(bodies.map((body) => body.pageNum), ["1", "2"]);
+});

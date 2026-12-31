@@ -47,6 +47,27 @@ export function createDoLynkClient(env = process.env, send = fetch) {
     return tokenRequest;
   }
   return {
+    async listDevices() {
+      const devices = new Map();
+      let pages = 1;
+      for (let page = 1; page <= pages && page <= 20; page++) {
+        const result = await call("/open-api/api-iot/device/getDeviceList", { pageNum: String(page), pageSize: "100" }, await token());
+        pages = Number(result?.totalPage) || 1;
+        for (const entry of result?.pageData || []) {
+          for (const device of entry.deviceList || [entry]) {
+            const id = String(device.deviceId || "");
+            if (!/^[A-Za-z0-9]{1,120}$/.test(id)) continue;
+            devices.set(id, {
+              device_id: id,
+              name: String(device.deviceName || device.deviceModel || id),
+              model: String(device.deviceModel || ""),
+              online: device.deviceStatus === "online",
+            });
+          }
+        }
+      }
+      return [...devices.values()];
+    },
     async move(deviceId, operation, duration = 500) {
       if (!/^[A-Za-z0-9]+$/.test(deviceId) || !["0", "1", "2", "3", "10"].includes(operation) || !Number.isInteger(duration) || duration < 1 || duration > 2000) {
         throw Object.assign(new Error("Invalid camera movement request."), { statusCode: 400 });

@@ -2,16 +2,18 @@ import os
 import unittest
 from unittest.mock import patch
 
-from publish_mediamtx import publisher_target
+from publish_mediamtx import audio_args, publisher_target
 from dolynk_client import RecordingError
-from video_tracks import video_tracks
+from media_tracks import media_tracks
 
 
 class PublisherTargetTests(unittest.TestCase):
-    def test_requests_only_video_tracks(self):
+    def test_requests_audio_only_when_enabled(self):
         sdp = b"v=0\r\nm=video 0 RTP/AVP 98\r\na=control:trackID=0\r\nm=audio 0 RTP/AVP 97\r\na=control:trackID=1\r\n"
-        self.assertEqual(video_tracks(sdp), [b"trackID=0"])
-        self.assertEqual(video_tracks(b"m=audio 0 RTP/AVP 97\r\na=control:trackID=1\r\n"), [])
+        self.assertEqual(media_tracks(sdp), [b"trackID=0"])
+        self.assertEqual(media_tracks(sdp, audio=True), [b"trackID=0", b"trackID=1"])
+        self.assertEqual(audio_args(False), ["-an"])
+        self.assertEqual(media_tracks(b"m=audio 0 RTP/AVP 97\r\na=control:trackID=1\r\n"), [])
 
     def test_builds_private_authenticated_rtmp_target(self):
         with patch.dict(os.environ, {

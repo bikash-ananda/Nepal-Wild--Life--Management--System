@@ -7,15 +7,17 @@ import { addAudit } from "./db.js";
 import { canReadRecord, canReadSite, createRecord, getRecord } from "./records.js";
 import { deleteCameraSnapshot, saveCameraSnapshot } from "./media.js";
 import { authorizeCallMediaRequest } from "./call-sessions.js";
-import { audioEvidenceEnabled, cameraAudioAvailable } from "./audio-policy.js";
+import { audioEvidenceEnabled, cameraAudioAvailable, dolynkAudioEnabled } from "./audio-policy.js";
 import { deterrenceAllowed, normalizeTunnelProfile, p2pEnabled, p2pTarget, parsePortRange, privateControlRoute } from "./p2p-tunnel.js";
 import { createDoLynkClient, dolynkConfigured } from "./dolynk.js";
+import { createTalkRelay } from "./camera-talk.js";
 
 const managerRoles = new Set(["admin"]);
 const farmOperatorRoles = new Set(["admin", "user", "farmer"]);
 const viewerRoles = new Set(["admin", "researcher", "reviewer", "technician", "user", "farmer"]);
 const mediaApiBase = () => process.env.MEDIAMTX_API_URL || "http://mediamtx:9997";
 const dolynk = createDoLynkClient();
+const talkRelay = createTalkRelay();
 const dolynkWorkers = new Map();
 const dolynkErrors = new Map();
 const dolynkPublisher = fileURLToPath(new URL("../camera/dolynk/publish_mediamtx.py", import.meta.url));
@@ -1019,6 +1021,20 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
     response.once("error", cleanup);
   });
 
+  app.get("/api/cameras/dolynk/devices", {
+    preHandler: requireAuth,
+    config: { rateLimit: { max: 30, timeWindow: "10 minutes" } },
+  }, async (request, reply) => {
+    requireManager(request.user);
+    const [devices, registered] = await Promise.all([
+      dolynk.listDevices(),
+      pool.query("SELECT device_id FROM dolynk_camera_profiles"),
+    ]);
+    const added = new Set(registered.rows.map((row) => row.device_id));
+    reply.header("Cache-Control", "no-store");
+    return devices.map((device) => ({ ...device, added: added.has(device.device_id) }));
+  });
+
   app.post("/api/cameras/dolynk", {
     preHandler: requireAuth,
     config: { rateLimit: { max: 8, timeWindow: "10 minutes" } },
@@ -1049,7 +1065,7 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
         id, name, camera_id: `CAM-${id.slice(0, 8).toUpperCase()}`, brand: "Dahua", model: "DoLynk camera",
         site_id: siteId, site_name: String(site.name || ""), ward: String(site.ward || ""),
         municipality: "Pokhara", district: "Kaski", inventory_status: "configured", online_status: "unknown",
-        stream_status: "configured", ai_status: "disabled", recording_enabled: false, audio_enabled: false, is_demo: false,
+        stream_status: "configured", ai_status: "disabled", recording_enabled: false, audio_enabled: dolynkAudioEnabled(), is_demo: false,
       };
       await client.query("INSERT INTO app_records (entity,id,data,created_by,updated_by) VALUES ('Camera',$1,$2::jsonb,$3,$3)", [id, JSON.stringify(camera), request.user.id]);
       await client.query("INSERT INTO camera_publish_credentials (camera_id,path_name,token_hash,created_by) VALUES ($1,$2,$3,$4)", [id, pathName, hashOneTimeSecret(secret), request.user.id]);
@@ -1261,7 +1277,26 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
     await authorizedCamera(pool, request.user, request.params.id);
     const result = await pool.query("SELECT 1 FROM dolynk_camera_profiles WHERE camera_id=$1", [request.params.id]);
     reply.header("Cache-Control", "no-store");
-    return { configured: result.rowCount > 0 };
+    return { configured: result.rowCount > 0, talk: result.rowCount > 0 && dolynkAudioEnabled() };
+  });
+
+  app.get("/api/cameras/:id/talk", {
+    websocket: true,
+    config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+    preHandler: [requireAuth, async (request, reply) => {
+      if (!request.headers.origin) return reply.code(403).send({ error: "Talking requires an approved browser origin." });
+      if (!checkOrigin(request, reply)) return;
+      requireFarmOperator(request.user);
+      if (!dolynkConfigured() || !dolynkAudioEnabled()) throw httpError(503, "Camera audio is not enabled on this server.");
+      const camera = await authorizedCamera(pool, request.user, request.params.id);
+      const profile = await pool.query("SELECT device_id FROM dolynk_camera_profiles WHERE camera_id=$1", [camera.id]);
+      if (!profile.rowCount) throw httpError(409, "This camera does not support talking.");
+      request.talkDevice = { cameraId: String(camera.id), deviceId: profile.rows[0].device_id };
+    }],
+  }, (socket, request) => {
+    if (talkRelay.connect(socket, { ...request.talkDevice, log: (message) => request.log.info({ cameraId: request.talkDevice.cameraId, message }, "Camera talk") })) {
+      addAudit(request.user.id, "camera.dolynk.talk", "Camera", request.talkDevice.cameraId).catch(() => {});
+    }
   });
 
   app.post("/api/cameras/:id/control/dolynk-ptz", {
@@ -1500,7 +1535,7 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
     if (!viewerRoles.has(request.user.role)) return reply.code(403).send({ error: "Your role cannot view live camera streams." });
     const camera = await authorizedCamera(pool, request.user, request.params.id);
     const connection = await connectionFor(pool, camera.id);
-    const publisher = await pool.query("SELECT path_name FROM camera_publish_credentials WHERE camera_id=$1", [camera.id]);
+    const publisher = await pool.query("SELECT p.path_name, d.camera_id IS NOT NULL AS is_dolynk FROM camera_publish_credentials p LEFT JOIN dolynk_camera_profiles d ON d.camera_id=p.camera_id WHERE p.camera_id=$1", [camera.id]);
     const pathName = publisher.rows[0]?.path_name || connection?.path_name;
     if (!pathName || (!publisher.rowCount && (connection.state !== "configured" || !connection.enabled))) {
       return reply.code(409).send({ error: "This camera stream has not been applied to the server." });
@@ -1514,7 +1549,7 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
       hls_url: `/hls/${pathName}/index.m3u8`,
       token,
       expires_in: 1800,
-      audio_enabled: !publisher.rowCount && cameraAudioAvailable(connection),
+      audio_enabled: publisher.rowCount ? publisher.rows[0].is_dolynk && dolynkAudioEnabled() : cameraAudioAvailable(connection),
     };
   });
 
@@ -1619,6 +1654,7 @@ export function startCameraEngine(app, pool) {
             DOLYNK_PRODUCT_ID: process.env.DOLYNK_PRODUCT_ID,
             DOLYNK_ACCESS_KEY: process.env.DOLYNK_ACCESS_KEY,
             DOLYNK_SECRET_ACCESS_KEY: process.env.DOLYNK_SECRET_ACCESS_KEY,
+            DOLYNK_AUDIO_ENABLED: dolynkAudioEnabled() ? "true" : "false",
             DOLYNK_DEVICE_ID: row.device_id, DOLYNK_MEDIAMTX_PATH: row.path_name,
             DOLYNK_MEDIAMTX_HOST: process.env.DOLYNK_MEDIAMTX_HOST || "mediamtx",
             DOLYNK_MEDIAMTX_PORT: process.env.DOLYNK_MEDIAMTX_PORT || "1935",
@@ -1704,6 +1740,7 @@ export function startCameraEngine(app, pool) {
   timer.unref();
   return async () => {
     clearInterval(timer);
+    talkRelay.closeAll();
     for (const worker of dolynkWorkers.values()) worker.kill("SIGTERM");
     dolynkWorkers.clear();
     dolynkErrors.clear();

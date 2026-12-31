@@ -33,10 +33,16 @@ def publisher_target(path=None):
     return f"rtmp://{host}:{port}/{path}?user={quote(user, safe='')}&pass={quote(password, safe='')}"
 
 
+def audio_args(enabled):
+    # WebRTC needs Opus. The "?" keeps video working if the camera's microphone is off.
+    return ["-map", "0:a:0?", "-c:a", "libopus", "-b:a", "48k", "-ar", "48000", "-ac", "1"] if enabled else ["-an"]
+
+
 def publish(config, target):
+    audio = os.environ.get("DOLYNK_AUDIO_ENABLED") == "true"
     probe = ffmpeg = None
     try:
-        probe = start_probe(obtain_stream_url(config), -1)
+        probe = start_probe(obtain_stream_url(config), -1, audio)
         threading.Thread(target=report_probe_diagnostics,
                          args=(probe.stderr, {}), daemon=True).start()
         ffmpeg_env = {
@@ -45,12 +51,12 @@ def publish(config, target):
         }
         ffmpeg = subprocess.Popen([
             "ffmpeg", "-hide_banner", "-loglevel", "warning", "-fflags", "+genpts",
-            "-f", "dhav", "-i", "pipe:0", "-map", "0:v:0", "-an",
+            "-f", "dhav", "-i", "pipe:0", "-map", "0:v:0", *audio_args(audio),
             "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency",
             "-pix_fmt", "yuv420p", "-bf", "0", "-g", "30", "-f", "flv",
             target,
         ], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL, env=ffmpeg_env)
-        print("Publishing video to the private media relay.", file=sys.stderr, flush=True)
+        print("Publishing to the private media relay.", file=sys.stderr, flush=True)
         while True:
             if not select.select([probe.stdout], [], [], 35)[0]:
                 raise RecordingError("Camera stream stalled.")
