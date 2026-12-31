@@ -86,7 +86,7 @@ function setSessionCookie(app, reply, user) {
 /** Returns a one-time link path. Any earlier unused link for this account stops working. */
 export async function createInvite(pool, userId, actorId) {
   const token = randomBytes(32).toString("hex");
-  await pool.query("DELETE FROM password_reset_tokens WHERE user_id=$1 AND consumed_at IS NULL", [userId]);
+  await pool.query("UPDATE password_reset_tokens SET consumed_at=now() WHERE user_id=$1 AND consumed_at IS NULL", [userId]);
   await pool.query(
     "INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '7 days')",
     [createHash("sha256").update(token).digest("hex"), userId]
