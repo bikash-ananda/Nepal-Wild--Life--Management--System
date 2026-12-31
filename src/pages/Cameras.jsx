@@ -5,6 +5,7 @@ import PageHeader from "@/components/PageHeader";
 import EmptyState from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import BindCameraDialog from "@/components/cameras/BindCameraDialog";
 import CameraCard from "@/components/cameras/CameraCard";
 import CameraSetupWizard from "@/components/cameras/CameraSetupWizard";
 import DoLynkSetupDialog from "@/components/cameras/DoLynkSetupDialog";
@@ -24,6 +25,7 @@ export default function Cameras() {
   const [loadError, setLoadError] = useState("");
   const [rtspOpen, setRtspOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [existingOpen, setExistingOpen] = useState(false);
   const { user } = useAuth();
   const { toast } = useToast();
   const canManage = user?.role === "super_admin";
@@ -76,8 +78,8 @@ export default function Cameras() {
   }, [cameras, search]);
 
   const addButton = canManage && <div className="flex flex-wrap justify-center gap-2">
-    <Button variant="outline" onClick={() => setAddOpen(true)}><Plus className="mr-1.5 h-4 w-4" /> Add manually</Button>
-    <Button onClick={() => void checkForCameras()} disabled={checking} className="bg-emerald-600 hover:bg-emerald-700">{checking ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />} Check for new cameras</Button>
+    <Button variant="outline" onClick={() => void checkForCameras()} disabled={checking}>{checking ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />} Check for new cameras</Button>
+    <Button onClick={() => setAddOpen(true)} className="bg-emerald-600 hover:bg-emerald-700"><Plus className="mr-1.5 h-4 w-4" /> Add camera</Button>
   </div>;
 
   return <div>
@@ -88,6 +90,7 @@ export default function Cameras() {
       : filtered.length ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{filtered.map((camera) => <CameraCard key={camera.id} cam={camera} sites={sites} status={statuses.find((item) => item.camera_id === camera.id)} owners={owners?.filter((owner) => owner.camera_ids.includes(camera.id)).map((owner) => owner.full_name || owner.email)} />)}</div>
       : <div className="rounded-2xl border border-slate-200 bg-white"><EmptyState icon={Camera} title={search ? "No matching cameras" : "No cameras yet"} description={search ? "" : canManage ? "Cameras on your DoLynk account appear here automatically." : "No cameras have been added to your sites yet."} action={!search && addButton} /></div>}
     {canManage && <CameraSetupWizard open={rtspOpen} onOpenChange={setRtspOpen} sites={sites} onCreated={load} />}
-    {canManage && <DoLynkSetupDialog open={addOpen} onOpenChange={setAddOpen} sites={sites} onCreated={load} onUseRtsp={() => { setAddOpen(false); setRtspOpen(true); }} />}
+    {canManage && <BindCameraDialog open={addOpen} onOpenChange={setAddOpen} onCreated={load} onUseExisting={() => { setAddOpen(false); setExistingOpen(true); }} onUseRtsp={() => { setAddOpen(false); setRtspOpen(true); }} />}
+    {canManage && <DoLynkSetupDialog open={existingOpen} onOpenChange={setExistingOpen} sites={sites} onCreated={load} />}
   </div>;
 }

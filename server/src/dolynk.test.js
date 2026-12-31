@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDoLynkClient, dolynkConfigured } from "./dolynk.js";
+import { createDecipheriv, createHash } from "node:crypto";
+import { createDoLynkClient, dolynkConfigured, encryptDevicePassword } from "./dolynk.js";
 
 const env = { DOLYNK_PRODUCT_ID: "product", DOLYNK_ACCESS_KEY: "access", DOLYNK_SECRET_ACCESS_KEY: "secret" };
 
@@ -52,4 +53,39 @@ test("the device list covers every page and drops provider-only fields", async (
     { device_id: "CAM2", name: "DH-2", model: "DH-2", online: false },
   ]);
   assert.deepEqual(bodies.map((body) => body.pageNum), ["1", "2"]);
+});
+
+test("camera passwords use DoLynk's documented encryption", () => {
+  const encrypted = encryptDevicePassword("Pass wörd1", "secret");
+  const key = createHash("md5").update("SECRET").digest("hex").toUpperCase();
+  const decipher = createDecipheriv("aes-256-cbc", key, "86E2DB6D77B5E9CD");
+  assert.equal(decipher.update(encrypted, "base64", "utf8") + decipher.final("utf8"), "Pass wörd1");
+});
+
+function addClient(respond) {
+  const added = [];
+  const client = createDoLynkClient(env, async (url, options) => ({ ok: true, json: async () => {
+    if (url.endsWith("getAppAccessToken")) return { success: true, code: "200", data: { appAccessToken: "token" } };
+    if (url.endsWith("getCategory")) return { success: true, code: "200", data: { categoryList: [{ secondCategoryCode: "SD", deviceModel: ["DH-SD1"] }, { secondCategoryCode: "IPC", deviceModel: ["H3I"] }] } };
+    added.push(JSON.parse(options.body));
+    return respond;
+  } }));
+  return { added, client };
+}
+
+test("adding a camera sends its category and never the plain password", async () => {
+  const { added, client } = addClient({ success: true, code: "200", data: null });
+  await client.addDevice({ deviceId: "CAM1", password: "plain-password", model: "SD1" });
+  await client.addDevice({ deviceId: "CAM2", password: "plain-password", model: "DH-H3I" });
+  await client.addDevice({ deviceId: "CAM3", password: "plain-password" });
+  assert.deepEqual(added.map((body) => body.categoryCode), ["SD", "IPC", "IPC"]);
+  assert.ok(!JSON.stringify(added).includes("plain-password"));
+});
+
+test("a wrong camera password is explained and tried only once", async () => {
+  const { added, client } = addClient({ success: false, code: "IDV006" });
+  await assert.rejects(client.addDevice({ deviceId: "CAM1", password: "wrong" }), { statusCode: 400, message: /password is wrong/ });
+  assert.equal(added.length, 1);
+  await assert.rejects(addClient({ success: false, code: "XYZ1" }).client.addDevice({ deviceId: "CAM1", password: "p" }), /XYZ1/);
+  await addClient({ success: false, code: "IDV005" }).client.addDevice({ deviceId: "CAM1", password: "p" });
 });

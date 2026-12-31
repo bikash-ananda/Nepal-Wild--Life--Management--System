@@ -4,7 +4,7 @@ import net from "node:net";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { addAudit } from "./db.js";
-import { canReadRecord, createRecord, getRecord } from "./records.js";
+import { canReadRecord, updateRecord, createRecord, getRecord } from "./records.js";
 import { deleteCameraSnapshot, saveCameraSnapshot } from "./media.js";
 import { authorizeCallMediaRequest } from "./call-sessions.js";
 import { audioEvidenceEnabled, cameraAudioAvailable, dolynkAudioEnabled } from "./audio-policy.js";
@@ -812,6 +812,28 @@ async function registerDoLynkCamera(pool, { deviceId, name, site = null, actorId
   return camera;
 }
 
+export async function bindDoLynkCamera(pool, client, { deviceId, password, model, name, actorId }) {
+  const registered = () => pool.query("SELECT camera_id FROM dolynk_camera_profiles WHERE device_id=$1", [deviceId]);
+  if ((await registered()).rowCount) throw httpError(409, "This camera is already in WLMS.");
+  const status = await client.bindStatus(deviceId);
+  if (!status.exists) throw httpError(404, "DoLynk does not know this serial number. Check it, and make sure the camera has been set up and is online.");
+  if (!status.bound) await client.addDevice({ deviceId, password, model });
+  else if (!(await client.listDevices()).some((device) => device.device_id === deviceId)) {
+    throw httpError(409, "This camera is still on another account. Delete it from DMSS first, then try again.");
+  }
+  await addAudit(actorId, "camera.dolynk.bind", "Camera", null, { device: deviceId.slice(-4) }).catch(() => {});
+  let camera;
+  try {
+    camera = await registerDoLynkCamera(pool, { deviceId, name, actorId });
+  } catch (error) {
+    // Automatic discovery can register the camera first; keep the name the administrator chose.
+    if (error.code !== "23505") throw error;
+    camera = await updateRecord(pool, "Camera", (await registered()).rows[0].camera_id, { name }, actorId);
+  }
+  await pool.query("DELETE FROM dolynk_ignored_devices WHERE device_id=$1", [deviceId]);
+  return { id: camera.id, name: camera.name };
+}
+
 let discovery = null;
 function getDiscovery(pool) {
   discovery ||= createDiscovery({ listDevices: () => dolynk.listDevices(), pool, register: (device) => registerDoLynkCamera(pool, device) });
@@ -1114,6 +1136,26 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
       if (error.code === "23505") throw httpError(409, "This DoLynk device is already registered.");
       throw error;
     }
+  });
+
+  // Adds a set-up camera to the DoLynk account using the serial number on its sticker.
+  app.post("/api/cameras/dolynk/bind", {
+    preHandler: requireAuth,
+    config: { rateLimit: { max: 5, timeWindow: "10 minutes" } },
+  }, async (request, reply) => {
+    requireManager(request.user);
+    if (!checkOrigin(request, reply)) return;
+    if (!dolynkConfigured()) throw httpError(503, "DoLynk Developer credentials are not configured on the server.");
+    const deviceId = String(request.body?.device_id || "").trim().toUpperCase();
+    const name = String(request.body?.name || "").trim();
+    const model = String(request.body?.model || "").trim().slice(0, 80);
+    const password = String(request.body?.password || "");
+    if (!/^[A-Z0-9]{6,120}$/.test(deviceId)) throw httpError(400, "Enter the serial number (SN) printed on the camera sticker.");
+    if (!name || name.length > 120) throw httpError(400, "Enter a name for the camera.");
+    if (!password || password.length > 128) throw httpError(400, "Enter the camera password.");
+    const camera = await bindDoLynkCamera(pool, dolynk, { deviceId, password, model, name, actorId: request.user.id });
+    getDiscovery(pool).sync().catch(() => {}); // Refreshes the online state.
+    return reply.code(201).send({ camera });
   });
 
   app.post("/api/cameras/dolynk/sync", {

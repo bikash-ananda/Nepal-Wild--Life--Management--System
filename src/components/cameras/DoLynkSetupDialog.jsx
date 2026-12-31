@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-export default function DoLynkSetupDialog({ open, onOpenChange, sites, onCreated, onUseRtsp }) {
+export default function DoLynkSetupDialog({ open, onOpenChange, sites, onCreated }) {
   const [devices, setDevices] = useState(null);
   const [listError, setListError] = useState("");
   const [deviceId, setDeviceId] = useState("");
@@ -52,8 +52,8 @@ export default function DoLynkSetupDialog({ open, onOpenChange, sites, onCreated
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className="max-w-md">
       <DialogHeader>
-        <DialogTitle>Add camera</DialogTitle>
-        <DialogDescription>New cameras are added automatically. Use this to bring back one you removed.</DialogDescription>
+        <DialogTitle>Bring back a removed camera</DialogTitle>
+        <DialogDescription>Choose a camera that is on your DoLynk account but was removed from WLMS.</DialogDescription>
       </DialogHeader>
       <form onSubmit={save} className="space-y-4">
         <div className="space-y-2">
@@ -79,7 +79,6 @@ export default function DoLynkSetupDialog({ open, onOpenChange, sites, onCreated
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" disabled={busy || !deviceId}>{busy ? "Adding…" : "Add camera"}</Button></DialogFooter>
       </form>
-      <button type="button" onClick={onUseRtsp} className="justify-self-start text-sm text-slate-500 underline underline-offset-2 hover:text-slate-800">Add an RTSP camera instead</button>
     </DialogContent>
   </Dialog>;
 }

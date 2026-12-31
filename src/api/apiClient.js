@@ -352,6 +352,7 @@ export const api = {
     stream: (id) => request(`/api/cameras/${encodeURIComponent(id)}/stream`),
     syncDoLynk: () => request("/api/cameras/dolynk/sync", { method: "POST" }),
     dolynkDevices: () => request("/api/cameras/dolynk/devices"),
+    bindDoLynk: (payload) => request("/api/cameras/dolynk/bind", { method: "POST", body: JSON.stringify(payload) }),
     addDoLynk: (payload) => request("/api/cameras/dolynk", { method: "POST", body: JSON.stringify(payload) }),
     dolynk: (id) => request(`/api/cameras/${encodeURIComponent(id)}/dolynk`),
     talkUrl: (id) => `/api/cameras/${encodeURIComponent(id)}/talk`,
