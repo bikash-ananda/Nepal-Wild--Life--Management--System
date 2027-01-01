@@ -4,6 +4,7 @@ import { UserPlus, Loader2, CheckCircle2 } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import { api } from "@/api/apiClient";
 import { Button } from "@/components/ui/button";
+import PasswordInput from "@/components/PasswordInput";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -101,11 +102,11 @@ export default function Register() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">Password (at least 12 characters)</Label>
-            <Input id="password" type="password" autoComplete="new-password" value={form.password} onChange={(event) => update("password", event.target.value)} minLength={12} required />
+            <PasswordInput id="password" autoComplete="new-password" value={form.password} onChange={(event) => update("password", event.target.value)} minLength={12} required />
           </div>
           <div className="space-y-2">
             <Label htmlFor="confirm_password">Confirm password</Label>
-            <Input id="confirm_password" type="password" autoComplete="new-password" value={form.confirm_password} onChange={(event) => update("confirm_password", event.target.value)} minLength={12} required />
+            <PasswordInput id="confirm_password" autoComplete="new-password" value={form.confirm_password} onChange={(event) => update("confirm_password", event.target.value)} minLength={12} required />
           </div>
           <p className="text-xs leading-5 text-muted-foreground">Farmer and Researcher accounts activate after email verification. A farmer may need a WLMS administrator to assign the correct site before accessing private site records or alerts. Super Admin accounts cannot self-register. / किसान र अनुसन्धानकर्ताको खाता इमेल प्रमाणित भएपछि सक्रिय हुन्छ। निजी साइट विवरण वा सूचना प्रयोग गर्न किसानलाई सही साइट तोक्न WLMS प्रशासक आवश्यक पर्न सक्छ। Super Admin खाता आफैँ बनाउन मिल्दैन।</p>
           <Button type="submit" className="h-12 w-full" disabled={loading}>

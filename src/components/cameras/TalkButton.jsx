@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Mic } from "lucide-react";
+import { Mic } from "lucide-react";
 import { api } from "@/api/apiClient";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/lib/LanguageContext";
@@ -122,8 +122,8 @@ export default function TalkButton({ cameraId, onTalkingChange, className = "" }
       onKeyDown={(event) => { if (isKey(event)) { event.preventDefault(); if (!event.repeat) press(); } }}
       onKeyUp={(event) => { if (isKey(event)) { event.preventDefault(); release(); } }}
       onBlur={release} onContextMenu={(event) => event.preventDefault()}
-      className={`${className} min-w-40 touch-none select-none ${status === "talking" ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700"}`}>
-      {status === "connecting" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mic className="mr-2 h-4 w-4" />}
+      className={`${className} min-w-40 touch-none select-none transition-[transform,background-color] duration-100 active:scale-[0.98] ${status === "talking" ? "bg-rose-600 hover:bg-rose-600" : status === "connecting" ? "bg-emerald-800 hover:bg-emerald-800" : "bg-emerald-700 hover:bg-emerald-700"}`}>
+      <Mic className="mr-2 h-4 w-4" />
       {t(status === "connecting" ? "camera.connecting" : status === "talking" ? "camera.speakNow" : "camera.holdToTalk")}
     </Button>
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}

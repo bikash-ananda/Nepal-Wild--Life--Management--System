@@ -17,7 +17,7 @@ function isStandalone() {
 export const isMyCameraPath = (pathname) => /^\/my-camera(\/|$)/.test(pathname);
 
 /** Floats over WLMS pages. The camera owner app places it `inline`, clear of the camera controls. */
-export default function PwaInstallPrompt({ inline = false }) {
+export default function PwaInstallPrompt({ inline = false, name = "" }) {
   const { lang, t } = useLanguage();
   const { pathname } = useLocation();
   const [installEvent, setInstallEvent] = useState(() => window.__wamsDeferredInstallPrompt || null);
@@ -77,7 +77,7 @@ export default function PwaInstallPrompt({ inline = false }) {
           <Smartphone className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-slate-900">{inline ? t("myCamera.install") : ne ? "WLMS आफ्नो डिभाइसमा राख्नुहोस्" : "Install WLMS on this device"}</p>
+          <p className="text-sm font-semibold text-slate-900">{inline ? t("myCamera.install", { name }) : ne ? "WLMS आफ्नो डिभाइसमा राख्नुहोस्" : "Install WLMS on this device"}</p>
           <p className="text-xs leading-5 text-slate-600">{inline ? t("myCamera.installHelp") : ne ? "छिटो खोल्नुहोस्, छुट्टै App जस्तै प्रयोग गर्नुहोस्।" : "Quick access and an app-like experience, on or offline."}</p>
         </div>
         <button type="button" onClick={install} disabled={busy} className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full bg-emerald-800 px-4 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-60">

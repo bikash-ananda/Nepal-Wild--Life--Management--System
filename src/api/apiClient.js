@@ -347,7 +347,13 @@ export const api = {
     remove: (cameraId, id) => request(`/api/cameras/${encodeURIComponent(cameraId)}/owners/${encodeURIComponent(id)}`, { method: "DELETE" }),
   },
 
+  myCameraApp: {
+    get: () => request("/api/my-camera-app"),
+    rename: (name) => request("/api/admin/my-camera-app", { method: "PUT", body: JSON.stringify({ name }) }),
+  },
+
   cameras: {
+    snapshotUrl: (id, version) => endpoint(`/api/cameras/${encodeURIComponent(id)}/snapshot?v=${version}`),
     mine: () => request("/api/my-cameras"),
     stream: (id) => request(`/api/cameras/${encodeURIComponent(id)}/stream`),
     syncDoLynk: () => request("/api/cameras/dolynk/sync", { method: "POST" }),
@@ -356,8 +362,8 @@ export const api = {
     addDoLynk: (payload) => request("/api/cameras/dolynk", { method: "POST", body: JSON.stringify(payload) }),
     dolynk: (id) => request(`/api/cameras/${encodeURIComponent(id)}/dolynk`),
     talkUrl: (id) => `/api/cameras/${encodeURIComponent(id)}/talk`,
-    dolynkPtz: (id, direction) => request(`/api/cameras/${encodeURIComponent(id)}/control/dolynk-ptz`, {
-      method: "POST", body: JSON.stringify({ direction }),
+    dolynkPtz: (id, direction, action) => request(`/api/cameras/${encodeURIComponent(id)}/control/dolynk-ptz`, {
+      method: "POST", body: JSON.stringify({ direction, action }),
     }),
     status: () =>
       request("/api/cameras/status").then(

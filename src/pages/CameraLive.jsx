@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowDown, ArrowDownLeft, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpLeft, ArrowUpRight, Camera, Loader2, Radio, RefreshCw, ShieldAlert, Home } from "lucide-react";
 import { api } from "@/api/apiClient";
 import WebRTCPlayer from "@/components/cameras/WebRTCPlayer";
+import MovePad from "@/components/cameras/MovePad";
 import TalkButton from "@/components/cameras/TalkButton";
 import P2PControlSetup from "@/components/cameras/P2PControlSetup";
 import { Button } from "@/components/ui/button";
@@ -89,19 +90,6 @@ export default function CameraLive() {
       setControlMessage(`Sent the command to recall preset ${preset}. The preset must already be saved on the camera.`);
     } catch (cause) {
       setControlMessage(cause.message || "The camera did not accept the preset command.");
-    } finally {
-      setControlBusy(false);
-    }
-  };
-
-  const moveCloudCamera = async (direction) => {
-    if (controlBusy) return;
-    setControlBusy(true);
-    setControlMessage("");
-    try {
-      await api.cameras.dolynkPtz(id, direction);
-    } catch (cause) {
-      setControlMessage(cause.message || "The movement request failed.");
     } finally {
       setControlBusy(false);
     }
@@ -245,7 +233,7 @@ export default function CameraLive() {
         <h2 className="font-semibold text-slate-900">Camera direction</h2>
         {ptzEnabled && <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800"><Radio className="h-3.5 w-3.5" />Private control route</span>}
       </div>
-      {cloudCamera ? <div className="mt-4"><div className="flex flex-wrap gap-2">{ptzDirections.filter(({ direction }) => ["Up", "Down", "Left", "Right"].includes(direction)).map(({ direction, Icon, label }) => <Button key={direction} type="button" variant="outline" disabled={controlBusy} aria-label={label} onClick={() => void moveCloudCamera(direction)}><Icon className="mr-2 h-4 w-4" />{direction}</Button>)}</div>{controlMessage && <p role="alert" className="mt-3 text-sm text-red-700">{controlMessage}</p>}</div> : ptzEnabled ? <div className="mt-4 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
+      {cloudCamera ? <div className="mt-4"><MovePad cameraId={id} /></div> : ptzEnabled ? <div className="mt-4 flex flex-col items-center gap-3 sm:flex-row sm:items-start">
         <div className="grid h-36 w-36 grid-cols-3 grid-rows-3 gap-2" onPointerLeave={() => { if (activeDirection.current) void stopPtz(); }}>
           {ptzDirections.map(({ direction, Icon, label, position }) => <Button key={direction} type="button" aria-label={label} aria-pressed={moving === direction} title={`${label} · hold briefly`} disabled={controlBusy && moving !== direction} onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture?.(event.pointerId); void startPtz(direction); }} onPointerUp={() => { if (activeDirection.current === direction) void stopPtz(direction); }} onPointerCancel={() => { if (activeDirection.current === direction) void stopPtz(direction); }} onLostPointerCapture={() => { if (activeDirection.current === direction) void stopPtz(direction); }} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && !event.repeat) { event.preventDefault(); void startPtz(direction); } }} onKeyUp={(event) => { if (event.key === "Enter" || event.key === " ") void stopPtz(direction); }} onBlur={() => { if (activeDirection.current === direction) void stopPtz(direction); }} className={`h-full w-full touch-none select-none ${position} ${moving === direction ? "bg-emerald-700" : "bg-emerald-600 hover:bg-emerald-700"}`}><Icon className="h-5 w-5" /></Button>)}
           <Button type="button" aria-label={`Recall saved camera preset ${presetId}`} title={`Go to saved preset ${presetId}`} disabled={controlBusy} onClick={() => void goToPreset()} className="col-start-2 row-start-2 h-full w-full bg-slate-800 hover:bg-slate-700"><Home className="h-4 w-4" /></Button>
