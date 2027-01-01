@@ -21,11 +21,15 @@
       // The camera owner app installs separately from WLMS, with its own name, icon and start page.
       if (/^\/my-camera(\/|$)/.test(location.pathname)) {
         const set = (selector, attribute, value) => document.querySelector(selector).setAttribute(attribute, value);
-        set('link[rel="manifest"]', "href", "/my-camera-manifest.json");
+        set('link[rel="manifest"]', "href", "/api/my-camera-app/manifest.json");
         set('link[rel="apple-touch-icon"]', "href", "/icons/my-camera-192.png");
-        set('meta[name="apple-mobile-web-app-title"]', "content", "My Camera");
+        set('meta[name="viewport"]', "content", "width=device-width, initial-scale=1.0, viewport-fit=cover");
+        set('meta[name="theme-color"]', "content", "#022c22");
+        let name = "";
+        try { name = localStorage.getItem("my-camera-name"); } catch { /* The default name is used. */ }
+        set('meta[name="apple-mobile-web-app-title"]', "content", name || "My Camera");
         set('meta[name="apple-mobile-web-app-status-bar-style"]', "content", "black");
-        document.title = "My Camera";
+        document.title = name || "My Camera";
       }
     </script>
   </head>

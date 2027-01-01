@@ -38,6 +38,17 @@ def audio_args(enabled):
     return ["-map", "0:a:0?", "-c:a", "libopus", "-b:a", "48k", "-ar", "48000", "-ac", "1"] if enabled else ["-an"]
 
 
+def snapshot_args(path):
+    # One small picture, replaced every 20 seconds, for the app to show while video starts.
+    # A single thread writes the first picture at once instead of holding it until the next.
+    if not path or not os.access(os.path.dirname(path), os.W_OK):
+        return []
+    return ["-map", "0:v:0", "-an",
+            "-vf", "select='isnan(prev_selected_t)+gte(t-prev_selected_t,20)',scale=640:-2",
+            "-fps_mode", "vfr", "-c:v", "mjpeg", "-threads", "1", "-pix_fmt", "yuvj420p", "-q:v", "5",
+            "-f", "image2", "-update", "1", "-atomic_writing", "1", path]
+
+
 def publish(config, target):
     audio = os.environ.get("DOLYNK_AUDIO_ENABLED") == "true"
     probe = ffmpeg = None
@@ -54,7 +65,7 @@ def publish(config, target):
             "-f", "dhav", "-i", "pipe:0", "-map", "0:v:0", *audio_args(audio),
             "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency",
             "-pix_fmt", "yuv420p", "-bf", "0", "-g", "30", "-f", "flv",
-            target,
+            target, *snapshot_args(os.environ.get("DOLYNK_SNAPSHOT_FILE", "")),
         ], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL, env=ffmpeg_env)
         print("Publishing to the private media relay.", file=sys.stderr, flush=True)
         while True:

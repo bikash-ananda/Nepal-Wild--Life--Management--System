@@ -3,7 +3,7 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { addAudit } from "./db.js";
+import { addAudit, mediaRoot } from "./db.js";
 import { canReadRecord, updateRecord, createRecord, getRecord } from "./records.js";
 import { deleteCameraSnapshot, saveCameraSnapshot } from "./media.js";
 import { authorizeCallMediaRequest } from "./call-sessions.js";
@@ -14,6 +14,7 @@ import { createTalkRelay } from "./camera-talk.js";
 import { canAccessCamera } from "./camera-access.js";
 import { createStreamSupervisor } from "./dolynk-streams.js";
 import { createDiscovery } from "./dolynk-discovery.js";
+import { createCameraSnapshots } from "./camera-snapshots.js";
 import { registerCameraOwnerRoutes } from "./camera-owners.js";
 
 const managerRoles = new Set(["admin"]);
@@ -22,6 +23,7 @@ const viewerRoles = new Set(["admin", "researcher", "reviewer", "technician", "u
 const mediaApiBase = () => process.env.MEDIAMTX_API_URL || "http://mediamtx:9997";
 const dolynk = createDoLynkClient();
 const talkRelay = createTalkRelay();
+const savedSnapshots = createCameraSnapshots(mediaRoot);
 const dolynkPublisher = fileURLToPath(new URL("../camera/dolynk/publish_mediamtx.py", import.meta.url));
 export const mediaPathOnline = (path) => path?.ready === true || path?.online === true;
 
@@ -880,7 +882,7 @@ async function listCameraStatuses(app, pool, user) {
     const payload = await pathResponse.json().catch(() => ({}));
     onlinePaths = new Set((payload.items || []).filter(mediaPathOnline).map((path) => path.name));
   }
-  return visible.map((row) => ({
+  return Promise.all(visible.map(async (row) => ({
     camera_id: row.id,
     configured: Boolean(row.path_name),
     network_label: row.network_label || "",
@@ -894,10 +896,11 @@ async function listCameraStatuses(app, pool, user) {
     last_applied_at: row.last_applied_at,
     last_error: row.device_id ? streams?.error(row.id) || "" : row.last_error || "",
     media_service_available: Boolean(pathResponse?.ok),
-  }));
+    snapshot_at: row.device_id ? await savedSnapshots.time(row.id) : null,
+  })));
 }
 
-export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
+export function registerCameraRoutes(app, pool, requireAuth, checkOrigin, { snapshots = savedSnapshots } = {}) {
   app.post("/api/v1/camera/events", {
     bodyLimit: 12 * 1024 * 1024,
     config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
@@ -1375,10 +1378,20 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
        LEFT JOIN dolynk_camera_profiles d ON d.camera_id=r.id
        WHERE o.user_id=$1 ORDER BY name,r.id`, [request.user.id]
     );
-    return result.rows.map((row) => ({
-      id: row.id, name: row.name, online: row.device_id ? discovery?.isOnline(row.device_id) ?? null : null,
+    return Promise.all(result.rows.map(async (row) => ({
+      id: row.id, name: row.name, snapshot_at: row.device_id ? await snapshots.time(row.id) : null, online: row.device_id ? discovery?.isOnline(row.device_id) ?? null : null,
       controls: Boolean(row.device_id), talk: Boolean(row.device_id) && dolynkAudioEnabled(),
-    }));
+    })));
+  });
+
+  // The last picture from a DoLynk camera, shown while its video starts.
+  app.get("/api/cameras/:id/snapshot", { preHandler: requireAuth }, async (request, reply) => {
+    if (!viewerRoles.has(request.user.role)) return reply.code(403).send({ error: "Your role cannot view cameras." });
+    const camera = await authorizedCamera(pool, request.user, request.params.id);
+    const picture = await snapshots.read(camera.id);
+    reply.header("Cache-Control", "no-store");
+    if (!picture) return reply.code(404).send({ error: "This camera has no picture yet." });
+    return reply.type("image/jpeg").send(picture);
   });
 
   // Polled by the player after requesting a viewing token, until video is flowing.
@@ -1415,9 +1428,11 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
     }
   });
 
+  // "step" nudges the camera. "start" keeps it moving while a button is held, and "stop" ends that.
+  // Each movement ends by itself, so a lost "stop" cannot leave the camera turning.
   app.post("/api/cameras/:id/control/dolynk-ptz", {
     preHandler: requireAuth,
-    config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+    config: { rateLimit: { max: 120, timeWindow: "1 minute" } },
   }, async (request, reply) => {
     requireFarmOperator(request.user);
     if (!checkOrigin(request, reply)) return;
@@ -1427,9 +1442,12 @@ export function registerCameraRoutes(app, pool, requireAuth, checkOrigin) {
     const direction = String(request.body?.direction || "");
     const operation = { Up: "0", Down: "1", Left: "2", Right: "3" }[direction];
     if (!operation) throw httpError(400, "Choose up, down, left, or right.");
-    await dolynk.move(result.rows[0].device_id, operation, 500);
-    await addAudit(request.user.id, "camera.dolynk.ptz", "Camera", camera.id, { direction, duration_ms: 500 }).catch(() => {});
-    return { success: true, direction, duration_ms: 500 };
+    const action = String(request.body?.action || "step");
+    const duration = { step: 500, start: 5000, stop: 500 }[action];
+    if (!duration) throw httpError(400, "Choose step, start, or stop.");
+    await dolynk.move(result.rows[0].device_id, action === "stop" ? "10" : operation, duration);
+    if (action !== "stop") await addAudit(request.user.id, "camera.dolynk.ptz", "Camera", camera.id, { direction, action, duration_ms: duration }).catch(() => {});
+    return { success: true, direction, action };
   });
 
   app.post("/api/cameras/:id/control/ptz", {
@@ -1766,6 +1784,7 @@ export function startCameraEngine(app, pool) {
         DOLYNK_ACCESS_KEY: process.env.DOLYNK_ACCESS_KEY,
         DOLYNK_SECRET_ACCESS_KEY: process.env.DOLYNK_SECRET_ACCESS_KEY,
         DOLYNK_AUDIO_ENABLED: dolynkAudioEnabled() ? "true" : "false",
+        DOLYNK_SNAPSHOT_FILE: savedSnapshots.target(row.camera_id),
         DOLYNK_DEVICE_ID: row.device_id, DOLYNK_MEDIAMTX_PATH: row.path_name,
         DOLYNK_MEDIAMTX_HOST: process.env.DOLYNK_MEDIAMTX_HOST || "mediamtx",
         DOLYNK_MEDIAMTX_PORT: process.env.DOLYNK_MEDIAMTX_PORT || "1935",
@@ -1785,7 +1804,12 @@ export function startCameraEngine(app, pool) {
     }).catch(() => app.log.warn("DoLynk publisher reconciliation failed"));
     return streamRun;
   };
+  const removeOldSnapshots = async () => {
+    const result = await pool.query("SELECT camera_id FROM dolynk_camera_profiles");
+    await savedSnapshots.prune(result.rows.map((row) => row.camera_id));
+  };
   const discover = () => {
+    removeOldSnapshots().catch(() => app.log.warn("Could not remove old camera pictures"));
     if (!dolynkConfigured()) return;
     getDiscovery(pool).sync()
       .then(({ added }) => { if (added) app.log.info({ added }, "Added cameras from the DoLynk account"); })

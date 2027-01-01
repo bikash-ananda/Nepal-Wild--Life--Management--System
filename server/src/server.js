@@ -14,6 +14,7 @@ import { registerMediaRoutes } from "./media.js";
 import { processPushOutbox, registerNotificationRoutes } from "./notifications.js";
 import { registerRecordRoutes } from "./records.js";
 import { registerCameraRoutes, startCameraEngine } from "./cameras.js";
+import { registerMyCameraAppRoutes } from "./my-camera-app.js";
 import { registerAiRoutes } from "./ai.js";
 import { registerPublicRoutes } from "./public.js";
 import { registerAlertSubscriptionRoutes } from "./alert-subscriptions.js";
@@ -187,6 +188,7 @@ registerFunctionRoutes(app, pool, requireAuth, checkOrigin, {
   onHumanReview: (event) => agentTasks.recordHumanReviewOutcome(event),
 });
 registerCameraRoutes(app, pool, requireAuth, checkOrigin);
+registerMyCameraAppRoutes(app, pool, requireAuth, checkOrigin);
 registerAiRoutes(app, pool, requireAuth, checkOrigin);
 registerPublicRoutes(app, pool, requireAuth, checkOrigin);
 registerAlertSubscriptionRoutes(app, pool, requireAuth, checkOrigin);

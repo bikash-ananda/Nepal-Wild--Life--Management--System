@@ -21,7 +21,7 @@ test("DoLynk movement uses the selected device and a bounded duration", async ()
   assert.equal(requests.length, 2);
   assert.deepEqual(JSON.parse(requests[1].options.body), { deviceId: "Camera123", channelId: "0", operation: "2", duration: 500 });
   assert.equal(requests[1].options.headers.AppAccessToken, "private-token");
-  await assert.rejects(client.move("Camera123", "2", 2001), /Invalid/);
+  await assert.rejects(client.move("Camera123", "2", 5001), /Invalid/);
   assert.equal(requests.length, 2);
 });
 

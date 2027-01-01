@@ -114,7 +114,7 @@ export function createDoLynkClient(env = process.env, send = fetch) {
       }
     },
     async move(deviceId, operation, duration = 500) {
-      if (!/^[A-Za-z0-9]+$/.test(deviceId) || !["0", "1", "2", "3", "10"].includes(operation) || !Number.isInteger(duration) || duration < 1 || duration > 2000) {
+      if (!/^[A-Za-z0-9]+$/.test(deviceId) || !["0", "1", "2", "3", "10"].includes(operation) || !Number.isInteger(duration) || duration < 1 || duration > 5000) {
         throw Object.assign(new Error("Invalid camera movement request."), { statusCode: 400 });
       }
       return call("/open-api/api-iot/device/controlMovePTZ", { deviceId, channelId: "0", operation, duration }, await token());
