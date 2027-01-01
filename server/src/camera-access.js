@@ -6,6 +6,7 @@ const ownerRoutes = new Set([
   "POST /api/auth/logout",
   "GET /api/my-cameras",
   "GET /api/cameras/:id/stream",
+  "GET /api/cameras/:id/snapshot",
   "POST /api/cameras/:id/view-token",
   "POST /api/cameras/:id/control/dolynk-ptz",
   "GET /api/cameras/:id/talk",

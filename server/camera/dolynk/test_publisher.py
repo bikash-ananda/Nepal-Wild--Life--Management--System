@@ -1,8 +1,9 @@
 import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
-from publish_mediamtx import audio_args, publisher_target, retry_delay
+from publish_mediamtx import audio_args, publisher_target, retry_delay, snapshot_args
 from dolynk_client import RecordingError
 from media_tracks import media_tracks
 
@@ -14,6 +15,12 @@ class PublisherTargetTests(unittest.TestCase):
         self.assertEqual(media_tracks(sdp, audio=True), [b"trackID=0", b"trackID=1"])
         self.assertEqual(audio_args(False), ["-an"])
         self.assertEqual(media_tracks(b"m=audio 0 RTP/AVP 97\r\na=control:trackID=1\r\n"), [])
+
+    def test_streams_without_pictures_when_they_cannot_be_saved(self):
+        self.assertEqual(snapshot_args(""), [])
+        self.assertEqual(snapshot_args("/missing/folder/camera.jpg"), [])
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(snapshot_args(f"{folder}/camera.jpg")[-1], f"{folder}/camera.jpg")
 
     def test_backs_off_after_repeated_failures(self):
         self.assertEqual([retry_delay(n) for n in (1, 3, 4, 6, 20)], [5, 5, 10, 40, 60])
